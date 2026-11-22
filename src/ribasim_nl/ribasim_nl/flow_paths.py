@@ -1182,13 +1182,15 @@ def rebuild_rws_junction_trees(
     main_route: gpd.GeoDataFrame,
     tolerance: float = 250.0,
     routing_areas: typing.Mapping[int, shapely.Geometry] | None = None,
+    canal_path: pathlib.Path | None = None,
 ) -> tuple[list[int], list[int]]:
     """Rebuild the Junctions of Rijkswaterstaat Basins along the waterways and a main route, see `rebuild_junction_trees`.
 
     This is used for the hws model and again after coupling, such that its Basins keep their routes. Its connector
     nodes are often outside the area of their Basin, so waterways up to `tolerance` around it are used. These are the
-    Top10NL water lines, except for the Basins of the `LAKES`, named after them. These follow the fairways, and cross
-    their own water to the nodes on their shores, see `ribasim_nl.network_snapping.read_lake_waterways`.
+    Top10NL water lines, except for the Basins of the `LAKES`, named after them. These follow the fairways, and the
+    canals within their routing areas, and cross their own water to the nodes on their shores, see
+    `ribasim_nl.network_snapping.read_lake_waterways`.
 
     :param model: Ribasim model
     :param basin_ids: Basins to rebuild the Junctions of
@@ -1198,6 +1200,8 @@ def rebuild_rws_junction_trees(
     :param tolerance: buffer around the basin area within which waterways are used, defaults to 250.0
     :param routing_areas: per Basin, an area beyond its basin area in which the waterways are used as well, see
         `rebuild_junction_trees`, defaults to None
+    :param canal_path: GeoPackage with the canals of OpenStreetMap, of which those within the routing areas of the
+        lakes are used, defaults to None (only for Basins without a routing area)
 
     :return: the ids of the links and of the Junctions that are new or changed
     """
@@ -1214,7 +1218,9 @@ def rebuild_rws_junction_trees(
         extra = [routing_areas[i] for i in ids if i in routing_areas]
         mask = shapely.union_all([*areas.geometry.buffer(tolerance).to_numpy(), *extra])
         if lake:
-            waterways = read_lake_waterways(fairway_path, mask, main_route)
+            assert canal_path is not None or not extra, "The canals are needed for the routing areas of the lakes"
+            canal_mask = shapely.union_all(extra) if extra else None
+            waterways = read_lake_waterways(fairway_path, mask, main_route, canal_path, canal_mask)
             changed_links, new_junctions = rebuild_junction_trees(
                 model, ids, waterways, tolerance, water=areas, routing_areas=routing_areas
             )

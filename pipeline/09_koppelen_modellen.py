@@ -77,6 +77,7 @@ COUPLING_LEVEL_APPLY_AUTHORITIES = {
 data_dir = settings.ribasim_nl_data_dir
 top10nl_gpkg = data_dir / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
 fairway_gpkg = data_dir / "Basisgegevens/OSM/waterway_fairway.gpkg"
+canal_gpkg = data_dir / "Basisgegevens/OSM/waterway_canal.gpkg"
 couple_lhm: bool = True
 sub_models: list[str] = []
 
@@ -857,6 +858,7 @@ def merge_coupling_trees(model: Model, network: Network) -> None:
         fairway_gpkg,
         main_route(network),
         routing_areas=resolve_keys(model, ROUTING_AREAS),
+        canal_path=canal_gpkg,
     )
     junctionify(model)
     merge_basin_trees(

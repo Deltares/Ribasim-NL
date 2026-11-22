@@ -29,6 +29,7 @@ debieten_xlsx = cloud.joinpath("Rijkswaterstaat/aangeleverd/Matroos_debieten_201
 network_gpkg = cloud.joinpath("Rijkswaterstaat/verwerkt/netwerk.gpkg")
 top10nl_gpkg = cloud.joinpath("Basisgegevens/Top10NL/top10nl_Compleet.gpkg")
 fairway_gpkg = cloud.joinpath("Basisgegevens/OSM/waterway_fairway.gpkg")
+canal_gpkg = cloud.joinpath("Basisgegevens/OSM/waterway_canal.gpkg")
 
 time_colname = " Timeseries retrieved from the MATROOS series database"
 
@@ -215,6 +216,7 @@ rebuild_rws_junction_trees(
     fairway_gpkg,
     main_route(network),
     routing_areas=resolve_keys(model, ROUTING_AREAS),
+    canal_path=canal_gpkg,
 )
 # and observe series that combine the inflows and outflows of a Basin, through its tree
 model = link_observations(model, "Rijkswaterstaat")

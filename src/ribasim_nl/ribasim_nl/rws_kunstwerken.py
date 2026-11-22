@@ -128,8 +128,13 @@ PARALLEL_KWK = {
 
 # Per Basin, by its key, an area beyond its basin area in which its links are routed, see
 # `ribasim_nl.flow_paths.rebuild_rws_junction_trees`. The Pr. Bernhardsluis and its omloopriool take water from the Waal
-# at Tiel, along the canal, to the locks 1.4 km from the Waal in the area of the Amsterdam-Rijnkanaal.
-ROUTING_AREAS = {NodeKey("Rijkswaterstaat", "Waal@3"): shapely.box(159400.0, 433200.0, 160300.0, 434900.0)}
+# at Tiel, along the canal, to the locks 1.4 km from the Waal in the area of the Amsterdam-Rijnkanaal. The gemalen and
+# inlaten of Hollands Noorderkwartier at Den Oever are on the canal from the Zuiderhaven of the IJsselmeer to the
+# Den Oeversche Vaart, see #1061.
+ROUTING_AREAS = {
+    NodeKey("Rijkswaterstaat", "Waal@3"): shapely.box(159400.0, 433200.0, 160300.0, 434900.0),
+    NodeKey("Rijkswaterstaat", "IJsselmeer@1"): shapely.box(131150.0, 548250.0, 132450.0, 548900.0),
+}
 
 
 def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLEL_KWK) -> gpd.GeoDataFrame:
