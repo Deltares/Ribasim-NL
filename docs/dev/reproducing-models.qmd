@@ -29,6 +29,7 @@ Wetterskip Fryslân followed on 19 and 20 May 2025, at commit `50638080` of [#33
 This code is ported to `ribasim_nl.crossings`, together with the scripts that turned the data the water authorities delivered into the postprocessed data, see [Level controlled](../workflow/level-controlled.qmd).
 
 All tables of the 10 input models are reproduced from the deliveries, but for one pump of Wetterskip Fryslân, and the node IDs of 7 of them, see [below](#the-node-ids).
+Two things are no longer reproduced: the color of a Basin area, `meta_color`, follows from the key of its Basin rather than from the order of the rows, and 12 links of Hollands Noorderkwartier to its boezem keep their geometry. HKV meant to give them the geometry of the link into their crossing, but that was assigned by index, so they got none. The feedback step draws their geometry again, so the models after it keep the geometry they had.
 Some links to and from the boezems get another geometry, since they follow shortest paths, of which a few now take another route of the same length or have their vertices in another order, and some nodes and areas differ by less than a centimetre, see [GEOS](#sec-geos).
 
 ### The postprocessed data

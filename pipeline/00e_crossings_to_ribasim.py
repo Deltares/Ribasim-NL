@@ -22,31 +22,7 @@ MODELS = {
     "AmstelGooienVecht": ("2024_12_0", Options()),
     "Delfland": ("2024_12_0", Options()),
     "HollandseDelta": ("2024_12_3", Options()),
-    "HollandsNoorderkwartier": (
-        "2024_12_0",
-        Options(
-            link_changes=(
-                (("KST-JF-121", "peilgebied_1000-01"), ("peilgebied_2766 D", "KST-JF-121")),
-                (("KST-Q-24478", "peilgebied_1000-01"), ("peilgebied_2767 B", "KST-Q-24478")),
-                (("KST-Q-23399", "peilgebied_1000-01"), ("peilgebied_2763 B", "KST-Q-23399")),
-                (("KST-Q-19427", "peilgebied_1000-01"), ("peilgebied_03703-05", "KST-Q-19427")),
-                (("KST-A-8179", "peilgebied_1000-01"), ("peilgebied_5010-12", "KST-A-8179")),
-                (("KST-JH-83075", "peilgebied_1000-01"), ("peilgebied_04851-70", "KST-JH-83075")),
-                (("KST-Q-28799", "peilgebied_1000-01"), ("peilgebied_5360-2", "KST-Q-28799")),
-                (
-                    ("KST-C-4363|peilgebied_5803-48>peilgebied_1000-01", "peilgebied_1000-01"),
-                    ("peilgebied_5803-48", "KST-C-4363|peilgebied_5803-48>peilgebied_1000-01"),
-                ),
-                (("KST-Q-30920", "peilgebied_1000-01"), ("peilgebied_04170-11", "KST-Q-30920")),
-                (
-                    ("KST-JL-2228|peilgebied_04751-17>peilgebied_1000-01", "peilgebied_1000-01"),
-                    ("peilgebied_04751-17", "KST-JL-2228|peilgebied_04751-17>peilgebied_1000-01"),
-                ),
-                (("KST-Q-30962", "peilgebied_1000-01"), ("peilgebied_04260-01", "KST-Q-30962")),
-                (("KST-Q-30963", "peilgebied_1000-01"), ("peilgebied_04270-02", "KST-Q-30963")),
-            )
-        ),
-    ),
+    "HollandsNoorderkwartier": ("2024_12_0", Options()),
     "Rijnland": ("2024_12_3", Options()),
     "Rivierenland": ("2024_12_0", Options()),
     "Scheldestromen": ("2024_12_0", Options()),

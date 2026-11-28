@@ -53,8 +53,6 @@ NODE_TYPES = ["Basin", "Pump", "TabulatedRatingCurve", "ManningResistance", "Lev
 class Options:
     """The differences between the input models of the water authorities.
 
-    :param link_changes: link geometries to replace, as the keys of the (from, to) nodes of the link to change and of
-        the link with the geometry to use, see `crossing_keys`, the manual changes of Hollands Noorderkwartier
     :param refill_streefpeil: fill the missing streefpeilen of the crossings from other crossings of the same
         peilgebied, for Schieland en de Krimpenerwaard
     :param all_layers: read all layers of the postprocessed data, as in May 2025, rather than `POSTPROCESSED_LAYERS`
@@ -63,7 +61,6 @@ class Options:
     :param endtime: the end time of the model
     """
 
-    link_changes: tuple[tuple[tuple[str, str], tuple[str, str]], ...] = ()
     refill_streefpeil: bool = False
     all_layers: bool = False
     unknown_pump_function: str = "aanvoer"
@@ -431,28 +428,6 @@ def embed_boezems(
         for geom, rev in zip(check["line_geom"], reverse, strict=True)
     ]
     links.loc[check.index, "line_geom"] = check["line_geom"]
-    return links
-
-
-def change_link_geometries(
-    links: pd.DataFrame, keys: pd.Series, changes: tuple[tuple[tuple[str, str], tuple[str, str]], ...]
-) -> pd.DataFrame:
-    """Give links the geometry of another link; for each, the keys of (from, to) of the link to change and to use.
-
-    :param keys: the key per node ID, see `crossing_keys`
-    """
-    from_key, to_key = links["from"].map(keys), links["to"].map(keys)
-
-    def link(from_node: str, to_node: str) -> pd.Series:
-        selection = (from_key == from_node) & (to_key == to_node)
-        assert selection.sum() == 1, f"Expected one link from {from_node} to {to_node}, found {selection.sum()}"
-        return selection
-
-    for change, use in changes:
-        geometry = links.loc[link(*use), "line_geom"]
-        # as in 2024, the geometry is assigned by index, so to a row with the same index only: the link to change is
-        # another row, so it gets no geometry
-        links.loc[link(*change), "line_geom"] = geometry
     return links
 
 
@@ -949,7 +924,6 @@ def boezem_model(
     keys = crossing_keys(nodes, links, crossings, post_processed_data)
     shortest_paths = to_object(gpd.read_file(shortest_path_path).set_crs(CRS, allow_override=True))
     links = embed_boezems(links, post_processed_data, crossings, shortest_paths)
-    links = change_link_geometries(links, keys, options.link_changes)
 
     tables = network_tables(nodes, links)
     all_crossings = read_layer(crossings_path, "crossings_hydroobject_filtered")
