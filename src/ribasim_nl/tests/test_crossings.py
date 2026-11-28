@@ -5,7 +5,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
-from ribasim_nl.crossings.model import Options, boezem_model, to_object
+from ribasim_nl.crossings.model import Options, boezem_model, change_link_geometries, colors, to_object
 from ribasim_nl.crossings.parse import ParseCrossings, sort_index_2024, sort_values_2024
 from ribasim_nl.crossings.postprocess import apply_edits, derive_edits
 from ribasim_nl.crossings.shortest_path import connect_components, shortest_paths
@@ -138,6 +138,27 @@ def test_boezem_model(tmp_path: Path, postprocessed: Path):
     assert model.basin.state.df["meta_categorie"].tolist() == ["doorgaand", "hoofdwater"]
     assert model.pump.static.df["meta_func_afvoer"].tolist() == [1]
     assert set(checks) >= {"sinks", "sources", "boezem", "inlaten_uitlaten_boezems"}
+
+
+def test_change_link_geometries():
+    """The links are named by the keys of their nodes; as in 2024, the link to change gets no geometry."""
+    lines = [LineString([(0, 0), (1, 0)]), LineString([(1, 0), (2, 0)]), LineString([(1, 0), (1, 1)])]
+    links = pd.DataFrame({"from": [1, 3, 3], "to": [3, 2, 4], "line_geom": lines})
+    keys = pd.Series(["B", "A", "KGM-1", "C"], index=[1, 2, 3, 4])
+    changed = change_link_geometries(links.copy(), keys, ((("KGM-1", "A"), ("B", "KGM-1")),))
+    assert changed["line_geom"].isna().tolist() == [False, True, False]
+    with pytest.raises(AssertionError, match="Expected one link from KGM-1 to B"):
+        change_link_geometries(links.copy(), keys, ((("KGM-1", "B"), ("B", "KGM-1")),))
+
+
+def test_colors():
+    """The color of a Basin area follows from the key of its Basin, not from the order of the rows."""
+    keys = pd.Series([f"P-{i}" for i in range(50)])
+    assert colors(keys) == colors(keys.iloc[::-1])[::-1]
+    assert colors(pd.Series(["P-1"])) == ["#7f7f7f"]
+    assert len(set(colors(keys))) == 10
+    with pytest.raises(AssertionError, match="without a key"):
+        colors(pd.Series(["P-1", None]))
 
 
 def test_excluded_crossings(postprocessed: Path):

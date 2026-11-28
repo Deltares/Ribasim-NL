@@ -25,6 +25,7 @@ from ribasim_nl.rws_kunstwerken import (
     line_along,
     listen_node,
     listen_variable,
+    network_node,
     read_control_thresholds,
     read_kwk_properties,
     read_qq_curve,
@@ -92,8 +93,9 @@ def add_parallel_kwk(model: Model, network: Network, code: str, name: str, node_
     )
     model.link.add(model.get_node(int(upstream)), node)
     downstream_line = None
-    if parallel.downstream_network_node is not None:
-        line = network.get_line(parallel.downstream_network_node, int(downstream), directed=False)
+    if parallel.downstream_network_xy is not None:
+        start = network_node(network, parallel.downstream_network_xy)
+        line = network.get_line(start, int(downstream), directed=False)
         downstream_line = LineString([*point.coords, *line.coords])
     model.link.add(node, model.get_node(int(downstream)), geometry=downstream_line)
 

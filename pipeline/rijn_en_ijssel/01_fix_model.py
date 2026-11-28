@@ -67,12 +67,13 @@ model.link.df.loc[lk("up:ow:LV74120067", "ow:LV74120067"), "to_node_id"] = n("ow
 
 # fix link_richting
 
-# verplaatsen van `LevelBoundary` 47 binnen de basin, updaten naar `Basin` en reversen van `Link` 1370
+# verplaatsen van `LevelBoundary` bnd:47 binnen de basin, updaten naar `Basin` en reversen van `Link`
+# ST48230014 > bnd:47
 model.move_node(n("bnd:47"), cast(LineString, hydroobject_gdf.at[8781, "geometry"]).boundary.geoms[0])
 model.update_node(n("bnd:47"), "Basin", data=basin_data)
 model.reverse_link(link_id=lk("ST48230014", "bnd:47"))
 
-# omdraaien richting van `Link` 196
+# omdraaien richting van deze links
 for link_id in [
     lk("ST74350252", "up:ST74320107"),
     lk("ST74330026", "up:ST74450065"),
@@ -128,7 +129,7 @@ for fid, link_id, boundary_node_id in (
     model.redirect_link(link_id=link_id, to_node_id=outlet_node.node_id)
     model.link.add(outlet_node, model.level_boundary[boundary_node_id])
 
-# 1349 heeft geen duiker
+# link up:bnd:33 > bnd:33 heeft geen duiker
 outlet_node = model.outlet.add(
     Node(geometry=cast(LineString, hydroobject_gdf.at[10080, "geometry"]).interpolate(0.5, normalized=True)),
     tables=[outlet_data],
@@ -176,10 +177,11 @@ model.apply_edits(model_edits_gpkg, actions)
 model.merge_basins(node_id=n("down:DR84650048"), to_node_id=n("up:ST84650033"))
 model.merge_basins(node_id=n("up:DR96430054"), to_node_id=n("up:DR96540001"))
 
-# %% connect 's Heerenberg (286) with the Oude Rijn (1036) along Die Wild in Germany, instead of over two boundaries
+# %% connect 's Heerenberg (ST08410055) with the Oude Rijn (up:ST09210004) along Die Wild in Germany, instead of over
+# two boundaries
 # see https://github.com/Deltares/Ribasim-NL/issues/992
-# LevelBoundary 837 and FlowBoundary 49 are this waterway, so they become Basins. Between them is the Hoher Absturz, and
-# downstream of them a ManningResistance.
+# LevelBoundary down:ST08410055 and FlowBoundary bnd:49 are this waterway, so they become Basins. Between them is the
+# Hoher Absturz, and downstream of them a ManningResistance.
 die_wild_gdf = gpd.read_file(gsk3e_gpkg, layer="waterways", where="GEWKZ3E = '279982' AND ABSNAME = 'Die Wild'")
 assert len(die_wild_gdf) == 1
 die_wild = cast(LineString, die_wild_gdf.geometry.iloc[0].reverse())  # GSK3E draws waterways in upstream direction
@@ -304,16 +306,16 @@ model.remove_node(node_id=n("ST80740037"), remove_links=True)  # gebied Lochem: 
 model.remove_node(node_id=n("ST80360094"), remove_links=True)  # rest: Afvoer deelgebied (zonnepanelen?)
 model.remove_node(
     node_id=n("DR74160023"), remove_links=True
-)  # rest: Extra afvoer (verkeerd-om getekend), maar hoofdafvoer gaat via Kievekampsbrug (388)
+)  # rest: Extra afvoer (verkeerd-om getekend), maar hoofdafvoer gaat via Kievekampsbrug (ST74160057)
 model.remove_node(
     node_id=n("ST74220175"), remove_links=True
-)  # rest: Direct aan secundair gebied, hoofdafvoer loopt via 423
+)  # rest: Direct aan secundair gebied, hoofdafvoer loopt via DR74230006
 model.remove_node(
     node_id=n("GM09220001"), remove_links=True
-)  # rest: Secundair gebied, hoofdtak loopt over 564 (Erfkamerlingschap)
+)  # rest: Secundair gebied, hoofdtak loopt over ST09210004 (Erfkamerlingschap)
 model.remove_node(
     node_id=n("ST84820026"), remove_links=True
-)  # rest: Secundair gebied, hoofdtak loopt over 121 (eefde aflaatwerk)
+)  # rest: Secundair gebied, hoofdtak loopt over ST80770033 (eefde aflaatwerk)
 model.remove_node(node_id=n("GM24310001"), remove_links=True)  # rest: Gemaal Dunoweg voor nu eruit
 model.remove_node(
     node_id=n("LV74620106"), remove_links=True
@@ -323,10 +325,10 @@ model.merge_basins(
 )  # rode bollen: juist streefpeil bij aflaatwerk nabij inlaat
 model.remove_node(
     node_id=n("ST80190047"), remove_links=True
-)  # rode bollen: 323 kan worden opgeheven, zodat afwatering via 1679 loopt
+)  # rode bollen: kan worden opgeheven, zodat de afwatering elders loopt
 model.remove_node(
     node_id=n("ST54970005"), remove_links=True
-)  # rode bollen: 387 kan worden opgeheven, is een stuw in een kwelsloot met een hoger peil
+)  # rode bollen: kan worden opgeheven, is een stuw in een kwelsloot met een hoger peil
 
 # Doesburg is overdadig geschematiseerd, inclusief vispassage
 for node_id in [n("Af54960001"), n("AF54960002"), n("ST54960004")]:

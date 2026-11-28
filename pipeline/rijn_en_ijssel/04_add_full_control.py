@@ -83,10 +83,10 @@ outlet_max_flow_rate_from_results = {
     n("ST96210074"): 27,  # ST96210074
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00, link=700040
-    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00, link=700489
-    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00, link=700214
-    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00, link=701396
+    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00
+    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00
+    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00
+    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00
 }
 pump_max_flow_rate_by_node_id = {
     n("GM96370013"): 1.4,  # Schipbeek
@@ -134,10 +134,10 @@ outlet_max_flow_rate_from_results = {
     n("AF54330002"): 0,  # Bredevoort richting Keizersbeek (doet niets in normale situaties)
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00, link=700040
-    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00, link=700489
-    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00, link=700214
-    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00, link=701396
+    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00
+    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00
+    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00
+    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00
 }
 pump_max_flow_rate_by_node_id = {
     n("GM96370013"): 1.4,  # Schipbeek
@@ -310,7 +310,7 @@ model.outlet.static.df.loc[mask, "max_flow_rate"] = 32
 mask = (model.outlet.static.df.node_id == n("ST80620025")) & (model.outlet.static.df.control_state == "aanvoer")
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 3.1
 
-# Controller 1330: ook bij truth_state FF naar aanvoer.
+# Controller discrete_control:ST80620025: ook bij truth_state FF naar aanvoer.
 assert model.discrete_control.logic.df is not None
 mask = (model.discrete_control.logic.df.node_id == n("discrete_control:ST80620025")) & (
     model.discrete_control.logic.df.truth_state == "FF"
@@ -323,7 +323,7 @@ mask = model.outlet.static.df.node_id == n("ST74510001")
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 0.2
 model.outlet.static.df.loc[mask, "flow_rate"] = 0.2
 
-# Noodoverloop Twentekanaal pas bij onvoldoende door sifon (node_id 306)
+# Noodoverloop Twentekanaal pas bij onvoldoende door sifon (ST96410003)
 mask = model.outlet.static.df.node_id == n("ST96410001")
 model.outlet.static.df.loc[mask, "min_upstream_level"] += 0.1
 mark_level_update_protected(model.outlet.static.df, mask, model=model)

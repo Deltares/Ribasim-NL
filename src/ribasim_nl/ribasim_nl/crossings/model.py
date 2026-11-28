@@ -8,7 +8,7 @@ Some joins align rows by their index rather than by node ID; the port keeps them
 input models follows from them.
 """
 
-import itertools
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -53,8 +53,8 @@ NODE_TYPES = ["Basin", "Pump", "TabulatedRatingCurve", "ManningResistance", "Lev
 class Options:
     """The differences between the input models of the water authorities.
 
-    :param link_changes: link geometries to replace, as (from, to) of the link to change and (from, to) of the link with
-        the geometry to use, the manual changes of Hollands Noorderkwartier
+    :param link_changes: link geometries to replace, as the keys of the (from, to) nodes of the link to change and of
+        the link with the geometry to use, see `crossing_keys`, the manual changes of Hollands Noorderkwartier
     :param refill_streefpeil: fill the missing streefpeilen of the crossings from other crossings of the same
         peilgebied, for Schieland en de Krimpenerwaard
     :param all_layers: read all layers of the postprocessed data, as in May 2025, rather than `POSTPROCESSED_LAYERS`
@@ -63,7 +63,7 @@ class Options:
     :param endtime: the end time of the model
     """
 
-    link_changes: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = ()
+    link_changes: tuple[tuple[tuple[str, str], tuple[str, str]], ...] = ()
     refill_streefpeil: bool = False
     all_layers: bool = False
     unknown_pump_function: str = "aanvoer"
@@ -435,14 +435,24 @@ def embed_boezems(
 
 
 def change_link_geometries(
-    links: pd.DataFrame, changes: tuple[tuple[tuple[int, int], tuple[int, int]], ...]
+    links: pd.DataFrame, keys: pd.Series, changes: tuple[tuple[tuple[str, str], tuple[str, str]], ...]
 ) -> pd.DataFrame:
-    """Give links the geometry of another link, by (from, to) node IDs; for each, (link to change, link to use)."""
-    for (from_change, to_change), (from_geom, to_geom) in changes:
-        geometry = links.loc[(links["from"] == from_geom) & (links["to"] == to_geom), "line_geom"]
-        # as in 2024, the geometry is assigned by index, so to a row with the same index only
-        selection = (links["from"] == from_change) & (links["to"] == to_change)
-        links.loc[selection, "line_geom"] = geometry
+    """Give links the geometry of another link; for each, the keys of (from, to) of the link to change and to use.
+
+    :param keys: the key per node ID, see `crossing_keys`
+    """
+    from_key, to_key = links["from"].map(keys), links["to"].map(keys)
+
+    def link(from_node: str, to_node: str) -> pd.Series:
+        selection = (from_key == from_node) & (to_key == to_node)
+        assert selection.sum() == 1, f"Expected one link from {from_node} to {to_node}, found {selection.sum()}"
+        return selection
+
+    for change, use in changes:
+        geometry = links.loc[link(*use), "line_geom"]
+        # as in 2024, the geometry is assigned by index, so to a row with the same index only: the link to change is
+        # another row, so it gets no geometry
+        links.loc[link(*change), "line_geom"] = geometry
     return links
 
 
@@ -698,8 +708,12 @@ def add_meta_data(
     post_processed_data: dict[str, gpd.GeoDataFrame],
     crossings: gpd.GeoDataFrame,
     unknown_pump_function: str,
+    keys: pd.Series,
 ) -> None:
-    """Add the category of the basins and links, the function of the pumps, and how connectors connect to a boezem."""
+    """Add the category of the basins and links, the function of the pumps, and how connectors connect to a boezem.
+
+    :param keys: the key per node ID, see `crossing_keys`, from which the Basin areas get their color
+    """
     state = tables.tables["Basin / state"]
     state["meta_categorie"] = "doorgaand"
     state.loc[_within_boezem(tables, check["boezem"]), "meta_categorie"] = "hoofdwater"
@@ -743,7 +757,7 @@ def add_meta_data(
     link.loc[link["from_node_id"].isin(boezems) | link["to_node_id"].isin(boezems), "meta_categorie"] = "hoofdwater"
 
     area = tables.tables["Basin / area"]
-    area["meta_color"] = colors(len(area))
+    area["meta_color"] = colors(area["node_id"].map(keys))
 
     # as in 2024, joined by index rather than by node ID
     verbinding = check["inlaten_uitlaten_boezems"][["meta_type_verbinding"]]
@@ -869,9 +883,14 @@ def crossing_keys(
     return key
 
 
-def colors(n: int) -> list[str]:
-    """The colors of `n` Basin areas, in their order."""
-    return list(itertools.islice(itertools.cycle(Category10[10]), n))
+def colors(keys: pd.Series) -> list[str]:
+    """The color of each Basin area, from the key of its Basin, so that it stays the same when the node IDs change.
+
+    The CRC-32 checksum of the key picks the color, since `hash` of a string differs per process.
+    """
+    assert keys.notna().all(), "Basin areas without a key"
+    palette = Category10[10]
+    return [palette[zlib.crc32(str(key).encode()) % len(palette)] for key in keys]
 
 
 def sorted_table(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
@@ -927,17 +946,17 @@ def boezem_model(
     crossings = assign_node_ids(crossings, refill_streefpeil=options.refill_streefpeil)
     links = create_links(crossings)
     nodes, links = create_nodes(crossings, links)
+    keys = crossing_keys(nodes, links, crossings, post_processed_data)
     shortest_paths = to_object(gpd.read_file(shortest_path_path).set_crs(CRS, allow_override=True))
     links = embed_boezems(links, post_processed_data, crossings, shortest_paths)
-    links = change_link_geometries(links, options.link_changes)
+    links = change_link_geometries(links, keys, options.link_changes)
 
     tables = network_tables(nodes, links)
     all_crossings = read_layer(crossings_path, "crossings_hydroobject_filtered")
     check = checks(tables, nodes, links, post_processed_data, crossings, all_crossings)
-    add_meta_data(tables, check, post_processed_data, crossings, options.unknown_pump_function)
+    add_meta_data(tables, check, post_processed_data, crossings, options.unknown_pump_function, keys)
     if options.add_names:
         add_relevant_names(tables, post_processed_data, crossings)
     model = to_model(tables, options.endtime)
-    keys = crossing_keys(nodes, links, crossings, post_processed_data)
     model.node.df[KEY_COLUMN] = keys.reindex(model.node.df.index).astype("str")
     return model, check

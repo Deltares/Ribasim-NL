@@ -432,8 +432,8 @@ def supply_area_basin_ids(model: Model, supply_areas: GeoDataFrame, min_overlap:
     if supply_areas.empty:
         return set()
     # Overlay with a fixed precision of 1 mm, on geometries made valid at that precision, since GEOS can get floating
-    # point overlays wrong: Drents Overijsselse Delta's basin 2378 lies in a supply area of its own shape, but its
-    # intersection with the union of the supply areas was empty, see test_supply_area_basin_ids_precision.
+    # point overlays wrong: Drents Overijsselse Delta's basin up:gemaal.11502 lies in a supply area of its own shape,
+    # but its intersection with the union of the supply areas was empty, see test_supply_area_basin_ids_precision.
     precision = 0.001
     supply_geometries = shapely.set_precision(supply_areas.geometry.make_valid().to_numpy(), precision)
     tree = shapely.STRtree(supply_geometries)

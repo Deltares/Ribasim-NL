@@ -78,7 +78,7 @@ model.merge_basins(node_id=n("up:loc:189487,338737"), to_node_id=n("up:S_226716"
 
 # Corrigeren ontbrekende basins en outlets nabij modelrand
 # an outlet between the basins at the model boundary, which the lumping adds back, and their LevelBoundaries
-# geen kdu bij 2202
+# geen kdu bij de link up:bnd:37 > bnd:37
 geometry = cast(LineString, hydroobject_gdf.at[3099, "geometry"])
 basin_id = n("up:bnd:37")
 outlet_node = model.outlet.add(Node(geometry=geometry.interpolate(271)), tables=[outlet_data])

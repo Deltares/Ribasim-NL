@@ -640,7 +640,7 @@ assert model.level_boundary.static.df is not None
 OPEN_BOUNDARY_CAPACITY = {
     "Nieuwe Waterweg": 6000.0,  # at most 2884 m3/s in 2017-2019
     "Westerschelde": 300.0,  # at most 145 m3/s in 2017-2019
-    # the inflows are Kreekraksluizen (33.5 m3/s), Outlet 2500262 (100) and Gemaal Hogerwaard (0.4)
+    # the inflows are Kreekraksluizen (33.5 m3/s), Outlet BrabantseDelta:KDU30593 (100) and Gemaal Hogerwaard (0.4)
     "Schelde - Rijnkanaal|Kreekrak": 135.0,
 }
 open_boundary_basins = []

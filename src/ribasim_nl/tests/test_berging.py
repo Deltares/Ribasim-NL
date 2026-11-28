@@ -67,7 +67,7 @@ def test_supply_area_basin_ids_only_supplied(model):
 
 
 def test_supply_area_basin_ids_precision(model):
-    """Drents Overijsselse Delta's basin 2378, in a supply area of its own shape, whose overlay GEOS got wrong."""
+    """Drents Overijsselse Delta's basin up:gemaal.11502, in a supply area of its own shape, which GEOS got wrong."""
     path = Path(__file__).parent / "data" / "basin_in_supply_area.wkt"
     area, *supply = shapely.from_wkt(path.read_text().splitlines())
     add_basin(model, 6, area.point_on_surface(), area, meta_categorie="doorgaand")
