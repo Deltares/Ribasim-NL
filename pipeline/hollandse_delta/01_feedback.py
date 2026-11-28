@@ -298,9 +298,9 @@ ribasim_model.merge_basins(node_id=n("P-Y12.011"), to_node_id=n("P-Y12.001"))
 # check basin area
 ribasim_param.validate_basin_area(ribasim_model)
 
-# The delivered target levels of 0 of 18 peilgebieden are unknown, see #1016. The input model keeps them, since the
+# The delivered target levels of 0 of 21 peilgebieden are unknown, see #1016. The input model keeps them, since the
 # feedback form builds on its network: it gives the target levels of most of their Basins, and reverses the links that
-# follow from the levels of 0. The other Basins of these peilgebieden get the mean of the bounds of their level.
+# follow from the levels of 0. The other Basins of these peilgebieden get the level that follows from their bounds.
 assert ribasim_model.basin.area.df is not None
 assert ribasim_model.basin.state.df is not None
 area_df = ribasim_model.basin.area.df
@@ -314,7 +314,7 @@ state_df = ribasim_model.basin.state.df
 in_state = state_df["node_id"].isin(state_level.index)
 assert in_state.sum() == len(state_level) and (state_df.loc[in_state, "level"] == 0).all()
 state_df.loc[in_state, "level"] = state_df.loc[in_state, "node_id"].map(state_level).to_numpy()
-print("Basins with the mean of the bounds of their unknown level:", unknown_level[at_zero].set_axis(basin_key[at_zero]))
+print("Basins with a level for their unknown target level of 0:", unknown_level[at_zero].set_axis(basin_key[at_zero]))
 
 # check streefpeilen at manning nodes
 ribasim_param.validate_manning_basins(ribasim_model)

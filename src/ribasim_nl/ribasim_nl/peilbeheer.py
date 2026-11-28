@@ -16,8 +16,9 @@ from the rules of `complete_peilbeheer`:
 
 Levels of 99 m from NAP or more are unknown values, and so are levels of 0 in datasets that use 0 for unknown values,
 see `valid_levels`. Hollandse Delta gives 0 for unknown target levels with known bounds, so its target levels of 0
-with both bounds below or both above 0 are the mean of their bounds, see `zero_level_from_bounds`; its model takes
-these levels from `unknown_zero_levels`. Peilgebieden of which the summer and winter level differ more than
+with both bounds below or both above 0 are the mean of their bounds, and a season of which the level and bounds are
+all 0 takes those of the other season, see `zero_levels_of_seasons`; its model takes these levels from
+`unknown_zero_levels`. Peilgebieden of which the summer and winter level differ more than
 `MAX_SEASONAL_DIFFERENCE` are data errors, and skipped. Most peilgebieden are areas, but they can also be points, such
 as weirs with their target levels.
 """
@@ -95,6 +96,28 @@ def zero_level_from_bounds(level: pd.Series, lower: pd.Series, upper: pd.Series)
     return level.mask(unknown, (lower + upper) / 2)
 
 
+def zero_levels_of_seasons(df: pd.DataFrame) -> pd.DataFrame:
+    """Return the levels of the peilgebieden, with the unknown target levels of 0 replaced in both seasons.
+
+    A target level of 0 outside its bounds is the mean of its bounds, see `zero_level_from_bounds`. A season of which
+    the target level and both bounds are 0 is unknown too, and takes the levels of the other season, unless these are
+    all 0 as well. Otherwise the levels of the seasons would differ, while only those of one are known.
+
+    :param df: peilgebieden with the columns of `LEVEL_COLUMNS`
+    :return: a copy of `df`, with the unknown target levels of 0 replaced
+    """
+    df = df.copy()
+    for season in SEASONS:
+        target, lower, upper = (df[f"{level}_{season}"] for level in LEVELS)
+        df[f"streefpeil_{season}"] = zero_level_from_bounds(target, lower, upper)
+    all_zero = {season: df[[f"{level}_{season}" for level in LEVELS]].eq(0).all(axis=1) for season in SEASONS}
+    for season, other in (SEASONS, SEASONS[::-1]):
+        unknown = all_zero[season] & ~all_zero[other] & df[f"streefpeil_{other}"].notna()
+        for level in LEVELS:
+            df.loc[unknown, f"{level}_{season}"] = df.loc[unknown, f"{level}_{other}"]
+    return df
+
+
 def _multiple_levels(values: pd.Series, level: str, zero_is_unknown: bool = False) -> pd.Series:
     """Return the levels of attributes that give one level per structure, separated by semicolons.
 
@@ -163,7 +186,7 @@ class Source:
     :param transitions: attributes with the dates of the transitions, as "dd-mm", by their column of `COLUMNS`
     :param zero_is_unknown: whether the dataset uses levels of 0 for unknown levels
     :param zero_outside_bounds_is_unknown: whether the dataset uses target levels of 0 for unknown target levels with
-        known bounds, see `zero_level_from_bounds`
+        known bounds, and for all levels of a season of which only the other is known, see `zero_levels_of_seasons`
     """
 
     path: str
@@ -231,9 +254,7 @@ class Source:
                     if level in LEVEL_COLUMNS or column not in attributes:
                         df.loc[rows, column] = values
         if self.zero_outside_bounds_is_unknown:
-            for season in SEASONS:
-                target, lower, upper = (df[f"{level}_{season}"] for level in LEVELS)
-                df[f"streefpeil_{season}"] = zero_level_from_bounds(target, lower, upper)
+            df[LEVEL_COLUMNS] = zero_levels_of_seasons(df[LEVEL_COLUMNS])
         for column, attribute in self.transitions.items():
             df[column] = gdf[attribute].astype("string")
         return df.loc[by.isin(list(self.mapping))]
@@ -402,7 +423,7 @@ SOURCES: dict[str, list[Source]] = {
             "HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering/Praktijkpeilgebieden.shp",
             code="CODE",
             soort_peilbeheer="SOORT_PEIL",
-            # flexible level management with an unknown target level has 0, see `zero_level_from_bounds`
+            # flexible level management with an unknown target level has 0, see `zero_levels_of_seasons`
             zero_outside_bounds_is_unknown=True,
             mapping={
                 "*": {
@@ -598,22 +619,22 @@ SOURCES: dict[str, list[Source]] = {
 def unknown_zero_levels(authority: str, data_dir: Path, season: str) -> pd.Series:
     """Return the unknown target levels of 0 of a season of the peilgebieden of a water board, by their code.
 
-    These are the target levels of 0 that `zero_level_from_bounds` replaces by the mean of their bounds, for the
-    datasets of which `Source.zero_outside_bounds_is_unknown` is set. The model of the water board, which takes its
-    target levels from another delivery of the same peilgebieden, gets them from this.
+    These are the target levels of 0 that `zero_levels_of_seasons` replaces, for the datasets of which
+    `Source.zero_outside_bounds_is_unknown` is set. The model of the water board, which takes its target levels from
+    another delivery of the same peilgebieden, gets them from this.
 
     :param authority: water board, a key of `SOURCES`
     :param data_dir: the data directory
     :param season: the season of the target levels, one of `SEASONS`
-    :return: the mean of the bounds of the unknown target levels of 0, by code of the peilgebied
+    :return: the target levels that replace the unknown target levels of 0, by code of the peilgebied
     """
     assert season in SEASONS, f"Unknown season {season!r}"
     parts = []
     for source in SOURCES[authority]:
         assert source.zero_outside_bounds_is_unknown, f"{source.path} has no unknown target levels of 0"
         delivered = replace(source, zero_outside_bounds_is_unknown=False).peilbeheer(source.read_dataset(data_dir))
-        target, lower, upper = (delivered[f"{level}_{season}"] for level in LEVELS)
-        level = zero_level_from_bounds(target, lower, upper)
+        target = delivered[f"streefpeil_{season}"]
+        level = zero_levels_of_seasons(delivered[LEVEL_COLUMNS])[f"streefpeil_{season}"]
         unknown = level.ne(target) & level.notna()
         parts.append(pd.Series(level[unknown].to_numpy(), index=delivered.loc[unknown, "code"].to_numpy(dtype=str)))
     levels = pd.concat(parts)

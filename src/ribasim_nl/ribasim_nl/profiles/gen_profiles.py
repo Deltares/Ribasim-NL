@@ -18,7 +18,7 @@ NO_DATA_LEVELS: dict[str, tuple[float, ...]] = {"Scheldestromen": (-99.0, 99.0),
 # crossings, though it is -0.61 m NAP, see `pipeline/rijnland/00_postprocess.py`.
 LEVEL_CORRECTIONS: dict[str, dict[float, float]] = {"Rijnland": {0.61: -0.61}}
 # The datasets that give some unknown target levels as 0, and the season of the target levels of their crossings. These
-# get the mean of their bounds, see `ribasim_nl.peilbeheer.unknown_zero_levels`.
+# get the level that follows from their bounds, see `ribasim_nl.peilbeheer.unknown_zero_levels`.
 UNKNOWN_ZERO_LEVELS: dict[str, str] = {"HollandseDelta": "zomer"}
 # The peilgebieden that have a target level are all below this, in m NAP, and above minus this
 MAX_TARGET_LEVEL = 50.0

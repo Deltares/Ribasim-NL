@@ -15,6 +15,7 @@ from ribasim_nl.peilbeheer import (
     unknown_zero_levels,
     valid_levels,
     zero_level_from_bounds,
+    zero_levels_of_seasons,
 )
 from shapely.geometry import box
 
@@ -53,6 +54,37 @@ def test_zero_level_from_bounds():
     np.testing.assert_allclose(zero_level_from_bounds(level, lower, upper), expected)
     with pytest.raises(AssertionError, match="Lower bounds above upper bounds"):
         zero_level_from_bounds(pd.Series([0.0]), pd.Series([-1.0]), pd.Series([-1.2]))
+
+
+def test_zero_levels_of_seasons():
+    # peilgebieden of Hollandse Delta, see #1016, with the columns of `LEVEL_COLUMNS`: the summer and winter levels
+    df = pd.DataFrame(
+        [
+            # unknown in both seasons, Zuiderpark Ahoy
+            [0.0, -2.5, -2.25, 0.0, -2.5, -2.25],
+            # all 0 in summer, so as in winter, Nieuwenhoornse Vaart N.
+            [0.0, 0.0, 0.0, 0.0, -1.5, -1.2],
+            # all 0 in winter, so as in summer
+            [-0.7, -0.8, -0.6, 0.0, 0.0, 0.0],
+            # all 0 in both seasons, Duinen
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            # a real level of 0 in summer, Aymon Louisepolder
+            [0.0, -0.1, 0.1, -0.3, -0.4, -0.2],
+            # a single bound in winter, Dirkdoensweg: the level stays 0
+            [0.0, 0.0, 0.0, 0.0, 0.0, 1.5],
+        ],
+        columns=LEVEL_COLUMNS,
+    )
+    expected = [
+        [-2.375, -2.5, -2.25, -2.375, -2.5, -2.25],
+        [-1.35, -1.5, -1.2, -1.35, -1.5, -1.2],
+        [-0.7, -0.8, -0.6, -0.7, -0.8, -0.6],
+        [0.0] * 6,
+        [0.0, -0.1, 0.1, -0.3, -0.4, -0.2],
+        [0.0, 0.0, 1.5, 0.0, 0.0, 1.5],
+    ]
+    np.testing.assert_allclose(zero_levels_of_seasons(df).to_numpy(), expected)
+    assert df.iat[0, 0] == 0.0, "the input is not changed"
 
 
 def test_day_of_year():
@@ -195,17 +227,38 @@ def test_source_zero_level_outside_bounds():
 
 
 def test_unknown_zero_levels(tmp_path, monkeypatch):
-    # the unknown target levels of 0, by code, without the real zero of the Zoetwaterboezem
+    # the unknown target levels of 0 of the summer, by code, without the real zero of the Zoetwaterboezem
     gdf = gpd.GeoDataFrame(
-        {"CODE": ["P-Y08.026", "P-V21.001"], "PEIL": [0.0, 0.0], "ONDER": [-2.5, -0.4], "BOVEN": [-2.25, 0.1]},
-        geometry=[box(0, 0, 1, 1), box(1, 0, 2, 1)],
+        {
+            "CODE": ["P-Y08.026", "P-V21.001", "P-V01.090"],
+            "ZOMER": [0.0, 0.0, 0.0],
+            "ONDER_ZOMER": [-2.5, -0.4, 0.0],
+            "BOVEN_ZOMER": [-2.25, 0.1, 0.0],
+            "WINTER": [0.0, 0.0, 0.0],
+            "ONDER_WINTER": [-2.5, -0.4, -1.5],
+            "BOVEN_WINTER": [-2.25, 0.1, -1.2],
+        },
+        geometry=[box(i, 0, i + 1, 1) for i in range(3)],
         crs="EPSG:28992",
     )
     gdf.to_file(tmp_path / "test.gpkg")
-    mapping = {"*": {"streefpeil": "PEIL", "ondergrens": "ONDER", "bovengrens": "BOVEN"}}
+    mapping = {
+        "*": {
+            "streefpeil_zomer": "ZOMER",
+            "ondergrens_zomer": "ONDER_ZOMER",
+            "bovengrens_zomer": "BOVEN_ZOMER",
+            "streefpeil_winter": "WINTER",
+            "ondergrens_winter": "ONDER_WINTER",
+            "bovengrens_winter": "BOVEN_WINTER",
+        }
+    }
     source = Source("test.gpkg", code="CODE", mapping=mapping, zero_outside_bounds_is_unknown=True)
     monkeypatch.setitem(peilbeheer.SOURCES, "test", [source])
-    assert unknown_zero_levels("test", tmp_path, "zomer").to_dict() == {"P-Y08.026": -2.375}
+    expected = {"P-Y08.026": -2.375, "P-V01.090": -1.35}
+    assert unknown_zero_levels("test", tmp_path, "zomer").to_dict() == pytest.approx(expected)
+    # P-V01.090 gets its winter levels in summer too, rather than being skipped for seasons too far apart
+    df = complete_peilbeheer(source.peilbeheer(gdf).assign(authority="t")).set_index("code")
+    assert df.loc["P-V01.090", LEVEL_COLUMNS].tolist() == pytest.approx([-1.35, -1.5, -1.2] * 2)
     monkeypatch.setitem(peilbeheer.SOURCES, "test", [Source("test.gpkg", code="CODE", mapping=mapping)])
     with pytest.raises(AssertionError, match="no unknown target levels"):
         unknown_zero_levels("test", tmp_path, "zomer")
