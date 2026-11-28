@@ -304,6 +304,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/AaenMaas/modellen/AaenMaas_2024_6_3
       - data/AaenMaas/verwerkt/4_ribasim/hydamo.gpkg
       - data/AaenMaas/verwerkt/3_input/areas.gpkg
@@ -335,6 +336,7 @@ stages:
       - data/BrabantseDelta/modellen/BrabantseDelta_2024_6_3
       - data/BrabantseDelta/verwerkt/4_ribasim/hydamo.gpkg
       - data/BrabantseDelta/verwerkt/1_ontvangen_data/peilgebieden.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/BrabantseDelta/verwerkt/3_input/areas.gpkg
       - data/BrabantseDelta/verwerkt/model_edits.gpkg
       - data/BrabantseDelta/verwerkt/1_ontvangen_data/GML/dwarsprofiel.gml
@@ -359,6 +361,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DeDommel/modellen/DeDommel_2024_6_3
       - data/DeDommel/verwerkt/3_input/areas.gpkg
       - data/DeDommel/verwerkt/4_ribasim/hydamo.gpkg
@@ -383,6 +386,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DrentsOverijsselseDelta/modellen/DrentsOverijsselseDelta_2024_6_3
       - data/DrentsOverijsselseDelta/verwerkt/4_ribasim/hydamo.gpkg
       - data/DrentsOverijsselseDelta/verwerkt/3_input/areas.gpkg
@@ -414,6 +418,7 @@ stages:
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/noordzee.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/HunzeenAas/modellen/HunzeenAas_2024_6_3
       - data/HunzeenAas/verwerkt/3_input/areas.gpkg
       - data/HunzeenAas/verwerkt/model_edits.gpkg
@@ -468,6 +473,7 @@ stages:
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/noordzee.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Noorderzijlvest/modellen/Noorderzijlvest_2024_6_3
       - data/Noorderzijlvest/verwerkt/1_ontvangen_data/20241113
       - data/Noorderzijlvest/verwerkt/5_D_HYDRO_export/hydroobjecten
@@ -518,6 +524,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/StichtseRijnlanden/modellen/StichtseRijnlanden_2024_6_3
       - data/StichtseRijnlanden/verwerkt/model_edits.gpkg
       - data/StichtseRijnlanden/verwerkt/3_input/areas.gpkg
@@ -547,6 +554,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/ValleienVeluwe/modellen/ValleienVeluwe_2024_6_3
       - data/ValleienVeluwe/verwerkt/fix_user_data.gpkg
       - data/ValleienVeluwe/verwerkt/model_edits.gpkg
@@ -573,6 +581,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Vechtstromen/modellen/Vechtstromen_2024_6_3
       - data/Vechtstromen/verwerkt/model_edits.gpkg
       - data/Vechtstromen/verwerkt/fix_user_data.gpkg
