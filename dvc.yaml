@@ -832,6 +832,8 @@ stages:
       - src/ribasim_nl/ribasim_nl
       - data/HollandseDelta/modellen/HollandseDelta_boezemmodel_2024_12_3
       - data/HollandseDelta/verwerkt/Feedback Formulier/feedback_formulier_HollandseDelta.xlsx
+      # the unknown target levels of 0, see ribasim_nl.peilbeheer.unknown_zero_levels
+      - data/HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering
     outs:
       - data/HollandseDelta/modellen/HollandseDelta_feedback
   feedback_rijnland:
@@ -957,6 +959,8 @@ stages:
       - pipeline/hollandse_delta/02_profiles.py
       - data/HollandseDelta/modellen/HollandseDelta_feedback
       - data/HollandseDelta/verwerkt/crossings.gpkg
+      # the unknown target levels of 0, see ribasim_nl.peilbeheer.unknown_zero_levels
+      - data/HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/HollandseDelta/aangeleverd/Eerste_levering/watergangen
       - data/Basisgegevens/profielen/Profielen_NL.gpkg

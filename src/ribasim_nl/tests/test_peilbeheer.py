@@ -12,9 +12,13 @@ from ribasim_nl.peilbeheer import (
     complete_peilbeheer,
     day_month,
     day_of_year,
+    unknown_zero_levels,
     valid_levels,
+    zero_level_from_bounds,
 )
 from shapely.geometry import box
+
+from ribasim_nl import peilbeheer
 
 
 def peilgebieden(**columns) -> pd.DataFrame:
@@ -36,6 +40,19 @@ def test_valid_levels():
     np.testing.assert_array_equal(
         valid_levels(levels, zero_is_unknown=True), [np.nan, -0.5, np.nan, np.nan, -1.2, 1.3, np.nan, np.nan]
     )
+
+
+def test_zero_level_from_bounds():
+    # peilgebieden of Hollandse Delta, see #1016: Zuiderpark Ahoy, Zoetwaterkanaal Noordrand Goeree-Overflakkee,
+    # Bernisse in the Zoetwaterboezem, Duinen of Voorne, Dijksloot Struytse Zeedijk, Nieuwenhoornse Vaart N.
+    level = pd.Series([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, np.nan])
+    lower = pd.Series([-2.5, 0.7, -0.4, 0.0, 0.0, np.nan, -2.5, -1.0])
+    upper = pd.Series([-2.25, 0.9, 0.1, 0.0, -0.3, -1.2, -2.25, -0.8])
+    # only levels of 0 with both bounds below or above 0 are unknown; others outside their bounds are kept
+    expected = [-2.375, 0.8, 0.0, 0.0, 0.0, 0.0, -1.0, np.nan]
+    np.testing.assert_allclose(zero_level_from_bounds(level, lower, upper), expected)
+    with pytest.raises(AssertionError, match="Lower bounds above upper bounds"):
+        zero_level_from_bounds(pd.Series([0.0]), pd.Series([-1.0]), pd.Series([-1.2]))
 
 
 def test_day_of_year():
@@ -159,3 +176,36 @@ def test_source_zero_level():
     source = Source("test.gpkg", code="CODE", mapping=mapping, zero_is_unknown=True)
     df = complete_peilbeheer(source.peilbeheer(gdf).assign(authority="t"))
     assert df[["streefpeil_zomer", "streefpeil_winter"]].iloc[0].tolist() == pytest.approx([-0.2, -0.2])
+
+
+def test_source_zero_level_outside_bounds():
+    # Zuiderpark Ahoy of Hollandse Delta, see #1016, with an unknown target level of 0 in both seasons
+    gdf = gpd.GeoDataFrame(
+        {"CODE": ["P-Y08.026"], "PEIL": [0.0], "ONDER": [-2.5], "BOVEN": [-2.25]},
+        geometry=[box(0, 0, 1, 1)],
+        crs="EPSG:28992",
+    )
+    mapping = {"*": {"streefpeil": "PEIL", "ondergrens": "ONDER", "bovengrens": "BOVEN"}}
+    source = Source("test.gpkg", code="CODE", mapping=mapping, zero_outside_bounds_is_unknown=True)
+    df = complete_peilbeheer(source.peilbeheer(gdf).assign(authority="t"))
+    assert df[LEVEL_COLUMNS].iloc[0].tolist() == pytest.approx([-2.375, -2.5, -2.25] * 2)
+    # otherwise the bounds are invalid, and replaced
+    df = complete_peilbeheer(Source("test.gpkg", code="CODE", mapping=mapping).peilbeheer(gdf).assign(authority="t"))
+    assert df[LEVEL_COLUMNS].iloc[0].tolist() == pytest.approx([0.0, -DEFAULT_BOUND, DEFAULT_BOUND] * 2)
+
+
+def test_unknown_zero_levels(tmp_path, monkeypatch):
+    # the unknown target levels of 0, by code, without the real zero of the Zoetwaterboezem
+    gdf = gpd.GeoDataFrame(
+        {"CODE": ["P-Y08.026", "P-V21.001"], "PEIL": [0.0, 0.0], "ONDER": [-2.5, -0.4], "BOVEN": [-2.25, 0.1]},
+        geometry=[box(0, 0, 1, 1), box(1, 0, 2, 1)],
+        crs="EPSG:28992",
+    )
+    gdf.to_file(tmp_path / "test.gpkg")
+    mapping = {"*": {"streefpeil": "PEIL", "ondergrens": "ONDER", "bovengrens": "BOVEN"}}
+    source = Source("test.gpkg", code="CODE", mapping=mapping, zero_outside_bounds_is_unknown=True)
+    monkeypatch.setitem(peilbeheer.SOURCES, "test", [source])
+    assert unknown_zero_levels("test", tmp_path, "zomer").to_dict() == {"P-Y08.026": -2.375}
+    monkeypatch.setitem(peilbeheer.SOURCES, "test", [Source("test.gpkg", code="CODE", mapping=mapping)])
+    with pytest.raises(AssertionError, match="no unknown target levels"):
+        unknown_zero_levels("test", tmp_path, "zomer")

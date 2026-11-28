@@ -15,14 +15,16 @@ from the rules of `complete_peilbeheer`:
   change their levels at once, at the begin of a transition, see `ribasim_nl.seasonal_levels`.
 
 Levels of 99 m from NAP or more are unknown values, and so are levels of 0 in datasets that use 0 for unknown values,
-see `valid_levels`. Peilgebieden of which the summer and winter level differ more than `MAX_SEASONAL_DIFFERENCE` are
-data errors, and skipped. Most peilgebieden are areas, but they can also be points, such as weirs with their target
-levels.
+see `valid_levels`. Hollandse Delta gives 0 for unknown target levels with known bounds, so its target levels of 0
+with both bounds below or both above 0 are the mean of their bounds, see `zero_level_from_bounds`; its model takes
+these levels from `unknown_zero_levels`. Peilgebieden of which the summer and winter level differ more than
+`MAX_SEASONAL_DIFFERENCE` are data errors, and skipped. Most peilgebieden are areas, but they can also be points, such
+as weirs with their target levels.
 """
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -71,6 +73,26 @@ def valid_levels(values: pd.Series, zero_is_unknown: bool = False) -> pd.Series:
     levels = pd.to_numeric(values, errors="coerce").astype(float)
     unknown = (levels.abs() >= 99) | ((levels == 0) & zero_is_unknown)
     return levels.where(~unknown)
+
+
+def zero_level_from_bounds(level: pd.Series, lower: pd.Series, upper: pd.Series) -> pd.Series:
+    """Return the target levels, with those of 0 outside their bounds as the mean of their bounds.
+
+    Some datasets give a target level of 0 where it is unknown, such as for flexible level management with bounds of
+    -2.50 and -2.25 m NAP, see https://github.com/Deltares/Ribasim-NL/issues/1016. A level of 0 with both bounds
+    below or both above 0 is such an unknown level. A level of 0 on or between its bounds, or without both bounds, is
+    a level like any other.
+
+    :param level: target levels
+    :param lower: their lower bounds
+    :param upper: their upper bounds
+    :return: the target levels, with the unknown levels of 0 replaced
+    """
+    assert level.index.equals(lower.index) and level.index.equals(upper.index), "levels and bounds are not aligned"
+    unknown = (level == 0) & (((lower < 0) & (upper < 0)) | ((lower > 0) & (upper > 0)))
+    inverted = unknown & (lower > upper)
+    assert not inverted.any(), f"Lower bounds above upper bounds:\n{pd.concat([lower, upper], axis=1)[inverted]}"
+    return level.mask(unknown, (lower + upper) / 2)
 
 
 def _multiple_levels(values: pd.Series, level: str, zero_is_unknown: bool = False) -> pd.Series:
@@ -140,6 +162,8 @@ class Source:
     :param labels: the types of level management of the values of `soort_peilbeheer` that are codes
     :param transitions: attributes with the dates of the transitions, as "dd-mm", by their column of `COLUMNS`
     :param zero_is_unknown: whether the dataset uses levels of 0 for unknown levels
+    :param zero_outside_bounds_is_unknown: whether the dataset uses target levels of 0 for unknown target levels with
+        known bounds, see `zero_level_from_bounds`
     """
 
     path: str
@@ -153,6 +177,7 @@ class Source:
     labels: dict[str, str] = field(default_factory=dict)
     transitions: dict[str, str] = field(default_factory=dict)
     zero_is_unknown: bool = False
+    zero_outside_bounds_is_unknown: bool = False
 
     def __post_init__(self) -> None:
         levels = {*LEVELS, *LEVEL_COLUMNS}
@@ -205,6 +230,10 @@ class Source:
                     # a level of one season goes before that of both seasons
                     if level in LEVEL_COLUMNS or column not in attributes:
                         df.loc[rows, column] = values
+        if self.zero_outside_bounds_is_unknown:
+            for season in SEASONS:
+                target, lower, upper = (df[f"{level}_{season}"] for level in LEVELS)
+                df[f"streefpeil_{season}"] = zero_level_from_bounds(target, lower, upper)
         for column, attribute in self.transitions.items():
             df[column] = gdf[attribute].astype("string")
         return df.loc[by.isin(list(self.mapping))]
@@ -373,6 +402,8 @@ SOURCES: dict[str, list[Source]] = {
             "HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering/Praktijkpeilgebieden.shp",
             code="CODE",
             soort_peilbeheer="SOORT_PEIL",
+            # flexible level management with an unknown target level has 0, see `zero_level_from_bounds`
+            zero_outside_bounds_is_unknown=True,
             mapping={
                 "*": {
                     "streefpeil_zomer": "REKENPEIL_",
@@ -562,6 +593,32 @@ SOURCES: dict[str, list[Source]] = {
         )
     ],
 }
+
+
+def unknown_zero_levels(authority: str, data_dir: Path, season: str) -> pd.Series:
+    """Return the unknown target levels of 0 of a season of the peilgebieden of a water board, by their code.
+
+    These are the target levels of 0 that `zero_level_from_bounds` replaces by the mean of their bounds, for the
+    datasets of which `Source.zero_outside_bounds_is_unknown` is set. The model of the water board, which takes its
+    target levels from another delivery of the same peilgebieden, gets them from this.
+
+    :param authority: water board, a key of `SOURCES`
+    :param data_dir: the data directory
+    :param season: the season of the target levels, one of `SEASONS`
+    :return: the mean of the bounds of the unknown target levels of 0, by code of the peilgebied
+    """
+    assert season in SEASONS, f"Unknown season {season!r}"
+    parts = []
+    for source in SOURCES[authority]:
+        assert source.zero_outside_bounds_is_unknown, f"{source.path} has no unknown target levels of 0"
+        delivered = replace(source, zero_outside_bounds_is_unknown=False).peilbeheer(source.read_dataset(data_dir))
+        target, lower, upper = (delivered[f"{level}_{season}"] for level in LEVELS)
+        level = zero_level_from_bounds(target, lower, upper)
+        unknown = level.ne(target) & level.notna()
+        parts.append(pd.Series(level[unknown].to_numpy(), index=delivered.loc[unknown, "code"].to_numpy(dtype=str)))
+    levels = pd.concat(parts)
+    assert levels.index.is_unique, f"Peilgebieden of {authority} with several unknown target levels"
+    return levels
 
 
 def read_peilbeheer(authority: str, data_dir: Path) -> gpd.GeoDataFrame:

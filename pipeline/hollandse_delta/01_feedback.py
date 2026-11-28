@@ -2,10 +2,13 @@
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim import Node
 from ribasim.nodes import level_boundary, pump, tabulated_rating_curve
 from ribasim_nl.geometry import polygon_parts, union_polygons
+from ribasim_nl.keys import KEY_COLUMN
+from ribasim_nl.peilbeheer import unknown_zero_levels
 from ribasim_nl.workflow import UNKNOWN_STREEFPEIL, WaterBoardPaths, process_feedback_form
 from shapely import MultiPolygon, Point
 
@@ -294,6 +297,24 @@ ribasim_model.merge_basins(node_id=n("P-Y12.011"), to_node_id=n("P-Y12.001"))
 
 # check basin area
 ribasim_param.validate_basin_area(ribasim_model)
+
+# The delivered target levels of 0 of 18 peilgebieden are unknown, see #1016. The input model keeps them, since the
+# feedback form builds on its network: it gives the target levels of most of their Basins, and reverses the links that
+# follow from the levels of 0. The other Basins of these peilgebieden get the mean of the bounds of their level.
+assert ribasim_model.basin.area.df is not None
+assert ribasim_model.basin.state.df is not None
+area_df = ribasim_model.basin.area.df
+basin_key = area_df["node_id"].map(ribasim_model.node.df[KEY_COLUMN])
+unknown_level = basin_key.map(unknown_zero_levels(waterschap, cloud.data_dir, "zomer"))
+at_zero = unknown_level.notna() & (pd.to_numeric(area_df["meta_streefpeil"], errors="coerce") == 0)
+# the target levels are strings here, as the unknown target level below
+area_df.loc[at_zero, "meta_streefpeil"] = unknown_level[at_zero].astype(str)
+state_level = unknown_level[at_zero].set_axis(area_df.loc[at_zero, "node_id"])
+state_df = ribasim_model.basin.state.df
+in_state = state_df["node_id"].isin(state_level.index)
+assert in_state.sum() == len(state_level) and (state_df.loc[in_state, "level"] == 0).all()
+state_df.loc[in_state, "level"] = state_df.loc[in_state, "node_id"].map(state_level).to_numpy()
+print("Basins with the mean of the bounds of their unknown level:", unknown_level[at_zero].set_axis(basin_key[at_zero]))
 
 # check streefpeilen at manning nodes
 ribasim_param.validate_manning_basins(ribasim_model)
