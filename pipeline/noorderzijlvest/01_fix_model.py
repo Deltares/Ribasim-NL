@@ -7,8 +7,8 @@ import pandas as pd
 from networkx import all_shortest_paths, shortest_path
 from ribasim import Node
 from ribasim.nodes import basin, level_boundary, outlet, pump
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely.geometry import LineString, MultiLineString, Point
@@ -307,10 +307,12 @@ for row in model.node.df[model.node.df.node_type == "TabulatedRatingCurve"].iter
     model.update_node(node_id=node_id, node_type="Outlet")
 
 # get a name series from GKW-data
-df = get_data_from_gkw(authority=authority, layers=["gemaal", "stuw", "sluis"])
+df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw", "sluis"]], ignore_index=True)
 df = df.set_index("code")
 names = df["naam"]
 names.loc["KSL011"] = "R.J. Cleveringensluizen"
+# the pumping station at Lauwersoog is not in the GKW-HyDAMO package of November 2026
+names.loc["KGM002"] = "H.D. Louwes"
 
 
 sanitize_node_table(

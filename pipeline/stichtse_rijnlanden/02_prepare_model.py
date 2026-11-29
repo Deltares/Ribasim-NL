@@ -6,8 +6,8 @@ import geopandas as gpd
 import pandas as pd
 import shapely
 from ribasim_nl.assign_authorities import AssignAuthorities
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
+from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.network_snapping import lines_in, route_basin_links
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
 from shapely.geometry import LineString, Point
@@ -313,10 +313,7 @@ static_data.add_series(node_type="Basin", series=streefpeil, fill_na=True)
 
 # %%
 ## PUMP.flow_rate on code
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
-flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
-flow_rate.name = "flow_rate"
-static_data.add_series(node_type="Pump", series=flow_rate)
+static_data.add_series(node_type="Pump", series=pump_capacities(authority))
 
 # add date on node_id
 flow_rate = pd.Series(

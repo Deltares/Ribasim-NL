@@ -5,7 +5,7 @@ import geopandas as gpd
 import pandas as pd
 from ribasim import Node
 from ribasim.nodes import basin, level_boundary, manning_resistance, outlet
-from ribasim_nl.gkw import get_data_from_gkw
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely.geometry import LineString, Point
 
@@ -249,7 +249,9 @@ for node_id in model.manning_resistance.node.df[
 model.node.df.loc[model.node.df["meta_categorie"].isna(), "meta_categorie"] = "hoofdwater"
 
 # name-column contains the code we want to keep, meta_name the name we want to have
-df = get_data_from_gkw(layers=["sluis", "gemaal", "stuw", "duiker"], authority=authority)
+df = pd.concat(
+    [read_authority(authority, layer) for layer in ["sluis", "gemaal", "stuw", "duikersifonhevel"]], ignore_index=True
+)
 df = df[df.code.notna()]
 df = df.set_index("code")
 names = df["naam"]
