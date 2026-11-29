@@ -351,7 +351,6 @@ Warning
 </div>
 </div>
 <p>The Good Cloud needs the password <code>RIBASIM_NL_CLOUD_PASS</code> in <code>.env</code>, which is only shared among project collaborators, since not all input data is public.</p>
-<p>The pipeline still has one use for it: if <code>data/Basisgegevens/GKW</code> is not local, which is not versioned with DVC, the <code>parameterized</code> stages of 9 water authorities download it from there, see <code>ribasim_nl.gkw</code>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># what is available</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>cloud.source_data</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>cloud.water_authorities</span>
