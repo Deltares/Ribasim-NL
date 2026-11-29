@@ -339,7 +339,7 @@ model.replace_flow_boundaries_by_level_boundaries()
 model.move_node(geometry=Point(233237, 559975), node_id=n("bnd:14"))
 
 # %% reverse links before junctionfy
-# the Outlet at boundary 16 is Gemaal Dorkwerd, which pumps out of the Van Starkenborghkanaal
+# the Outlet at boundary bnd:16 is Gemaal Dorkwerd, which pumps out of the Van Starkenborghkanaal
 dorkwerd_node_id = model.downstream_node_id(n("bnd:16"))
 for link_id in [
     lk("KGM234_i", "up:855"),
@@ -360,25 +360,25 @@ for link_id in [lk("KGM007_i", "up:2075"), lk("up:KGM007", "KGM007_i")]:
 # Lijst met link_ids die omgedraaid moeten worden nav review Vincent
 reverse_link_ids = [
     lk("KGM063_i", "up:1925"),
-    lk("up:KGM063", "KGM063_i"),  # behorende bij knoop 81 (Inlaat Oldenoord)
+    lk("up:KGM063", "KGM063_i"),  # behorende bij knoop KGM063_i (Inlaat Oldenoord)
     lk("KGM143_i", "up:KST1071"),
-    lk("up:KGM143", "KGM143_i"),  # behorende bij knoop 1141 (inlaat Oude Badweg)
+    lk("up:KGM143", "KGM143_i"),  # behorende bij knoop KGM143_i (inlaat Oude Badweg)
     lk("KST5041_i", "up:1401"),
-    lk("up:KST5041", "KST5041_i"),  # behorende bij knoop 186 (inlaat Lettelberterbergboezem)
+    lk("up:KST5041", "KST5041_i"),  # behorende bij knoop KST5041_i (inlaat Lettelberterbergboezem)
     lk("KGM021_i", "up:903"),
-    lk("up:KGM021", "KGM021_i"),  # behorende bij knoop 48 (inlaat gemaal De Verbetering)
+    lk("up:KGM021", "KGM021_i"),  # behorende bij knoop KGM021_i (inlaat gemaal De Verbetering)
     lk("up:KGM304", "KGM304_i"),
-    lk("KGM304_i", "up:1401"),  # behorende bij knoop 182 (inlaat gemaal Lettelbert)
+    lk("KGM304_i", "up:1401"),  # behorende bij knoop KGM304_i (inlaat gemaal Lettelbert)
     lk("KGM076_i", "up:3922"),
-    lk("up:KGM076", "KGM076_i"),  # behorende bij knoop 1067 (inlaat gemaal Tilburg)
+    lk("up:KGM076", "KGM076_i"),  # behorende bij knoop KGM076_i (inlaat gemaal Tilburg)
     lk("KGM074_i", "up:1531"),
-    lk("up:KGM074", "KGM074_i"),  # behorende bij knoop 88 (inlaat gemaal De Dijken)
+    lk("up:KGM074", "KGM074_i"),  # behorende bij knoop KGM074_i (inlaat gemaal De Dijken)
     lk("KGM016_i", "up:1246"),
-    lk("up:KGM016", "KGM016_i"),  # behorende bij knoop 43 (inlaat gemaal Nieuwe Robbengat)
+    lk("up:KGM016", "KGM016_i"),  # behorende bij knoop KGM016_i (inlaat gemaal Nieuwe Robbengat)
     lk("KST1038_i", "up:KGM021"),
-    lk("up:KST1038", "KST1038_i"),  # behorende bij knoop 185 (inlaat Stadspark)
+    lk("up:KST1038", "KST1038_i"),  # behorende bij knoop KST1038_i (inlaat Stadspark)
     lk("KGM017_i", "up:INL034"),
-    lk("up:KGM017", "KGM017_i"),  # behorende bij knoop 45 (inlaat gemaal De Slokkert)
+    lk("up:KGM017", "KGM017_i"),  # behorende bij knoop KGM017_i (inlaat gemaal De Slokkert)
 ]
 
 # Draai de richting van alle genoemde links om

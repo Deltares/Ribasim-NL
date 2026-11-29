@@ -5,7 +5,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
-from ribasim_nl.crossings.model import Options, boezem_model, to_object
+from ribasim_nl.crossings.model import Options, boezem_model, colors, to_object
 from ribasim_nl.crossings.parse import ParseCrossings, sort_index_2024, sort_values_2024
 from ribasim_nl.crossings.postprocess import apply_edits, derive_edits
 from ribasim_nl.crossings.shortest_path import connect_components, shortest_paths
@@ -138,6 +138,16 @@ def test_boezem_model(tmp_path: Path, postprocessed: Path):
     assert model.basin.state.df["meta_categorie"].tolist() == ["doorgaand", "hoofdwater"]
     assert model.pump.static.df["meta_func_afvoer"].tolist() == [1]
     assert set(checks) >= {"sinks", "sources", "boezem", "inlaten_uitlaten_boezems"}
+
+
+def test_colors():
+    """The color of a Basin area follows from the key of its Basin, not from the order of the rows."""
+    keys = pd.Series([f"P-{i}" for i in range(50)])
+    assert colors(keys) == colors(keys.iloc[::-1])[::-1]
+    assert colors(pd.Series(["P-1"])) == ["#7f7f7f"]
+    assert len(set(colors(keys))) == 10
+    with pytest.raises(AssertionError, match="without a key"):
+        colors(pd.Series(["P-1", None]))
 
 
 def test_excluded_crossings(postprocessed: Path):

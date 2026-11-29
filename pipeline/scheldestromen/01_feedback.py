@@ -37,7 +37,7 @@ ribasim_param.validate_basin_area(ribasim_model)
 ribasim_param.validate_manning_basins(ribasim_model)
 
 # model specific tweaks
-# the vrij-afwaterende basins are a multipolygon, in a single basin (189). Only retain the largest value
+# the vrij-afwaterende basins are a multipolygon, in a single basin (GPG351). Only retain the largest value
 assert ribasim_model.basin.area.df is not None
 exploded_basins = ribasim_model.basin.area.df.loc[ribasim_model.basin.area.df["node_id"] == n("GPG351")].explode(
     index_parts=False
@@ -118,7 +118,7 @@ for node in inlaat_structures:
     ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["node_id"] == node, "meta_func_aanvoer"] = 1
     ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["node_id"] == node, "meta_func_afvoer"] = 0
 
-# add Gemaal Postweg, Kapelle, draining GPG1336 (basin 138) to GPG1335 (basin 142), see #844
+# add Gemaal Postweg, Kapelle, draining GPG1336 (basin GPG120) to GPG1335 (basin GPG1070), see #844
 # added last, so the node IDs of the nodes added above do not change
 # its name and capacity are assigned from the 'gemaal' layer in the forcing stage
 pump_node = ribasim_model.pump.add(Node(geometry=Point(57403, 390161)), [pump.Static(flow_rate=[0.1])])

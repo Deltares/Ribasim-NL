@@ -227,7 +227,7 @@ ribasim_model = complete_parametrization(
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
 set_design_capacities(ribasim_model, from_to_node_function_table)
 
-# Gemaal Postweg pumps into basin 142, which aggregates peilgebieden with target levels up to -1.1 m NAP,
+# Gemaal Postweg pumps into basin GPG1070, which aggregates peilgebieden with target levels up to -1.1 m NAP,
 # so do not limit it by the -1.8 m NAP target level of that basin, see #844
 postweg = n("loc:57403,390161")
 assert ribasim_model.node.df.at[postweg, "name"] == "Gemaal Postweg, Kapelle", "Expected Gemaal Postweg at this node"

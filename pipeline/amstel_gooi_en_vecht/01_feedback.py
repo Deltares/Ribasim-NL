@@ -220,12 +220,15 @@ ribasim_model.remove_node(n("ow:dummy_globalid_hydroobject_3834"), True)
 ribasim_model.remove_node(n("KGM04218"), True)
 ribasim_model.remove_node(n("bnd:KGM04218"), False)
 # Outlets between two Basins that do not touch, see https://github.com/Deltares/Ribasim-NL/issues/1058. They cross into
-# a part of a peilgebied that lies kilometres from the rest of it: 345 is a copy of 344, at a sliver of the peilgebied
-# of Basin 80 that lies 3.5 km from it, and 877 enters a strip of 0.3 ha of the peilgebied of Basin 217, 4 km from it
+# a part of a peilgebied that lies kilometres from the rest of it: KST00696 is a copy of
+# ow:dummy_globalid_hydroobject_3386, at a sliver of the peilgebied of Basin
+# "Groot Wilnis-Vinkeveen (zuid) en Polder Groot en Klein Oud-Aa_dummy_id_14" that lies 3.5 km from it, and ow:KDU29425
+# enters a strip of 0.3 ha of the peilgebied of Basin Muyeveld_dummy_id_45, 4 km from it
 ribasim_model.remove_node(n("KST00696"), True)
 ribasim_model.remove_node(n("ow:KDU29425"), True)
 
-#  a multipolygon occurs in some basins (88, 62). Only retain the largest value. Update: 62 has been merged
+# a multipolygon occurs in some basins ("Rijnlands Boezem_dummy_id_22", "Polder Maarsseveen-Westbroek_dummy_id_40").
+# Only retain the largest value. Update: "Polder Maarsseveen-Westbroek_dummy_id_40" has been merged
 multipolygon_basins = [n("Rijnlands Boezem_dummy_id_22")]
 assert ribasim_model.basin.area.df is not None
 for basin_to_explode in multipolygon_basins:

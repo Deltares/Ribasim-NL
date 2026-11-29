@@ -45,7 +45,7 @@ network_validator = NetworkValidator(model)
 # %% toevoegen bovenstroomse knopen
 
 # see: https://github.com/Deltares/Ribasim-NL/issues/102#issuecomment-2291111647
-# an outlet between the basins 1278 and 1446 and their LevelBoundaries
+# an outlet between the basins up:bnd:2 and up:bnd:14 and their LevelBoundaries
 outlet_data = outlet.Static(flow_rate=[5.0])
 for row in model.link.df[model.link.df.from_node_id.isin([n("up:bnd:2"), n("up:bnd:14")])].itertuples():
     from_node_id, to_node_id = cast(int, row.from_node_id), cast(int, row.to_node_id)
@@ -123,7 +123,6 @@ model.update_node(n("ow:NE1_0"), "Outlet", [outlet.Static(flow_rate=[0])])
 model.update_node(n("down:ow:NE1_0"), "LevelBoundary", [level_data])
 
 # see: https://github.com/Deltares/Ribasim-NL/issues/102#issuecomment-2291988317
-# for from_node_id, to_node_id in [799, 1580, 625, 1123, 597, 978]:
 for from_node_id, to_node_id in [
     [n("RS1_0_2___0"), n("down:RS1_0_2___0")],
     [n("up:RS1_0_2___0"), n("RS1_0_2___0")],
@@ -309,7 +308,7 @@ model.node.df.loc[model.flow_boundary.node.df.index, "meta_categorie"] = "buiten
 # fix Dommel en Aa
 model.merge_basins(node_id=n("up:ow:SG1_0"), to_node_id=n("up:DO1-st3"))
 
-# no culvert between basins 1859 and 1747 near Soerendonk, this connection caused circular pumping
+# no culvert between basins up:ow:GA42_15 and up:GA53-gm1 near Soerendonk, this connection caused circular pumping
 # see: https://github.com/Deltares/Ribasim-NL/issues/825
 model.remove_node(n("ow:GA53_1"), remove_links=True)
 

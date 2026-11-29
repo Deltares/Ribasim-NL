@@ -280,7 +280,6 @@ aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).diss
 
 # %% Fixes
 
-# model.update_node(node_id=968, node_type="Outlet")  # wordt outlet, was manning
 model.remove_node(n("KGM00052"), remove_links=True)
 model.remove_node(n("GEM_KGM00053"), remove_links=True)
 model.remove_node(n("ow:OVK12030"), remove_links=True)
@@ -296,7 +295,7 @@ model.reverse_link(link_id=lk("KDU11184", "up:KST00531"))
 model.reverse_link(link_id=lk("KDU03574", "up:KST00724"))
 model.reverse_link(link_id=lk("up:GEM_KGM00051", "KDU03574"))
 
-# Roode Vaart: Outlet 589 laat in vanuit het Hollandsch Diep; Pump 972 blijft de Roode Vaart afmalen
+# Roode Vaart: Outlet KSL00202 laat in vanuit het Hollandsch Diep; Pump KGM00425 blijft de Roode Vaart afmalen
 model.reverse_link(link_id=lk("KSL00202", "bnd:22"))
 model.reverse_link(link_id=lk("up:KDU02937", "KSL00202"))
 
@@ -360,7 +359,7 @@ add_controllers_to_uncontrolled_connector_nodes(
 )
 
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-# Bestaande handmatige pompwaarden, zoals 376 en 446, blijven leidend.
+# Bestaande handmatige pompwaarden, zoals GEM_KGM00399 en GEM_KGM00073, blijven leidend.
 pump_max_flow_rate_from_results = {
     n("GEM_KGM00345"): 1,  # naam onbekend; oude static flow_rate=0.13
     n("GEM_KGM00051"): 1,  # naam onbekend; oude static flow_rate=0.13
@@ -437,10 +436,6 @@ for static_df in (model.outlet.static.df, model.pump.static.df):
 
 assert model.discrete_control.condition.df is not None
 model.discrete_control.condition.df.loc[model.discrete_control.condition.df.time.isna(), ["time"]] = model.starttime
-
-# %% Verdeelwerk bij Eindhoven 10% afvgevoerd via Beatrixkanaal (max 20m3/s) en 90% via Dieze
-# model.outlet.static.df.loc[model.outlet.static.df.node_id == 293, "flow_rate"] = 200
-# model.outlet.static.df.loc[model.outlet.static.df.node_id == 210, "min_upstream_level"] = 16.2
 
 # %%
 

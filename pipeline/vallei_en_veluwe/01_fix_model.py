@@ -228,8 +228,6 @@ model.remove_node(n("ow:WL_112474"), remove_links=True)
 model.remove_node(n("ow:WL_19593"), remove_links=True)
 model.remove_node(n("ow:WL_19449"), remove_links=True)
 # merge basins
-# model.merge_basins(node_id=1044, to_node_id=1103)
-
 model.merge_basins(node_id=n("up:KST-1604"), to_node_id=n("up:KGM-113"))
 model.merge_basins(node_id=n("up:WL_2317___3"), to_node_id=n("up:ow:WL_779"))
 model.merge_basins(node_id=n("up:ow:WL_779"), to_node_id=n("up:ow:WL_2453"))
