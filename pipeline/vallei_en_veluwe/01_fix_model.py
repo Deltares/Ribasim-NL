@@ -4,7 +4,7 @@ from typing import cast
 import geopandas as gpd
 import pandas as pd
 from ribasim.nodes import basin, level_boundary, outlet
-from ribasim_nl.gkw import get_data_from_gkw
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely.geometry import LineString, MultiPolygon
@@ -228,8 +228,6 @@ model.remove_node(n("ow:WL_112474"), remove_links=True)
 model.remove_node(n("ow:WL_19593"), remove_links=True)
 model.remove_node(n("ow:WL_19449"), remove_links=True)
 # merge basins
-# model.merge_basins(node_id=1044, to_node_id=1103)
-
 model.merge_basins(node_id=n("up:KST-1604"), to_node_id=n("up:KGM-113"))
 model.merge_basins(node_id=n("up:WL_2317___3"), to_node_id=n("up:ow:WL_779"))
 model.merge_basins(node_id=n("up:ow:WL_779"), to_node_id=n("up:ow:WL_2453"))
@@ -281,8 +279,8 @@ for row in model.node.df[model.node.df.node_type == "TabulatedRatingCurve"].iter
 # ] = "AKW855"
 
 # name-column contains the code we want to keep, meta_name the name we want to have
-df = get_data_from_gkw(authority=authority, layers=["gemaal", "stuw", "sluis"])
-df.set_index("code", inplace=True)
+df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw", "sluis"]], ignore_index=True)
+df = df.set_index("code")
 names = df["naam"]
 
 # set meta_gestuwd in basins

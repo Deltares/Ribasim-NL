@@ -124,7 +124,7 @@ update_level_boundary_static(
     code_column="meta_code_waterbeheerder",
 )
 
-# Outlet 704 ligt benedenstrooms van basin 1545; gebruik het streefpeil van dat basin als drempelpeil.
+# Outlet DK22755 ligt benedenstrooms van basin up:DK17212; gebruik het streefpeil van dat basin als drempelpeil.
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("DK22755"), "min_upstream_level"] = 10.5
 
 

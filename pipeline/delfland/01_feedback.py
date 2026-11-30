@@ -61,7 +61,7 @@ inlaat_pump = []
 # change gemaal function Brielse Meer to aanvoer. Find node_id first, as it is added in the feedback form
 BrielseMeerNodes = ribasim_model.link.df.loc[
     ribasim_model.link.df.from_node_id == n("AHD 1"), "to_node_id"
-]  # array of all values from basin 98
+]  # array of all values from basin AHD 1
 BrielseMeerAanvoerPump = ribasim_model.link.df.loc[
     (ribasim_model.link.df.from_node_id.isin(BrielseMeerNodes))
     & (ribasim_model.link.df.to_node_id == n("dummy_code_BZM 1_10")),
@@ -229,11 +229,6 @@ ribasim_model.link.add(
     ribasim_model.pump[n("6E55DFD8-873B-47E5-9DB2-84DE58B82F9B|>AHD 1")],
     ribasim_model.basin[n("dummy_code_BZM 1_10")],
 )
-
-# (re)set 'meta_node_id'-values
-for node_type in ["LevelBoundary", "TabulatedRatingCurve", "Pump"]:
-    mask = ribasim_model.node.df["node_type"] == node_type
-    ribasim_model.node.df.loc[mask, "meta_node_id"] = ribasim_model.node.df.loc[mask].index
 
 # check basin area
 ribasim_param.validate_basin_area(ribasim_model)

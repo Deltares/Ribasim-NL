@@ -67,11 +67,13 @@ ribasim_param.set_aanvoer_flags(
     aanvoergebieden,
     processor,
     basin_aanvoer_on=n("'s-Gravelandsche Polder_dummy_id_49"),
+    # "Muyeveld, De Ster zuid_dummy_id_177", "Muyeveld, Oostelijke Drecht zuid_dummy_id_175" and
+    # "Begraafplaats Vredenhof_dummy_id_39" have been merged into other basins, so they are not in the tuple
     basin_aanvoer_off=(
         n("Oostelijke Binnenpolder van Tienhoven_dummy_id_217"),
         n("Atekpolder_dummy_id_18"),
         n("Bethunepolder_dummy_id_41"),
-    ),  # 1, 196 and 222 have been merged together, remove from tuple
+    ),
     outlet_aanvoer_on=n("ow:KDU20603"),
     aanvoer_enabled=True,
 )
@@ -195,11 +197,6 @@ for name, outlet_point, ark_point, basin_id, to_vecht, flow_rate in ARK_VECHT_LO
         Node(geometry=outlet_point, name=name),
         [outlet.Static(flow_rate=[flow_rate], max_flow_rate=[flow_rate])],
     )
-    # `clean_tables` keeps the tables of the nodes by their meta_node_id
-    ribasim_model.node.df.loc[[boundary_node.node_id, outlet_node.node_id], "meta_node_id"] = [
-        boundary_node.node_id,
-        outlet_node.node_id,
-    ]
     ark_vecht_outlet_ids.append(outlet_node.node_id)
     ark_boundary_ids.append(boundary_node.node_id)
     basin_node = ribasim_model.basin[basin_id]

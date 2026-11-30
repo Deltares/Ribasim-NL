@@ -54,7 +54,7 @@ def read_node_sheet(model: Model, static_data_xlsx: Path, node_type: str) -> pd.
 
     Rows whose key is not in the model are left out: the sheet can hold more nodes than the model.
     """
-    static_data = pd.read_excel(static_data_xlsx, sheet_name=node_type)
+    static_data = pd.read_excel(static_data_xlsx, sheet_name=node_type, engine="calamine")
     assert KEY in static_data.columns, f"Sheet {node_type} of {static_data_xlsx} has no column `{KEY}`"
     node_id = pd.Series(model.node.df.index, index=model.node.df[KEY_COLUMN])
     assert node_id.index.is_unique, "The keys of the nodes are not unique"
@@ -115,7 +115,7 @@ class StaticData(BaseModel):
     @property
     def description(self) -> pd.DataFrame:
         df = pd.DataFrame(self.description_list)
-        df.sort_values(by=["sheet", "kolom"], inplace=True)
+        df = df.sort_values(by=["sheet", "kolom"])
         return df[["sheet", "kolom", "beschrijving"]]
 
     def reset_data_frame(self, node_type):
@@ -128,7 +128,7 @@ class StaticData(BaseModel):
                 node_type=node_type,
                 meta_columns=["meta_code_waterbeheerder", "name"],
             )
-            df.rename(columns={"meta_code_waterbeheerder": "code"}, inplace=True)
+            df = df.rename(columns={"meta_code_waterbeheerder": "code"})
             if node_type == "Pump":
                 df["categorie"] = "Afvoergemaal"
             if node_type == "Outlet":
@@ -142,7 +142,7 @@ class StaticData(BaseModel):
                 node_type=node_type,
                 meta_columns=["meta_categorie"],
             )
-            df.set_index("node_id", inplace=True)
+            df = df.set_index("node_id")
 
             # add meta_code_waterbeheerder
             assert self.model.basin.area.df is not None
@@ -164,7 +164,7 @@ class StaticData(BaseModel):
             df["profielid"] = pd.Series(dtype=str)
 
             # sanitize
-            df.rename(columns={"meta_categorie": "categorie"}, inplace=True)
+            df = df.rename(columns={"meta_categorie": "categorie"})
             df = df.reset_index(drop=False)[["node_id", "categorie", "code_peilgebied", "profielid", "streefpeil"]]
         setattr(self, pascal_to_snake_case(node_type), df)
         return getattr(self, pascal_to_snake_case(node_type))
@@ -186,6 +186,12 @@ class StaticData(BaseModel):
             mask = mask & df[series.name].isna()
         df.loc[mask, series.name] = series[df[mask][col]].to_numpy()
 
+    def _data_frame(self, node_type: str) -> pd.DataFrame:
+        """The data frame of `node_type`, which `reset_data_frame` or `add_series` made."""
+        df = getattr(self, pascal_to_snake_case(node_type))
+        assert df is not None, f"reset the {node_type} data frame first"
+        return df
+
     def fill_min_upstream_level_from_profiles(
         self, node_type: Literal["Outlet", "Pump"], profiles_df: pd.DataFrame, divisor: float = 2
     ) -> None:
@@ -196,8 +202,7 @@ class StaticData(BaseModel):
             profiles_df: profiles indexed by profile id, with bottom_level and invert_level
             divisor: the level is at 1/divisor of the profile depth above the bottom level
         """
-        df = getattr(self, pascal_to_snake_case(node_type))
-        assert df is not None, f"reset the {node_type} data frame first"
+        df = self._data_frame(node_type)
         link_df = self.model.link.df
         node_ids = df[df.min_upstream_level.isna()].node_id.to_numpy()
         profile_ids = [
@@ -217,8 +222,8 @@ class StaticData(BaseModel):
             profiles_df: processed profiles indexed by profile id, with bottom_level and invert_level
             divisor: the level is at 1/divisor of the profile depth above the bottom level
         """
-        assert self.basin is not None, "reset the Basin data frame first"
-        node_ids = self.basin[self.basin.streefpeil.isna()].node_id.to_numpy()
+        basin = self._data_frame("Basin")
+        node_ids = basin[basin.streefpeil.isna()].node_id.to_numpy()
         profile_ids = [damo_profiles.get_profile_id(node_id) for node_id in node_ids]
         levels = profile_level(profiles_df, profile_ids, divisor=divisor)
         index = pd.Index(node_ids, name="node_id")
@@ -264,10 +269,10 @@ class StaticData(BaseModel):
         streefpeil["basin_node_id"] = valid_ids.loc[valid_ids.isin(streefpeil.index)].index
         streefpeil["node_id"] = streefpeil.index  # outlet/pump node_id
         streefpeil = streefpeil.set_index("basin_node_id")
-        streefpeil.dropna(inplace=True)
+        streefpeil = streefpeil.dropna()
 
         # sort so that the lowest min_upstream_level of each Basin comes first
-        streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level", inplace=False)
+        streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level")
         level_setting = streefpeil[sets_level(streefpeil["code"]) | (streefpeil["source"] == "pump")]
         level_setting_first = level_setting.groupby(level=0).first()
         all_first = streefpeil.groupby(level=0).first()
@@ -326,25 +331,45 @@ class StaticData(BaseModel):
         streefpeil.index.name = "node_id"
         self.add_series(node_type="Basin", series=streefpeil, fill_na=True)
 
+    def keep_streefpeil(self, static_data_xlsx: Path) -> None:
+        """Give the Basins in the Basin sheet of a workbook the streefpeil, and the profielid, they have there.
+
+        A streefpeil that is derived from the network, such as from the profiles on the links of a Basin, follows the
+        geometry of those links, which start at the Basin node: it changes when the node moves, as it does when the
+        hydroobjects are updated. The Basins that are not in the sheet, or have no streefpeil there, keep theirs.
+
+        Args:
+            static_data_xlsx: workbook with a sheet `Basin` that has the columns `key`, `streefpeil` and `profielid`
+        """
+        basin = self._data_frame("Basin")
+        kept = read_node_sheet(self.model, static_data_xlsx, "Basin").set_index("node_id")
+        assert kept.index.is_unique, f"Sheet Basin of {static_data_xlsx} has a Basin more than once"
+        not_basins = kept.index.difference(pd.Index(basin["node_id"]))
+        assert not_basins.empty, f"Sheet Basin of {static_data_xlsx} has nodes that are no Basin: {list(not_basins)}"
+        kept = kept[kept["streefpeil"].notna()]
+        for column in ("profielid", "streefpeil"):
+            self.add_series(node_type="Basin", series=kept[column])
+
     def update_model_basin_levels(self, profile_ids: bool = True) -> None:
         """Set the meta_streefpeil, and optionally the meta_profiellijnid, of the Basin / area table of the model.
 
         Args:
             profile_ids: also set the meta_profiellijnid from the profielid
         """
-        assert self.basin is not None, "reset the Basin data frame first"
+        basin = self._data_frame("Basin").set_index("node_id")
         area_df = self.model.basin.area.df
         assert area_df is not None
-        area_df.set_index("node_id", inplace=True)
-        streefpeil = self.basin.set_index("node_id")["streefpeil"]
+        area_df = area_df.set_index("node_id")
+        streefpeil = basin["streefpeil"]
         area_df.loc[streefpeil.index, "meta_streefpeil"] = streefpeil
         if profile_ids:
-            profiellijnid = self.basin.set_index("node_id")["profielid"]
+            profiellijnid = basin["profielid"]
             area_df.loc[streefpeil.index, "meta_profiellijnid"] = profiellijnid
-        area_df.reset_index(drop=False, inplace=True)
+        area_df = area_df.reset_index(drop=False)
         area_df.index += 1
         area_df.index.name = "fid"
         area_df["meta_streefpeil"] = pd.to_numeric(area_df["meta_streefpeil"], errors="coerce")
+        self.model.basin.area.df = area_df
 
     def write(self) -> None:
         # remove exel if exists
@@ -370,7 +395,7 @@ class StaticData(BaseModel):
 
         # fix formatting
         wb = load_workbook(self.xlsx_path)
-        for sheet_name in pd.ExcelFile(self.xlsx_path).sheet_names:
+        for sheet_name in pd.ExcelFile(self.xlsx_path, engine="calamine").sheet_names:
             ws = wb[sheet_name]
 
             # freeze panes

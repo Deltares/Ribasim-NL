@@ -70,21 +70,23 @@ YES_NO = {"ja": True, "nee": False}
 class ParallelKwk(NamedTuple):
     """A structure next to the structure with code `main`, flowing the other way with `reverse`, at `offset` or `xy`.
 
-    With `downstream_network_node`, the link out of it starts along the network from this node. It then shares the
-    route of the main structure from where their channels meet, so a Junction there combines the flow of both, as is
-    measured upstream of a weir with a lock next to it. `8b_update_bc` keeps such an observed Junction as it is, and
-    routes the other links.
+    With `downstream_network_xy`, the link out of it starts along the network from the network node there. It then
+    shares the route of the main structure from where their channels meet, so a Junction there combines the flow of
+    both, as is measured upstream of a weir with a lock next to it. `8b_update_bc` keeps such an observed Junction as it
+    is, and routes the other links.
 
     With `chamber`, the network nodes at both ends of its lock chamber. The network has a gap there, since it is clipped
     to the Basin areas, which leave out the chamber, so `main_route` bridges it.
+
+    Network nodes are given by their location, see `network_node`, since their IDs change when the network does.
     """
 
     main: str
     reverse: bool = False
     offset: float = 30.0  # m
     xy: tuple[float, float] | None = None
-    downstream_network_node: int | None = None
-    chamber: tuple[int, int] | None = None
+    downstream_network_xy: tuple[float, float] | None = None
+    chamber: tuple[tuple[float, float], tuple[float, float]] | None = None
 
 
 # The structures of a complex that is one place in the network, by their code
@@ -96,21 +98,32 @@ PARALLEL_KWK = {
     # The locks and fish passages next to the weirs of the Nederrijn and the Lek, in their own channels, see #996
     # The network has a gap at Sluis Hagestein, which is placed 33 m from the NIS location to be within 100 m of the
     # network upstream of it, so `8b_update_bc` routes the link towards it
-    "38F-001-02": ParallelKwk("38F-001-01", xy=(137650.0, 444919.0), downstream_network_node=5309),  # Sluis Hagestein
+    # Sluis Hagestein
+    "38F-001-02": ParallelKwk("38F-001-01", xy=(137650.0, 444919.0), downstream_network_xy=(137568.0, 445037.0)),
     "39B-003-01": ParallelKwk("39B-003-02", xy=(156499.0, 443114.0)),  # Sluis Amerongen
-    "40A-004-01": ParallelKwk("40A-004-02", xy=(183700.0, 442130.0), downstream_network_node=8654),  # Sluis Driel
+    # Sluis Driel
+    "40A-004-01": ParallelKwk("40A-004-02", xy=(183700.0, 442130.0), downstream_network_xy=(183698.0, 442129.0)),
     # The locks and the fish passage next to the weirs of the Maas, in their own channels, at their NIS location, see
     # #1011. The fish passage of Linne is placed on its channel, 63 m north of the bridge over it in NIS. The series
     # Lith measures the whole Maas, so the link out of its lock joins that of the weir where their channels meet.
     "61F-004-02": ParallelKwk("61F-004-01", xy=(176846.0, 320008.0)),  # Sluis Borgharen
     "58D-353-03": ParallelKwk("58D-353-01", xy=(192413.0, 353227.0)),  # Vistrap Linne
-    "58D-350-01": ParallelKwk("58D-354-01", xy=(196500.0, 358250.0), chamber=(9191, 9193)),  # Sluis Roermond
+    # Sluis Roermond
+    "58D-350-01": ParallelKwk(
+        "58D-354-01", xy=(196500.0, 358250.0), chamber=((196524.0, 358117.0), (196469.0, 358387.0))
+    ),
     "58E-350-01": ParallelKwk("58E-350-04", xy=(205579.0, 370472.0)),  # Sluis Belfeld
-    "46D-350-01": ParallelKwk("46D-350-04", xy=(196224.0, 405947.0), chamber=(9226, 9231)),  # Sluis Sambeek
+    # Sluis Sambeek
+    "46D-350-01": ParallelKwk(
+        "46D-350-04", xy=(196224.0, 405947.0), chamber=((196331.0, 405887.0), (196091.0, 406023.0))
+    ),
     "45F-001-01": ParallelKwk("45F-001-02", xy=(179267.0, 420087.0)),  # Sluis Grave
     # Sluis Lith
     "45B-351-03": ParallelKwk(
-        "45B-351-02", xy=(159614.0, 424475.0), downstream_network_node=6575, chamber=(6576, 6575)
+        "45B-351-02",
+        xy=(159614.0, 424475.0),
+        downstream_network_xy=(159505.0, 424463.0),
+        chamber=((159719.0, 424490.0), (159505.0, 424463.0)),
     ),
     "46A-001-01": ParallelKwk("46A-001-06"),  # Schutsluis Heumen, next to the Keersluis
     "46A-001-02": ParallelKwk("46A-001-06", reverse=True, offset=-30.0),  # Gemaal Heumen, from the canal to the Maas
@@ -118,13 +131,16 @@ PARALLEL_KWK = {
     "Brakel, Maaswaterbel": ParallelKwk("44F-002-01", reverse=True, xy=(131922.0, 423045.0)),
     # The structures of the Amsterdam-Rijnkanaal and the Noordzeekanaal in their own channels, at their NIS location, see
     # #973. The link of the spuisluis of IJmuiden to the sea joins that of the gemaal where their channels meet.
-    "25A-001-16": ParallelKwk(
-        "25A-001-09", xy=(101627.0, 498352.0), downstream_network_node=3547
-    ),  # Spuisluis IJmuiden
+    # Spuisluis IJmuiden
+    "25A-001-16": ParallelKwk("25A-001-09", xy=(101627.0, 498352.0), downstream_network_xy=(101603.0, 498351.0)),
     "39B-002-01": ParallelKwk("39B-002-02", xy=(150388.0, 442145.0)),  # Prs. Irenesluis-Doorspoeling
     "39D-001-01": ParallelKwk("39D-001-02", xy=(159593.0, 434770.0)),  # Pr. Bernhardsluis-omloopriool
 }
 
+
+# The distance within which a location of `ParallelKwk` is that of a network node. The network nodes of `PARALLEL_KWK`
+# are given in whole metres, and their nearest other network node is at least 3.9 m away
+NETWORK_NODE_TOLERANCE = 1.0  # m
 
 # Per Basin, by its key, an area beyond its basin area in which its links are routed, see
 # `ribasim_nl.flow_paths.rebuild_rws_junction_trees`. The Pr. Bernhardsluis and its omloopriool take water from the Waal
@@ -135,6 +151,14 @@ ROUTING_AREAS = {
     NodeKey("Rijkswaterstaat", "Waal@3"): shapely.box(159400.0, 433200.0, 160300.0, 434900.0),
     NodeKey("Rijkswaterstaat", "IJsselmeer@1"): shapely.box(131150.0, 548250.0, 132450.0, 548900.0),
 }
+
+
+def network_node(network: Network, xy: tuple[float, float]) -> int:
+    """The ID of the one network node within `NETWORK_NODE_TOLERANCE` of `xy`."""
+    distance = network.nodes.distance(Point(xy))
+    near = distance.index[distance < NETWORK_NODE_TOLERANCE]
+    assert len(near) == 1, f"Expected one network node within {NETWORK_NODE_TOLERANCE} m of {xy}, found {len(near)}"
+    return int(near[0])
 
 
 def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLEL_KWK) -> gpd.GeoDataFrame:
@@ -148,10 +172,11 @@ def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLE
     for code, structure in structures.items():
         if structure.chamber is None:
             continue
-        for node_id in structure.chamber:
+        node_ids = [network_node(network, xy) for xy in structure.chamber]
+        for node_id in node_ids:
             ends = ((links["node_from"] == node_id) | (links["node_to"] == node_id)).sum()
             assert ends == 1, f"Network node {node_id} at the chamber of {code} is not the end of a gap"
-        line = LineString([cast(Point, nodes.at[node_id, "geometry"]) for node_id in structure.chamber])
+        line = LineString([cast(Point, nodes.at[node_id, "geometry"]) for node_id in node_ids])
         assert structure.xy is not None and line.distance(Point(structure.xy)) < 5.0, f"{code} is not in its chamber"
         chambers.append(line)
     return pd.concat([links, gpd.GeoDataFrame(geometry=chambers, crs=links.crs)], ignore_index=True)
@@ -173,7 +198,7 @@ def read_rating_curve(kwk_df: pd.DataFrame) -> tabulated_rating_curve.Static:
     qh_df = kwk_df.loc[kwk_df.Eigenschap.to_list().index("Q(h) relatie") + 2 :][["Eigenschap", "Waarde"]].rename(
         columns={"Eigenschap": "level", "Waarde": "flow_rate"}
     )
-    qh_df.dropna(inplace=True)
+    qh_df = qh_df.dropna()
     return tabulated_rating_curve.Static(level=qh_df["level"].to_list(), flow_rate=qh_df["flow_rate"].to_list())
 
 

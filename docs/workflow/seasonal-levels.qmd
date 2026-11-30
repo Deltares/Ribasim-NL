@@ -24,6 +24,10 @@ Where the dataset does not give these:
   The end of a transition is 10 days later, if the dataset does not give it.
 
 Levels of 99 m NAP or more are unknown, and so are levels of 0 in the datasets that use 0 for unknown values, those of Hollands Noorderkwartier, Vechtstromen and De Dommel.
+Hollandse Delta gives 0 for some unknown target levels with known bounds, so its target levels of 0 with both bounds below or above 0 are their upper bound, see [#1016](https://github.com/Deltares/Ribasim-NL/issues/1016).
+The level can then draw down over the band in summer, as the water board chose in its feedback form for most of these levels; with the mean of the bounds, the levels often dropped below the lower bound.
+A season of which the target level and both bounds are 0 takes the levels of the other season, unless these are all 0 as well.
+Its model takes these levels for its profiles, and for the Basins of which the feedback form gives no target level.
 Peilgebieden of which the summer and winter level differ more than 1 m are left out as data errors, see [this list](https://github.com/Deltares/Ribasim-NL/issues/893#issuecomment-6531213423).
 De Dommel has no peilgebieden, but its weirs have a high and a low target level, `WS_STREEFPEILHOOG` and `WS_STREEFPEILLAAG`, which are used as the summer and winter level.
 Its model already takes the target levels of its Basins from `WS_STREEFPEILHOOG`.

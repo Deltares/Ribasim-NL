@@ -106,7 +106,7 @@ ribasim_model.basin.area.df.loc[
     ribasim_model.basin.area.df["node_id"] == n("dummy_globalid_peilgebied_326"), "geometry"
 ] = merged_geom
 
-# redefine basins #66 & #69
+# redefine basins dummy_globalid_peilgebied_496 & z41_dummy_id_77
 split_line_string = LineString(
     [
         (179226.37281748792, 433425.4196105504),
@@ -216,14 +216,6 @@ tabulated_rating_curve_node = ribasim_model.tabulated_rating_curve.add(
 )
 ribasim_model.link.add(ribasim_model.basin[n("dummy_globalid_peilgebied_940")], tabulated_rating_curve_node)
 ribasim_model.link.add(tabulated_rating_curve_node, level_boundary_node)
-
-# # add gemaal and LB at downstream Linge (Hardinxveld)
-# pump_node = ribasim_model.pump.add(Node(geometry=Point(118539.25, 425972.46)), [pump.Static(flow_rate=[20])])
-# level_boundary_node = ribasim_model.level_boundary.add(
-#     Node(geometry=Point(118530.65, 425964)), [level_boundary.Static(level=[default_level])]
-# )
-# ribasim_model.link.add(ribasim_model.basin[1], pump_node)
-# ribasim_model.link.add(pump_node, level_boundary_node)
 
 # add gemaal and LB at downstream Linge (Hardinxveld)
 level_boundary_node = ribasim_model.level_boundary.add(
@@ -345,15 +337,6 @@ for afvoer_pump in afvoer_pumps:
 for aanvoer_pump in aanvoer_pumps:
     ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df["node_id"] == aanvoer_pump, "meta_func_aanvoer"] = 1
     ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df["node_id"] == aanvoer_pump, "meta_func_afvoer"] = 0
-
-# (re)set meta_node_id
-ribasim_model.node.df.loc[ribasim_model.level_boundary.node.df.index, "meta_node_id"] = (
-    ribasim_model.level_boundary.node.df.index
-)
-ribasim_model.node.df.loc[ribasim_model.tabulated_rating_curve.node.df.index, "meta_node_id"] = (
-    ribasim_model.tabulated_rating_curve.node.df.index
-)
-ribasim_model.node.df.loc[ribasim_model.pump.node.df.index, "meta_node_id"] = ribasim_model.pump.node.df.index
 
 # convert all boundary nodes to LevelBoundaries
 ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)  # clean

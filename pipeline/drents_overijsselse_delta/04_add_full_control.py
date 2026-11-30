@@ -22,10 +22,7 @@ AUTHORITY: str = "DrentsOverijsselseDelta"
 SHORT_NAME: str = "dod"
 CONTROL_NODE_TYPES = ["Outlet", "Pump"]
 IS_SUPPLY_NODE_COLUMN: str = "meta_supply_node"
-MIN_FLOW_RATE_BY_NODE_ID = {
-    # 378: 1.0,  # Rogatsluis # model wordt hier heel traag van
-    # 541: 0.5,  # Paradijssluis # model wordt hier heel traag van
-}
+MIN_FLOW_RATE_BY_NODE_ID = {}
 
 
 cloud = CloudStorage()
@@ -148,7 +145,7 @@ for link_id in reverse_link_ids:
 model.redirect_link(lk("duikersifonhevel.284720", "up:duikersifonhevel.276575"), to_node_id=n("loc:216070,482387"))
 model.redirect_link(lk("stuw.43135", "loc:216070,482387"), to_node_id=n("up:duikersifonhevel.276575"))
 
-# stuw.43145 is na de nieuwe fix al georienteerd als 1643 -> 3224 -> 2585.
+# stuw.43145 is na de nieuwe fix al georienteerd als up:duikersifonhevel.286066 -> stuw.43145@2 -> loc:206332,496857.
 model.redirect_link(lk("up:stuw.43145", "stuw.43145"), from_node_id=n("loc:206332,496857"), to_node_id=n("stuw.43145"))
 
 
@@ -185,7 +182,7 @@ mask = model.outlet.static.df.node_id == n("ow:hydroobject.367639")
 model.outlet.static.df.loc[mask, "min_upstream_level"] = 2.63
 mark_level_update_protected(model.outlet.static.df, mask, model=model)
 
-# Naamcorrectie: node_id 1344 is Zalk, niet Adsum
+# Naamcorrectie: gemaal.11411@2 is Zalk, niet Adsum
 model.node.df.loc[n("gemaal.11411@2"), "name"] = "Zalk"
 
 
@@ -233,24 +230,24 @@ outlet_max_flow_rate_from_results = {
     n("loc:222297,503293"): 2,  # naam onbekend
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("stuw.50968"): 170,  # gekoppeld max=112.50, huidige max=83.20, link=5900281
+    n("stuw.50968"): 170,  # gekoppeld max=112.50, huidige max=83.20
     n("duikersifonhevel.599665"): 5,  # duikersifonhevel.599665; gekoppeld max=2.21, parameterized=0.10
-    n("sluis.1656"): 8,  # gekoppeld max=4.73, huidige max=0.00, link=5900891
+    n("sluis.1656"): 8,  # gekoppeld max=4.73, huidige max=0.00
     n("duikersifonhevel.285812"): 3,  # duikersifonhevel.285812; gekoppeld max=1.74, parameterized=0.10
-    n("duikersifonhevel.281304"): 2,  # gekoppeld max=0.77, huidige max=0.10, link=5900486
+    n("duikersifonhevel.281304"): 2,  # gekoppeld max=0.77, huidige max=0.10
     n("duikersifonhevel.134864"): 8,  # duikersifonhevel.134864; gekoppeld max=4.90, parameterized=0.10
-    n("duikersifonhevel.20131"): 2,  # gekoppeld max=0.66, huidige max=0.00, link=5901233
-    n("duikersifonhevel.24598"): 2,  # gekoppeld max=0.66, huidige max=0.00, link=5901239
-    n("duikersifonhevel.286046"): 3,  # gekoppeld max=1.27, huidige max=0.10, link=5900197
+    n("duikersifonhevel.20131"): 2,  # gekoppeld max=0.66, huidige max=0.00
+    n("duikersifonhevel.24598"): 2,  # gekoppeld max=0.66, huidige max=0.00
+    n("duikersifonhevel.286046"): 3,  # gekoppeld max=1.27, huidige max=0.10
     n("duikersifonhevel.586543"): 3,  # duikersifonhevel.586543; gekoppeld max=1.88, parameterized=0.10
     n("duikersifonhevel.586544"): 3,  # duikersifonhevel.586544; gekoppeld max=1.88, parameterized=0.10
-    n("duikersifonhevel.284492"): 2,  # gekoppeld max=0.54, huidige max=0.10, link=5901353
+    n("duikersifonhevel.284492"): 2,  # gekoppeld max=0.54, huidige max=0.10
     n("ow:hydroobject.367639"): 80,  # parameterized nul; gekoppeld max=52.24
     n("sluis.2281"): 5,  # parameterized nul; gekoppeld max=2.75
-    n("Westeinde_1"): 3,  # gekoppeld max=1.60, huidige max=0.00, link=5903104
+    n("Westeinde_1"): 3,  # gekoppeld max=1.60, huidige max=0.00
     n("loc:236149,526264"): 2,  # parameterized nul; gekoppeld max=0.15
     n("loc:236707,526926"): 3,  # parameterized nul; gekoppeld max=1.36
-    n("loc:222297,503293"): 45,  # parameterized nul; gekoppeld max=29.20, huidige max=20.00, link=5903168
+    n("loc:222297,503293"): 45,  # parameterized nul; gekoppeld max=29.20, huidige max=20.00
     n("loc:240732,541530"): 2,  # parameterized nul; gekoppeld max=0.77
 }
 outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {}
@@ -306,7 +303,7 @@ pump_max_flow_rate_by_node_id = {
     n("gemaal.11421"): 0.08,  # 't Katje -> Katje
     n("gemaal.11438"): 0.58,  # 't Vosje -> Vosje
     n("gemaal.11444"): 0.11,  # Zalkerbos -> Zalkerbos en Erfgenamen
-    n("gemaal.11411@1"): 1.83,  # Adsum; node_id 1344 heeft ook Node.name = Adsum, zie controlelijst
+    n("gemaal.11411@1"): 1.83,  # Adsum; gemaal.11411@2 heeft ook Node.name = Adsum, zie controlelijst
     n("gemaal.20228"): 3.00,  # Kamperveen
     n("gemaal.11428"): 3.00,  # Roggebot
     n("gemaal.11540"): 0.03,  # Kardoezenpolder -> Kardoezen
@@ -338,10 +335,7 @@ pump_max_flow_rate_by_node_id = {
     n("gemaal.91"): 1.5,  # Smildersluis
     n("gemaal.92"): 1.3,  # Zwiggeltersluis
     n("gemaal.145"): 127.5,  # Zedemuden
-    # Todo: Capaciteiten nog navragen
-    # 545: ...,   # Sultansmeer
-    # 693: ...,   # Weerwille
-    # 633: ...,   # Oldenhave
+    # Todo: Capaciteiten nog navragen van Sultansmeer (gemaal.99), Weerwille (gemaal.98) en Oldenhave (gemaal.108)
 }
 pump_max_flow_rate_parameterized_zero_by_node_id = {
     n("Stroink (KIN)"): 20.0,  # xlsx max_flow_rate nul; voorkom aanvoerblokkade
@@ -671,7 +665,8 @@ mask = model.pump.static.df.node_id == n("gemaal.76")
 model.pump.static.df.loc[mask, "max_downstream_level"] -= 0.04
 mark_level_update_protected(model.pump.static.df, mask, model=model)
 
-# Noordscheschutsluis: basin 1920 is gemerged naar 1881; aanvoer stopt 1 cm onder benedenstrooms streefpeil.
+# Noordscheschutsluis: basin up:sluis.1964 is gemerged naar up:duikersifonhevel.23536; aanvoer stopt 1 cm onder
+# benedenstrooms streefpeil.
 noordscheschutsluis_pump_node_id = n("stuw.112138")
 downstream_basin_ids = model.link.df.loc[
     (model.link.df.from_node_id == noordscheschutsluis_pump_node_id)
@@ -738,7 +733,7 @@ pump_max_flow_rate_from_results = {
     n("gemaal.11511"): 2,  # Haverslag; oude static flow_rate=0.764
     n("gemaal.11529"): 1,  # Holstweg; oude static flow_rate=0.157
     n("gemaal.11418"): 1,  # Zwaantje; oude static flow_rate=0
-    n("gemaal.11411@2"): 2,  # Adsum; gekoppeld max=1.78, huidige max=1.00, link=5901361
+    n("gemaal.11411@2"): 2,  # Adsum; gekoppeld max=1.78, huidige max=1.00
     n("gemaal.57"): 1,  # Oosterbroek Mallegat; oude static flow_rate=0
 }
 mask = (
@@ -758,7 +753,7 @@ mark_level_update_protected(model.pump.static.df, mask, model=model)
 model.pump.static.df.loc[mask & (model.pump.static.df.control_state == "aanvoer"), ["flow_rate", "max_flow_rate"]] = 1.2
 model.pump.static.df.loc[mask & (model.pump.static.df.control_state == "afvoer"), ["flow_rate", "max_flow_rate"]] = 0.0
 
-# Handmatige ondergrens voor node 3235.
+# Handmatige ondergrens voor node loc:240732,541530.
 for static_df in [model.outlet.static.df, model.pump.static.df]:
     assert static_df is not None
     mask = static_df.node_id == n("loc:240732,541530")
@@ -831,7 +826,7 @@ for static_df in (model.outlet.static.df, model.pump.static.df):
 vechterweerd_mask = model.outlet.static.df.node_id.isin([n("stuw.50984"), n("loc:203907,508001")])
 model.outlet.static.df.loc[vechterweerd_mask, ["flow_rate", "max_flow_rate"]] = 200.0
 
-# Outlet 2582 is then the same in both control states, so we remove its DiscreteControl and aanvoer state
+# Outlet loc:203907,508001 is then the same in both control states, so we remove its DiscreteControl and aanvoer state
 control_links = model.link.df[
     (model.link.df.link_type == "control") & (model.link.df.to_node_id == n("loc:203907,508001"))
 ]

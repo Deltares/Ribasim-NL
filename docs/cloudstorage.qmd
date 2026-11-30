@@ -26,8 +26,6 @@ The rest of this page is about the legacy storage. It is not the main storage me
 
 The Good Cloud needs the password `RIBASIM_NL_CLOUD_PASS` in `.env`, which is only shared among project collaborators, since not all input data is public.
 
-The pipeline still has one use for it: if `data/Basisgegevens/GKW` is not local, which is not versioned with DVC, the `parameterized` stages of 9 water authorities download it from there, see `ribasim_nl.gkw`.
-
 ```python
 # what is available
 cloud.source_data

@@ -189,7 +189,7 @@ EXCLUDE_NODES = {n("SL00004"), n("SL00001"), n("DK21403")}
 
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
 
-# Splits de bestaande boundary bij node 15 zodat link 2822 een eigen boundary node krijgt.
+# Splits de bestaande boundary bnd:15 zodat de link bnd:15 > SL00010 een eigen boundary node krijgt.
 duplicate_level_boundary_for_link(model=model, source_node_id=n("bnd:15"), link_id=lk("bnd:15", "SL00010"))
 
 reverse_existing_links(
@@ -203,7 +203,7 @@ reverse_existing_links(
         lk("DK01810", "up:DK04366"),
     ],
 )
-# De Haandrik: ManningResistance 49 voert meestal af van Basin 2222 naar Basin 1700, zie #846
+# De Haandrik: ManningResistance SL00002 voert meestal af van Basin up:ow:WL02747-4 naar Basin up:DK22015, zie #846
 reverse_existing_links(model, [lk("SL00002", "up:ow:WL02747-4"), lk("up:DK22015", "SL00002")])
 
 # Gemaal Orveltersluis was opggedeeld
@@ -384,23 +384,23 @@ outlet_max_flow_rate_from_results = {
 outlet_max_flow_rate_coupled_by_node_id = {
     n("ST03059"): 6,  # Debietbegrenzer Duitslandweg; gekoppeld max=3.36, parameterized=0.91
     n("ST01448"): 32,  # Overlaat Assenhoek; gekoppeld max=20.82, parameterized=3.27
-    n("ST03138"): 30,  # gekoppeld max=19.71, huidige max=0.00, link=4400599
-    n("ST03627"): 30,  # gekoppeld max=19.79, huidige max=4.05, link=4400650
+    n("ST03138"): 30,  # gekoppeld max=19.71, huidige max=0.00
+    n("ST03627"): 30,  # gekoppeld max=19.79, huidige max=4.05
     n("ST03471"): 20,  # Stuw Linderdijk; gekoppeld max=12.70, parameterized=3.58
-    n("ST04446"): 12,  # gekoppeld max=7.28, huidige max=0.00, link=4400871
+    n("ST04446"): 12,  # gekoppeld max=7.28, huidige max=0.00
     n("ST03459"): 11,  # Stuw Dalerveense straat; gekoppeld max=6.21, parameterized=2.01
     n("ST03458"): 9,  # Stuw Galgaten; gekoppeld max=5.90, parameterized=1.51
     n("ST00245"): 3,  # Inlaat Daarleschebeek; gekoppeld max=1.50, parameterized=0.40
-    n("DK20616"): 6,  # gekoppeld max=3.78, huidige max=0.00, link=4401061
+    n("DK20616"): 6,  # gekoppeld max=3.78, huidige max=0.00
     n("DK20558"): 2,  # parameterized nul; gekoppeld max=0.15
     n("DK07883"): 32,  # gekoppeld max=20.82, parameterized=0.06
     n("DK06557"): 5,  # gekoppeld max=2.12, parameterized=0.35
-    n("DK20441"): 12,  # gekoppeld max=7.11, huidige max=0.00, link=4400826
-    n("DK19591"): 11,  # gekoppeld max=6.98, huidige max=0.00, link=4401176
+    n("DK20441"): 12,  # gekoppeld max=7.11, huidige max=0.00
+    n("DK19591"): 11,  # gekoppeld max=6.98, huidige max=0.00
     n("DK25702"): 147,  # gekoppeld max=97.96, parameterized=0.23
-    n("DK20196_BO"): 30,  # gekoppeld max=20.00, huidige max=0.00, link=8000941
+    n("DK20196_BO"): 30,  # gekoppeld max=20.00, huidige max=0.00
     n("DK20968"): 3,  # gekoppeld max=1.81, parameterized=0.40
-    n("loc:263698,528136"): 2,  # gekoppeld max=0.58, huidige max=0.00, link=8000976
+    n("loc:263698,528136"): 2,  # gekoppeld max=0.58, huidige max=0.00
 }
 outlet_max_flow_rate_afvoer_by_node_id = {}
 for max_flow_rates in (
@@ -438,7 +438,7 @@ pump_max_flow_rate_by_node_id = {
     n("GM00245"): 1.2,  # Oranjesluis
 }
 pump_max_flow_rate_from_results = {
-    n("GM00150"): 20,  # gekoppeld max=19.80, huidige max=0.00, link=4400277
+    n("GM00150"): 20,  # gekoppeld max=19.80, huidige max=0.00
 }
 max_flow_rate_aanvoer_by_node_id = {
     **outlet_max_flow_rate_aanvoer_by_node_id,
@@ -704,7 +704,7 @@ add_controllers_to_uncontrolled_connector_nodes(
 )
 
 # %%
-# Inlaat 26 Noordseschutsluis stopt 1 cm onder het benedenstroomse streefpeil.
+# Inlaat bnd:26 Noordseschutsluis stopt 1 cm onder het benedenstroomse streefpeil.
 
 lower_outlet_max_downstream_level(model=model, node_id=n("bnd:26"), offset=0.01)
 

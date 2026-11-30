@@ -49,10 +49,10 @@ n = model.node_id
 lk = model.link_id
 
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
-# 746: Oudewater sluis
-# 750: Oude Leidseweg Sluis
-# 753: Woerdenseverlaat SLuis
-# 751: Montfoort Sluis
+# SL0008: Oudewater sluis
+# SL0014: Oude Leidseweg Sluis
+# SL0006: Woerdenseverlaat SLuis
+# SL0007: Montfoort Sluis
 EXCLUDE_NODES = {n("ST0236"), n("SL0010"), n("SL0008"), n("SL0014"), n("SL0006")}
 EXCLUDE_SUPPLY_NODES = []
 outlet_max_flow_rate_from_results = {
@@ -60,37 +60,37 @@ outlet_max_flow_rate_from_results = {
     n("SL0016"): 2,  # Zuidersluis
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("I6145"): 2,  # gekoppeld max=0.91, huidige max=0.00, link=1400109
-    n("I6038"): 2,  # gekoppeld max=0.99, huidige max=0.00, link=1400130
-    n("AF0090"): 3,  # gekoppeld max=1.17, huidige max=0.00, link=1400146
-    n("I6098"): 2,  # gekoppeld max=0.94, huidige max=0.00, link=1400174
-    n("I1574"): 3,  # gekoppeld max=1.37, huidige max=0.00, link=1400188
-    n("I6053"): 11,  # gekoppeld max=6.70, huidige max=0.00, link=1400196
-    n("I1247"): 2,  # gekoppeld max=0.51, huidige max=0.00, link=1400283
-    n("I6188"): 15,  # gekoppeld max=9.99, huidige max=0.00, link=1400297
-    n("I0021"): 17,  # gekoppeld max=10.51, huidige max=0.00, link=1400364
-    n("I0551"): 8,  # gekoppeld max=4.23, huidige max=0.00, link=1400409
-    n("I0550"): 2,  # gekoppeld max=0.89, huidige max=0.00, link=1400622
-    n("I0553"): 2,  # gekoppeld max=0.89, huidige max=0.00, link=1400623
-    n("I0186"): 8,  # gekoppeld max=4.23, huidige max=0.00, link=1400410
-    n("I6102"): 2,  # gekoppeld max=0.59, huidige max=0.00, link=1400634
-    n("I6116"): 5,  # gekoppeld max=2.74, huidige max=0.00, link=8000969
-    n("I1096"): 5,  # gekoppeld max=2.57, huidige max=0.00, link=1400656
-    n("I1151"): 6,  # gekoppeld max=3.85, huidige max=0.00, link=1400660
-    n("I1435"): 2,  # gekoppeld max=0.52, huidige max=0.00, link=1400702
-    n("I6088"): 3,  # gekoppeld max=1.01, huidige max=0.00, link=1400704
-    n("I2328"): 2,  # gekoppeld max=0.89, huidige max=0.00, link=1400624
-    n("SY0070"): 3,  # gekoppeld max=1.70, huidige max=0.00, link=1400748
-    n("AF0093"): 14,  # gekoppeld max=8.82, huidige max=0.00, link=1400043
-    n("I6036"): 2,  # gekoppeld max=0.99, huidige max=0.00, link=1400131
-    n("I6037"): 2,  # gekoppeld max=0.99, huidige max=0.00, link=1400132
-    n("SL0501"): 3,  # gekoppeld max=1.06, huidige max=0.00, link=1400903
-    n("SL0030"): 3,  # gekoppeld max=1.64, huidige max=0.00, link=1401470
-    n("ST3003"): 9,  # gekoppeld max=5.18, huidige max=0.00, link=1402642
-    n("ST6113"): 18,  # gekoppeld max=11.53, huidige max=0.00, link=1400292
+    n("I6145"): 2,  # gekoppeld max=0.91, huidige max=0.00
+    n("I6038"): 2,  # gekoppeld max=0.99, huidige max=0.00
+    n("AF0090"): 3,  # gekoppeld max=1.17, huidige max=0.00
+    n("I6098"): 2,  # gekoppeld max=0.94, huidige max=0.00
+    n("I1574"): 3,  # gekoppeld max=1.37, huidige max=0.00
+    n("I6053"): 11,  # gekoppeld max=6.70, huidige max=0.00
+    n("I1247"): 2,  # gekoppeld max=0.51, huidige max=0.00
+    n("I6188"): 15,  # gekoppeld max=9.99, huidige max=0.00
+    n("I0021"): 17,  # gekoppeld max=10.51, huidige max=0.00
+    n("I0551"): 8,  # gekoppeld max=4.23, huidige max=0.00
+    n("I0550"): 2,  # gekoppeld max=0.89, huidige max=0.00
+    n("I0553"): 2,  # gekoppeld max=0.89, huidige max=0.00
+    n("I0186"): 8,  # gekoppeld max=4.23, huidige max=0.00
+    n("I6102"): 2,  # gekoppeld max=0.59, huidige max=0.00
+    n("I6116"): 5,  # gekoppeld max=2.74, huidige max=0.00
+    n("I1096"): 5,  # gekoppeld max=2.57, huidige max=0.00
+    n("I1151"): 6,  # gekoppeld max=3.85, huidige max=0.00
+    n("I1435"): 2,  # gekoppeld max=0.52, huidige max=0.00
+    n("I6088"): 3,  # gekoppeld max=1.01, huidige max=0.00
+    n("I2328"): 2,  # gekoppeld max=0.89, huidige max=0.00
+    n("SY0070"): 3,  # gekoppeld max=1.70, huidige max=0.00
+    n("AF0093"): 14,  # gekoppeld max=8.82, huidige max=0.00
+    n("I6036"): 2,  # gekoppeld max=0.99, huidige max=0.00
+    n("I6037"): 2,  # gekoppeld max=0.99, huidige max=0.00
+    n("SL0501"): 3,  # gekoppeld max=1.06, huidige max=0.00
+    n("SL0030"): 3,  # gekoppeld max=1.64, huidige max=0.00
+    n("ST3003"): 9,  # gekoppeld max=5.18, huidige max=0.00
+    n("ST6113"): 18,  # gekoppeld max=11.53, huidige max=0.00
     n("ST4148"): 101,  # ST4148; gekoppeld max=66.29, parameterized=20.00
     n("ST1919"): 62,  # Kockengen Stuw; gekoppeld max=40.92, parameterized=20.00
-    n("ST0069"): 3,  # gekoppeld max=1.45, huidige max=0.00, link=1400793
+    n("ST0069"): 3,  # gekoppeld max=1.45, huidige max=0.00
     n("ST4146"): 59,  # ST4146; gekoppeld max=38.65, parameterized=20.00
 }
 outlet_max_flow_rate_afvoer_by_node_id = {}
@@ -225,19 +225,19 @@ model.reverse_link(link_id=lk("up:I0427", "ST8009"))
 model.reverse_link(link_id=lk("ST8009", "up:G4481"))
 model.reverse_link(link_id=lk("up:G4481", "G4481"))
 
-# 416: I2075
+# I2075
 model.reverse_link(link_id=lk("I2075", "up:I0027"))
 model.reverse_link(link_id=lk("up:G2901", "I2075"))
 
-# 138: I6125
+# I6125
 model.reverse_link(link_id=lk("I6125", "bnd:15"))
 model.reverse_link(link_id=lk("up:I6125", "I6125"))
 
-# 545: Rijnvliet is afvoergemaal
+# G0087: Rijnvliet is afvoergemaal
 model.reverse_link(link_id=lk("G0087", "up:I1042"))
 model.reverse_link(link_id=lk("up:G4032", "G0087"))
 
-# node 2806 is een inlaat, dus flow_direction draaien
+# I0880 is een inlaat, dus flow_direction draaien
 model.reverse_link(link_id=lk("I0880", "bnd:70"))
 model.reverse_link(link_id=lk("up:I0901", "I0880"))
 
@@ -245,8 +245,8 @@ model.reverse_link(link_id=lk("up:I0901", "I0880"))
 model.reverse_link(link_id=lk("up:G0038", "G0038"))
 model.reverse_link(link_id=lk("G0038", "up:I1096"))
 
-# Caspergouw, see https://github.com/Deltares/Ribasim-NL/issues/913: Caspargauw (G3003) drains Basin 1728 to the ARK,
-# and Caspargauw Zemelen (G3004) supplies it, from Basin 1619
+# Caspergouw, see https://github.com/Deltares/Ribasim-NL/issues/913: Caspargauw (G3003) drains Basin up:G3004 to the
+# ARK, and Caspargauw Zemelen (G3004) supplies it, from Basin up:I2216
 CASPARGAUW, CASPARGAUW_ZEMELEN, CASPERGOUW_BASIN = n("G3003"), n("G3004"), n("up:G3004")
 assert model.node.df.at[CASPARGAUW, "meta_code_waterbeheerder"] == "G3003"
 assert model.node.df.at[CASPARGAUW_ZEMELEN, "meta_code_waterbeheerder"] == "G3004"
@@ -255,7 +255,7 @@ for link_id in (
     lk("G3003", "up:G3004"),
     lk("up:G3004", "G3004"),
     lk("G3004", "up:I2216"),
-):  # LevelBoundary 9 -> 601 -> 1728 -> 596 -> 1619
+):  # bnd:9 -> G3003 -> up:G3004 -> G3004 -> up:I2216
     model.reverse_link(link_id=link_id)
 assert model.upstream_node_id(CASPARGAUW) == CASPERGOUW_BASIN
 assert model.downstream_node_id(CASPARGAUW_ZEMELEN) == CASPERGOUW_BASIN
@@ -304,7 +304,7 @@ add_controllers_to_uncontrolled_connector_nodes(
     max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
-# %% Noordergemaal, node=536 slaat pas aan wanneer Wijk van Duurstede net genoeg kan leveren
+# %% Noordergemaal, G6007, slaat pas aan wanneer Wijk van Duurstede net genoeg kan leveren
 assert model.pump.static.df is not None
 mask = model.pump.static.df.node_id == n("G6007")
 model.pump.static.df.loc[mask, "max_downstream_level"] -= 0.01
@@ -327,18 +327,18 @@ mark_level_update_protected(model.pump.static.df, mask, model=model)
 pump_max_flow_rate_from_results = {
     n("G0039"): 1,  # Papekopperdijk; oude static flow_rate=0.0667
     n("G0038"): 50,  # Terwijde; oude static flow_rate=0.45
-    n("G4028"): 2,  # Fort Overeind; gekoppeld max=1.26, huidige max=1.00, link=1400825
+    n("G4028"): 2,  # Fort Overeind; gekoppeld max=1.26, huidige max=1.00
     n("G5001"): 1,  # Zwaan, De; oude static flow_rate=0.4
     n("G8013"): 1,  # Wijkersloot; oude static flow_rate=0.25
-    n("G4031"): 1,  # gekoppeld max=0.75, huidige max=0.00, link=1400841
+    n("G4031"): 1,  # gekoppeld max=0.75, huidige max=0.00
     n("G3001"): 2,  # Ossenwaard; oude static flow_rate=0.333
     n("G4022"): 1,  # Biester; oude static flow_rate=0.0617
     n("G4025"): 21,  # Vuylcop-West; oude static flow_rate=1.17
     n("G4029"): 1,  # Hoon - West, De; oude static flow_rate=0.0667
     n("G1003"): 1,  # Gemaal Rijnwijck; oude static flow_rate=0.5
     n("G0088"): 1,  # Waalseweg; oude static flow_rate=0.0833
-    n("G4056"): 9,  # gekoppeld max=8.09, huidige max=0.70, link=1400003
-    n("G1004"): 1,  # gekoppeld max=0.67, huidige max=0.00, link=1400686
+    n("G4056"): 9,  # gekoppeld max=8.09, huidige max=0.70
+    n("G1004"): 1,  # gekoppeld max=0.67, huidige max=0.00
     n("G3002"): 3,  # Smidsdijk; oude static flow_rate=1.37
     n("G8002"): 4,  # Blokhoven; oude static flow_rate=1.25
     n("G4059"): 8,  # Snel En Polanen; oude static flow_rate=0.5
@@ -347,10 +347,9 @@ pump_max_flow_rate_from_results = {
     n("G1002"): 3,  # Beerschoten; oude static flow_rate=0.5
     n("G0009"): 2,  # Fortuin; oude static flow_rate=0.217
     n("G6004"): 3,  # Westraven; oude static flow_rate=0.167
-    n("G0089"): 3,  # gekoppeld max=2.36, huidige max=0.238, link=1400257
+    n("G0089"): 3,  # gekoppeld max=2.36, huidige max=0.238
     n("G4039"): 15,  # Gerverscop; oude static flow_rate=1.58
     n("G4041"): 15,  # Kockengen; oude static flow_rate=1.95
-    n("G4043"): 1,  # Grechtkade; oude static flow_rate=0.00753
     n("G3025"): 10,  # Keulevaart, De; oude static flow_rate=5.34
     n("G4481"): 2,  # Pelikaan; oude static flow_rate=0.1
     n("G2005"): 2,  # Strijp, De; oude static flow_rate=0.0333
@@ -363,12 +362,12 @@ pump_max_flow_rate_from_results = {
     n("G0040"): 1,  # Hwvz Diemerbroek 56; oude static flow_rate=0.0667
     n("G0085"): 20,  # Schoonhoven; oude static flow_rate=0.167
     n("G0043"): 15,  # Hwvz Teckop; oude static flow_rate=0.0333
-    n("G3022"): 5,  # gekoppeld max=4.20, huidige max=0.45, link=1400211
+    n("G3022"): 5,  # gekoppeld max=4.20, huidige max=0.45
     n("G4020"): 1,  # Heul, De (Zuurhout); oude static flow_rate=0.0583
     n("G0006"): 1,  # Tureluur; oude static flow_rate=0.383
     n("G1006"): 20,  # Rembrandtkade/Minstroom; oude static flow_rate=0.167
-    n("G4371"): 5,  # Leesloot; gekoppeld max=4.14, huidige max=1.00, link=1400730
-    n("G3012"): 1,  # gekoppeld max=0.67, huidige max=0.00, link=1400970
+    n("G4371"): 5,  # Leesloot; gekoppeld max=4.14, huidige max=1.00
+    n("G3012"): 1,  # gekoppeld max=0.67, huidige max=0.00
     n("G4023"): 3,  # Pothoek; oude static flow_rate=0.2
     n("G0046"): 20,  # Moersbergen; oude static flow_rate=0.0833
     n("G4311"): 3,  # Weerdenburg; oude static flow_rate=0.133
@@ -403,8 +402,8 @@ def straight_link(model: Model, from_node_id: int, to_node_id: int) -> None:
     )
 
 
-# Caspergouw without crossing links, see #913: the drains of Basin 1728 branch off a Junction on the straight line to
-# Caspargouw Stuw (ST3003), and its supplies join on a Junction on the straight line from Caspargauw Zemelen. The
+# Caspergouw without crossing links, see #913: the drains of Basin up:G3004 branch off a Junction on the straight line
+# to Caspargouw Stuw (ST3003), and its supplies join on a Junction on the straight line from Caspargauw Zemelen. The
 # connectors are moved apart at least the minimum distance of `tidy_layout`, so it leaves them in place.
 CASPARGOUW_STUW, CASPERGOUW_INLAAT = n("ST3003"), n("ow:H078553")
 (caspergouw_drain_junction,) = {model.upstream_node_id(CASPARGAUW), model.upstream_node_id(CASPARGOUW_STUW)}
@@ -478,7 +477,7 @@ for static_df in (model.outlet.static.df, model.pump.static.df):
 # %% Wijk bij Duurstede stuurt op het debiet bij ADCP Amelisweerd, zie #855
 # De control_states heten geen aanvoer/afvoer, zodat de koppelpeil-synchronisatie deze sturing niet aanpast.
 WIJK_BIJ_DUURSTEDE = n("AF0093")
-AMELISWEERD = n("H072046")  # ManningResistance in de Kromme Rijn benedenstrooms van Basin 1673, bij ADCP Amelisweerd
+AMELISWEERD = n("H072046")  # ManningResistance in de Kromme Rijn benedenstrooms van up:H072046, bij ADCP Amelisweerd
 AMELISWEERD_THRESHOLDS = [6.0, 7.0]  # m3/s; regime 1 bij <= 6, regime 2 bij > 6, regime 3 en 4 bij > 7
 WIJK_BIJ_DUURSTEDE_FLOW_RATES = {"regime 1": 5.0, "regime 2": 3.5, "regime 3+4": 1.0}  # m3/s
 FLOW_THRESHOLD_HYSTERESIS = 0.1  # m3/s

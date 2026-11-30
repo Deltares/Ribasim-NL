@@ -10,8 +10,8 @@ from ribasim import Node
 from ribasim.nodes import basin, level_boundary, manning_resistance, outlet, pump
 from ribasim.validation import can_connect
 from ribasim_nl.geometry import drop_z, link, polygon_parts, split_basin, split_basin_multi_polygon
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.keys import KEY_COLUMN, NODE_ARGUMENTS
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely import wkt
@@ -236,11 +236,11 @@ model.node.df.loc[basin_mask, "geometry"] = model.node.df.loc[basin_mask, "geome
 
 # Toevoegen benedenstroomse randvoorwaarden Beneden Dinkel
 
-# verander basin met node_id 2250 naar type level_boundary
+# verander basin down:DK12209 naar type level_boundary
 model.update_node(n("down:DK12209"), "LevelBoundary", data=[level_data])
 
 
-# verplaats basin 1375 naar het hydroobject
+# verplaats basin down:ST01112 naar het hydroobject
 node_id = n("down:ST01112")
 
 model.node.df.loc[node_id, "geometry"] = cast(LineString, hydroobject_gdf.at[3135, "geometry"]).interpolate(  # ty: ignore[invalid-assignment]
@@ -250,8 +250,6 @@ link_ids = model.link.df[
     (model.link.df.from_node_id == node_id) | (model.link.df.to_node_id == node_id)
 ].index.to_list()
 model.reset_link_geometry(link_ids=link_ids)
-
-# verplaats basin 1375 naar het hydroobject
 
 
 # verbind basins met level_boundaries
@@ -350,7 +348,7 @@ for node_id in connect_node_ids:
 
 # Opruimen situatie rondom gemaal Oude Drostendiep
 
-# pumps met node_id 639, 608 en 603 op te heffen (1 gemaal ipv 3)
+# pumps GM00259, GM00257 en GM00256 op te heffen (1 gemaal ipv 3)
 remove_node_ids = [n("GM00259"), n("GM00257"), n("GM00256")]
 
 for node_id in remove_node_ids:
@@ -366,7 +364,7 @@ for row in link_df.itertuples():
         from_node_id=cast(int, row.from_node_id), to_node_id=cast(int, row.to_node_id), remove_disconnected_nodes=True
     )
 
-# basin met node_id 1436 te verplaatsen naar locatie basin node_id 2259
+# basin up:GM00256 te verplaatsen naar locatie basin up:GM00258
 basin_id = n("up:GM00256")
 model.node.df.loc[basin_id, "geometry"] = model.basin[n("up:GM00258")].geometry  # ty: ignore[invalid-assignment]
 link_ids = model.link.df[
@@ -375,14 +373,14 @@ link_ids = model.link.df[
 
 model.reset_link_geometry(link_ids=link_ids)
 
-# basin met node_id 2259 opheffen (klein niets-zeggend bakje)
+# basin up:GM00258 opheffen (klein niets-zeggend bakje)
 model.remove_node(n("up:GM00258"), remove_links=True)
 
-# stuw ST05005 (node_id 361) verbinden met basin met node_id 1436
+# stuw ST05005 verbinden met basin up:GM00256
 model.link.add(model.tabulated_rating_curve[n("ST05005")], model.basin[basin_id])
 model.link.add(model.basin[basin_id], model.pump[n("GM00258")])
 
-# basin met node_id 2250 verplaatsen naar logische plek bovenstrooms ST05005 en bendenstrooms ST02886 op hydroobjec
+# basin up:ST05005 verplaatsen naar logische plek bovenstrooms ST05005 en bendenstrooms ST02886 op hydroobjec
 basin_id = n("up:ST05005")
 model.node.df.loc[basin_id, ["geometry"]] = cast(LineString, hydroobject_gdf.at[6444, "geometry"]).interpolate(  # ty: ignore[invalid-assignment]
     0.5, normalized=True
@@ -394,7 +392,7 @@ link_ids = model.link.df[
 
 model.reset_link_geometry(link_ids=link_ids)
 
-# the part of the area across the line goes to basin 2255
+# the part of the area across the line goes to basin up:ST05005
 area = areas_gdf.loc[areas_gdf["code"] == "BC4070775"].union_all()
 split_basin_area_to(model, area, cast(LineString, split_line_gdf.at[9, "geometry"]), n("up:ST05005"))
 
@@ -403,14 +401,14 @@ split_basin_area_to(model, area, cast(LineString, split_line_gdf.at[9, "geometry
 # %% see: https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2386671759
 
 
-# basin 2224 en manning_resistance 898 (DK28491) opheffen
-# tabulated_rating_cuves 336 (ST03745) en 238 (ST03744) opheffen
+# basin up:DK28491 en manning_resistance DK28491 opheffen
+# tabulated_rating_cuves ST03745 en ST03744 opheffen
 remove_node_ids = [n("up:DK28491"), n("DK28491"), n("ST03745"), n("ST03744")]
 
 for node_id in remove_node_ids:
     model.remove_node(node_id, remove_links=True)
 
-# pump 667 (GM00088) verbinden met basin 1495
+# pump GM00088 verbinden met basin up:SL00018
 model.link.add(model.pump[n("GM00088")], model.basin[n("up:SL00018")])
 
 # model.basin.area.df = model.basin.area.df[model.basin.area.df.node_id.isin(model.unassigned_basin_area.node_id)]
@@ -421,30 +419,30 @@ model.link.add(model.pump[n("GM00088")], model.basin[n("up:SL00018")])
 # opruimen basin at Amsterdamscheveld
 model.remove_node(n("up:ST03258"), remove_links=True)
 
-# verbinden basin node_id 1680 met tabulated_rating_curve node_id 101 en 125
+# verbinden basin up:DK18674 met tabulated_rating_curve ST03258 en ST04330
 model.link.add(model.basin[n("up:DK18674")], model.tabulated_rating_curve[n("ST03258")])
 model.link.add(model.basin[n("up:DK18674")], model.tabulated_rating_curve[n("ST04330")])
 
-# verbinden pump node_id 622 met basin node_id 1680
+# verbinden pump GM00166 met basin up:DK18674
 model.link.add(model.pump[n("GM00166")], model.basin[n("up:DK18674")])
 
 # %% see: https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2387056481
 
 # Fix stieltjeskanaal
 
-# split basin_area bij manning_resistance node_id 1365
+# split basin_area bij de manning_resistance: het deel van up:DK22251 nabij up:ow:WL03771-5 gaat naar die basin
 
 line = cast(LineString, split_line_gdf.at[1, "geometry"])
 split_basin_area_to(model, basin_area_of(model, n("up:DK22251")), line, n("up:ow:WL03771-5"))
 
-# hef basin node_id 1901 op
+# hef basin up:GM00246 op
 model.remove_node(n("up:GM00246"), remove_links=True)
 
-# hef pump node_id 574 (GM00246) en node_id 638 (GM00249) op
+# hef pump GM00246 en GM00249 op
 model.remove_node(n("GM00246"), remove_links=True)
 model.remove_node(n("GM00249"), remove_links=True)
 
-# verbind basin node_id 1876 met pump node_ids 626 (GM00248) en 654 (GM00247)
+# verbind basin up:ow:WL03771-5 met pumps GM00248 en GM00247
 model.link.add(model.basin[n("up:ow:WL03771-5")], model.pump[n("GM00248")])
 model.link.add(model.basin[n("up:ow:WL03771-5")], model.pump[n("GM00247")])
 model.link.add(model.tabulated_rating_curve[n("ST03276")], model.basin[n("up:ow:WL03771-5")])
@@ -458,18 +456,18 @@ model.link.add(model.tabulated_rating_curve[n("ST03276")], model.basin[n("up:ow:
 line = cast(LineString, split_line_gdf.at[2, "geometry"])
 split_basin_area_to(model, basin_area_of(model, n("up:DK22039")), line, n("up:DK21370"))
 
-# verwijderen basin 2226, 2258, 2242 en manning_resistance 1366
+# verwijderen basins en manning_resistances
 for node_id in [n("up:ST03499"), n("up:ST03138"), n("up:WL03769-1___0"), n("WL02749-0___0"), n("ow:WL03769-0")]:
     model.remove_node(node_id, remove_links=True)
 
-# verbinden tabulated_rating_curves 327 (ST03499) en 510 (ST03198) met basin 1897
+# verbinden tabulated_rating_curves ST03499 en ST03198 met basin up:DK21370
 model.link.add(model.basin[n("up:DK21370")], model.tabulated_rating_curve[n("ST03499")])
 model.link.add(model.tabulated_rating_curve[n("ST03198")], model.basin[n("up:DK21370")])
 
-# verbinden basin 1897 met tabulated_rating_curve 279 (ST03138)
+# verbinden basin up:DK21370 met tabulated_rating_curve ST03138
 model.link.add(model.basin[n("up:DK21370")], model.tabulated_rating_curve[n("ST03138")])
 
-# verbinden basin 1897 met manning_resistance 1351 en 1352
+# verbinden basin up:DK21370 met manning_resistance WL03769-1___0 en ow:WL03696-0
 model.link.add(model.basin[n("up:DK21370")], model.manning_resistance[n("WL03769-1___0")])
 model.link.add(model.basin[n("up:DK21370")], model.manning_resistance[n("ow:WL03696-0")])
 
@@ -477,12 +475,12 @@ model.link.add(model.basin[n("up:DK21370")], model.manning_resistance[n("ow:WL03
 
 # Oplossen situatie Van Echtenskanaal/Scholtenskanaal Klazinaveen
 
-# verplaatsen level_boundary 33 naar splitsing scholtenskanaal/echtenskanaal en omzetten naar basin
+# verplaatsen level_boundary bnd:33 naar splitsing scholtenskanaal/echtenskanaal en omzetten naar basin
 outlet_node_geometry = model.level_boundary[n("bnd:33")].geometry
 model.update_node(n("bnd:33"), "Basin", data=basin_data)
 model.move_node(node_id=n("bnd:33"), geometry=hydroobject_gdf.loc[2679].geometry.boundary.geoms[1])
 
-# plaatsen outlet bij oorspronkelijke plaats level_boundary 33
+# plaatsen outlet bij oorspronkelijke plaats level_boundary bnd:33
 outlet_node = model.outlet.add(Node(geometry=outlet_node_geometry), tables=[outlet_data])
 
 # plaatsen nieuwe level_boundary op scholtenskanaal aan H&A zijde scholtenskanaal van outlet
@@ -490,13 +488,13 @@ boundary_node = model.level_boundary.add(
     Node(geometry=cast(Point, level_boundary_gdf.at[3, "geometry"])), tables=[level_data]
 )
 
-# toevoegen links vanaf nieuwe basin 33 naar nieuwe outlet naar nieuwe boundary
+# toevoegen links vanaf nieuwe basin bnd:33 naar nieuwe outlet naar nieuwe boundary
 model.link.add(
     model.basin[n("bnd:33")], outlet_node, geometry=link(model.basin[n("bnd:33")].geometry, outlet_node.geometry)
 )
 model.link.add(outlet_node, boundary_node)
 
-# opheffen manning_resistance 1330 bij GM00213
+# opheffen manning_resistance WL08126 bij GM00213
 model.remove_node(n("WL08126"), remove_links=True)
 
 # verbinden nieuwe basin met outlet en oorspronkijke manning_knopen en pompen in oorspronkelijke richting
@@ -511,23 +509,23 @@ for link_id in [
 
 # %% see: https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2388009499
 
-# basin met node_id 1873 gaat richting geesburg
+# basin up:ow:WL07329-0 gaat richting geesburg
 model.move_node(node_id=n("up:ow:WL07329-0"), geometry=hydroobject_gdf.loc[6616].geometry.boundary.geoms[1])
 assert model.basin.area.df is not None
 model.basin.area.df = model.basin.area.df[model.basin.area.df.node_id != n("up:ow:WL07329-0")]
-# ege 2700, 2701, 2702 worden opgeheven
+# links van bnd:26 naar ow:WL03773-2, ow:WL03158-2 en DK28693 worden opgeheven
 model.link.df = model.link.df[
     ~model.link.df.index.isin([lk("bnd:26", "ow:WL03773-2"), lk("bnd:26", "ow:WL03158-2"), lk("bnd:26", "DK28693")])
 ]
 
-# basin 1873 wordt verbonden met manning_resistance 1054
+# basin up:ow:WL07329-0 wordt verbonden met manning_resistance DK28693
 model.link.add(
     model.basin[n("up:ow:WL07329-0")],
     model.manning_resistance[n("DK28693")],
     geometry=link(model.basin[n("up:ow:WL07329-0")].geometry, model.manning_resistance[n("DK28693")].geometry),
 )
 
-# manning_resistance 1308 en 1331 worden verbonden met basin 1873
+# manning_resistance ow:WL03158-2 en ow:WL03773-2 worden verbonden met basin up:ow:WL07329-0
 model.link.add(
     model.manning_resistance[n("ow:WL03158-2")],
     model.basin[n("up:ow:WL07329-0")],
@@ -539,16 +537,16 @@ model.link.add(
     geometry=link(model.basin[n("up:ow:WL07329-0")].geometry, model.manning_resistance[n("ow:WL03773-2")].geometry),
 )
 
-# level_boundary 26 wordt een outlet
+# level_boundary bnd:26 wordt een outlet
 model.update_node(n("bnd:26"), "Outlet", data=[outlet_data])
 
-# nieuwe level_boundary benedenstrooms nieuwe outlet 26
+# nieuwe level_boundary benedenstrooms nieuwe outlet bnd:26
 boundary_node = model.level_boundary.add(
     Node(geometry=cast(Point, level_boundary_gdf.at[4, "geometry"])), tables=[level_data]
 )
 
 
-# basin 1873 wordt verbonden met outlet en outlet met level_boundary
+# basin up:ow:WL07329-0 wordt verbonden met outlet en outlet met level_boundary
 model.link.add(
     model.outlet[n("bnd:26")],
     model.basin[n("up:ow:WL07329-0")],
@@ -562,7 +560,7 @@ model.link.add(boundary_node, model.outlet[n("bnd:26")])
 
 # Kruising Dinkel/Kanaal Almelo Nordhorn corrigeren
 
-# ege 2700, 2701, 2702 worden opgeheven
+# links naar bnd:21 worden opgeheven
 model.link.df = model.link.df[
     ~model.link.df.index.isin(
         [
@@ -598,7 +596,7 @@ model.add_basin_area(basin_polygons.geoms[1], node_id=dinkel_basin_node.node_id)
 rest = [i for i in dinkel_polygons if not i.intersects(line)] + [basin_polygons.geoms[0]]
 model.add_basin_area(MultiPolygon(rest), node_id=kanaal_basin_node.node_id)
 
-# links v.a. tabulated_rating_curve 298 (ST01865) en 448 (ST01666) naar dinkel-basin
+# links v.a. tabulated_rating_curve ST01865 en ST01666 naar dinkel-basin
 model.link.add(
     model.tabulated_rating_curve[n("ST01865")],
     dinkel_basin_node,
@@ -611,14 +609,14 @@ model.link.add(
     geometry=link(model.tabulated_rating_curve[n("ST01666")].geometry, dinkel_basin_node.geometry),
 )
 
-# link v.a. manning_resistance 915 naar dinkel basin
+# link v.a. manning_resistance DK04325 naar dinkel basin
 model.link.add(
     model.manning_resistance[n("DK04325")],
     dinkel_basin_node,
     geometry=link(model.manning_resistance[n("DK04325")].geometry, dinkel_basin_node.geometry),
 )
 
-# links v.a. dinkel basin naar tabulate_rating_curves 132 (ST02129) en 474 (ST02130)
+# links v.a. dinkel basin naar tabulate_rating_curves ST02129 en ST02130
 model.link.add(
     dinkel_basin_node,
     model.tabulated_rating_curve[n("ST02129")],
@@ -650,14 +648,14 @@ model.link.add(
     geometry=link(manning_node.geometry, kanaal_basin_node.geometry),
 )
 
-# nieuw kanaal-basin vervinden met tabulated_rating_curve 471 (ST01051)
+# nieuw kanaal-basin vervinden met tabulated_rating_curve ST01054
 model.link.add(
     kanaal_basin_node,
     model.tabulated_rating_curve[n("ST01054")],
     geometry=link(kanaal_basin_node.geometry, model.tabulated_rating_curve[n("ST01054")].geometry),
 )
 
-# nieuw kanaal-basin vervinden met manning_resistance 1346
+# nieuw kanaal-basin vervinden met manning_resistance ow:WL00317-1
 model.link.add(
     kanaal_basin_node,
     model.manning_resistance[n("ow:WL00317-1")],
@@ -669,7 +667,7 @@ outlet_node = model.outlet.add(
     Node(geometry=cast(LineString, hydroobject_gdf.at[7746, "geometry"]).boundary.geoms[0]), tables=[outlet_data]
 )
 
-# nieuwe basin verbinden met outlet verbinden met level_boundary 21
+# nieuwe basin verbinden met outlet verbinden met level_boundary bnd:21
 model.link.add(
     outlet_node,
     kanaal_basin_node,
@@ -699,14 +697,14 @@ model.reverse_link(link_id=lk("ow:WL05791-16@1", "bnd:34"))
 
 # Oplossen toplogische situatie kanaal Coevorden
 
-# opheffen basin 2243 en basin 2182
+# opheffen basin up:ow:WL03769-1 en basin up:ow:WL05791-16@3
 model.remove_node(n("up:ow:WL03769-1"), remove_links=True)
 model.remove_node(n("up:ow:WL05791-16@3"), remove_links=True)
 model.remove_node(n("WL03769-1___0"), remove_links=True)
 model.remove_node(n("ow:WL05791-16@3"), remove_links=True)
 model.remove_node(n("ow:WL03769-1"), remove_links=True)
 
-# # verplaatsen basin 1678 naar kruising waterlopen
+# verplaatsen basin up:ow:WL03768-2 naar kruising waterlopen
 model.move_node(node_id=n("up:ow:WL03768-2"), geometry=hydroobject_gdf.loc[6594].geometry.boundary.geoms[1])
 
 # onknippen basin bij rode lijn
@@ -714,7 +712,7 @@ line = cast(LineString, split_line_gdf.at[4, "geometry"])
 basin_area_row = model.basin.area.df[model.basin.area.df.contains(line.centroid)].iloc[0]
 split_basin_area_to(model, basin_area_row.geometry, line, n("up:ow:WL03768-2"))
 
-# verwijderen links 809, 814, 807, 810, 1293, 2772
+# verwijderen links van GM00197, ow:WL03300, GM00251 en GM00093 naar up:DK22251
 model.link.df = model.link.df[
     ~model.link.df.index.isin(
         [
@@ -727,7 +725,7 @@ model.link.df = model.link.df[
 ]
 
 
-# verbinden manning 1270, 1127 en pumps 644, 579 en 649 met basin 1678
+# verbinden manning ow:WL03300, ow:WL05791-16@2 en pumps GM00197, GM00251 en GM00093 met basin up:ow:WL03768-2
 for node_id in [n("ow:WL03300"), n("ow:WL05791-16@2")]:
     model.link.add(
         model.manning_resistance[node_id],
@@ -742,16 +740,16 @@ for node_id in [n("GM00197"), n("GM00251"), n("GM00093")]:
         geometry=link(model.pump[node_id].geometry, model.basin[n("up:ow:WL03768-2")].geometry),
     )
 
-# verplaatsen manning 1267 naar basin-link tussen 1678 en 1678
+# verplaatsen manning ow:WL03767 naar een basin-link van up:ow:WL03768-2
 model.move_node(node_id=n("ow:WL03767"), geometry=hydroobject_gdf.loc[6609].geometry.boundary.geoms[1])
 
-# maak nieuwe manning-node tussen 1678 en 1897
+# maak nieuwe manning-node tussen up:ow:WL03768-2 en up:DK21370
 manning_node = model.manning_resistance.add(
     Node(geometry=cast(Point, hydroobject_gdf.loc[6596].geometry.interpolate(0.5, normalized=True))),
     tables=[manning_data],
 )
 
-# verbinden basin 1897 met manning-node
+# verbinden basin up:DK21370 met manning-node
 model.link.add(
     model.basin[n("up:DK21370")],
     manning_node,
@@ -768,27 +766,27 @@ model.link.add(
 
 # Schoonebekerdiep v.a. Twist Bült
 
-# verplaatsen basin 1909 nabij tabulated_rating_curve 383 (ST03607)
+# verplaatsen basin down:bnd:23 nabij tabulated_rating_curve ST03607
 model.move_node(n("down:bnd:23"), geometry=hydroobject_gdf.loc[6865].geometry.boundary.geoms[1])
 
-# verwijderen links 780 en 778
+# verwijderen links DK21938 > up:ST03340 en ST03607 > up:ST03340
 model.link.df = model.link.df[~model.link.df.index.isin([lk("DK21938", "up:ST03340"), lk("ST03607", "up:ST03340")])]
 
-# toevoegen link tussen tabulated_rating_curve 383 en basin 1909
+# toevoegen link tussen tabulated_rating_curve ST03607 en basin down:bnd:23
 model.link.add(
     model.tabulated_rating_curve[n("ST03607")],
     model.basin[n("down:bnd:23")],
     geometry=link(model.tabulated_rating_curve[n("ST03607")].geometry, model.basin[n("down:bnd:23")].geometry),
 )
 
-# toevoegen link tussen manning_resistance 851 en basin 1909
+# toevoegen link tussen manning_resistance DK21938 en basin down:bnd:23
 model.link.add(
     model.manning_resistance[n("DK21938")],
     model.basin[n("down:bnd:23")],
     geometry=link(model.manning_resistance[n("DK21938")].geometry, model.basin[n("down:bnd:23")].geometry),
 )
 
-# opknippen basin 1538 nabij 1909 en verbinden basin 1909 met 1539 via nieuwe manning_knoop
+# opknippen basin nabij down:bnd:23 en verbinden basin down:bnd:23 met up:ST03340 via nieuwe manning_knoop
 line = cast(LineString, split_line_gdf.at[5, "geometry"])
 model.split_basin(line=line)
 manning_node = model.manning_resistance.add(
@@ -804,14 +802,15 @@ model.link.add(
     geometry=link(manning_node.geometry, model.basin[n("up:ST03340")].geometry),
 )
 
-# verwijderen link 2716,2718,2718,2719
+# verwijderen links van ST03247, ST03340, ST03296 en ST03580 naar bnd:34
 model.link.df = model.link.df[
     ~model.link.df.index.isin(
         [lk("ST03247", "bnd:34"), lk("ST03340", "bnd:34"), lk("ST03296", "bnd:34"), lk("ST03580", "bnd:34")]
     )
 ]
 
-# opknippen basin 2181 nabij 1881 en verbinden basin 1881 met 2181 via nieuwe manning_knoop
+# opknippen basin up:ow:WL05791-16@2 nabij up:GM00191 en verbinden basin up:GM00191 met up:ow:WL05791-16@2 via
+# nieuwe manning_knoop
 model.move_node(n("up:GM00191"), geometry=hydroobject_gdf.loc[6919].geometry.boundary.geoms[1])
 line = cast(LineString, split_line_gdf.at[6, "geometry"])
 split_basin_area_to(model, basin_area_of(model, n("up:ow:WL05791-16@2")), line, n("up:GM00191"))
@@ -842,17 +841,17 @@ model.move_node(
 
 # Molengoot Hardenberg
 
-# opheffen basin 1903
+# opheffen basin up:GM00101
 model.remove_node(n("up:GM00101"), remove_links=True)
 
-# verbinden basin 1433 met pump 621
+# verbinden basin up:GM00159 met pump GM00101
 model.link.add(
     model.basin[n("up:GM00159")],
     model.pump[n("GM00101")],
     geometry=link(model.basin[n("up:GM00159")].geometry, model.pump[n("GM00101")].geometry),
 )
 
-# verbinden tabulated_rating_curves 99 en 283 met basin 1433
+# verbinden tabulated_rating_curves ST03347 en ST02896 met basin up:GM00159
 for node_id in [n("ST03347"), n("ST02896")]:
     model.link.add(
         model.tabulated_rating_curve[node_id],
@@ -877,10 +876,10 @@ model.link.add(
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391191673
 
-# verwijderen basin 1905
+# verwijderen basin up:DK17739
 model.remove_node(n("up:DK17739"), remove_links=True)
 
-# verbinden manning_resistance 995 met basin 2148
+# verbinden manning_resistance DK17739 met basin up:DK02511
 model.link.add(
     model.basin[n("up:DK02511")],
     model.manning_resistance[n("DK17739")],
@@ -896,7 +895,7 @@ for basin_id in [n("up:DK26272"), n("up:ow:WL03781-13"), n("up:ow:WL06799"), n("
 
 # Opruimen basins Nieuw-Amsterdam
 
-# opknippen basin 1611 bij rode lijn, area mergen met basin 1879
+# opknippen basin up:ow:WL03772-1 bij rode lijn, area mergen met basin up:ow:WL03161
 basin_polygon = model.basin.area.df.set_index("node_id").at[n("up:ow:WL03772-1"), "geometry"]
 left_poly, right_poly = split_basin_multi_polygon(
     cast(MultiPolygon, basin_polygon), cast(LineString, split_line_gdf.at[8, "geometry"])
@@ -909,7 +908,7 @@ left_poly = cast(
 )
 model.basin.area.df.loc[model.basin.area.df.node_id == n("up:ow:WL03161"), ["geometry"]] = MultiPolygon([left_poly])  # ty: ignore[invalid-assignment]
 
-# merge basins 2186, 2173, 2022, 1611, 2185 in basin 1902
+# merge basins in basin up:SL00008
 for basin_id in [
     n("up:ow:WL06797-1@2"),
     n("up:ow:WL03772-2"),
@@ -919,7 +918,7 @@ for basin_id in [
 ]:
     model.merge_basins(node_id=basin_id, to_node_id=n("up:SL00008"))
 
-# verplaats 1902 iets bovenstrooms
+# verplaats up:SL00008 iets bovenstrooms
 model.move_node(n("up:SL00008"), cast(LineString, hydroobject_gdf.at[6615, "geometry"]).boundary.geoms[1])
 
 
@@ -940,11 +939,11 @@ model.link.add(model.manning_resistance[n("DK26416")], model.basin[n("up:GM00092
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391672700
 
-# Merge basin 2176 in 1605
+# Merge basin up:ow:WL03775-1 in up:ST03211
 model.merge_basins(node_id=n("up:ow:WL03775-1"), to_node_id=n("up:ST03211"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391726774
-# Merge basins 2206 in 1518
+# Merge basin up:ST04067 in up:ow:WL03440-7
 model.merge_basins(node_id=n("up:ST04067"), to_node_id=n("up:ow:WL03440-7"), are_connected=False)
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391734144
@@ -954,7 +953,7 @@ model.remove_node(n("ow:WL07806"), remove_links=True)
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391740603
 
-# Merge basin 2225 met 2304
+# Merge basin up:DK24425 met up:DK18155
 model.merge_basins(node_id=n("up:DK24425"), to_node_id=n("up:DK18155"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391815016
@@ -974,24 +973,24 @@ model.link.add(model.basin[n("up:DK25518")], model.pump[n("GM00231")])
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391820198
 
-# Merge basin 2232 in 1591
+# Merge basin up:DK04860 in up:ST01683
 model.merge_basins(node_id=n("up:DK04860"), to_node_id=n("up:ST01683"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391825301
 
-# Basin 2236 naar LevelBoundary
+# Basin up:ST00558 naar LevelBoundary
 model.update_node(n("up:ST00558"), "LevelBoundary", data=[level_data])
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391829471
 
-# Merge basin 2246 en 1419
+# Merge basin up:ow:WL02245-2-0 en up:ST00101
 model.merge_basins(node_id=n("up:ow:WL02245-2-0"), to_node_id=n("up:ST00101"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391946915
 
 # Opruimen Elsbeek
 
-# Basin 2256 verplaatsen naar punt
+# Basin up:DK29373 verplaatsen naar punt
 model.move_node(node_id=n("up:DK29373"), geometry=hydroobject_gdf.loc[2896].geometry.boundary.geoms[1])
 
 # Basin knippen over lijn
@@ -1000,7 +999,7 @@ split_basin_area_to(
     model, basin_area_of(model, n("up:ST04431")), cast(LineString, split_line_gdf.at[10, "geometry"]), n("up:DK29373")
 )
 
-# Links 446, 1516, 443 en 444 verwijderen
+# Links tussen up:ST04431 en DK11088, ow:WL00282-2, ST04683 en ST04448 verwijderen
 model.link.df = model.link.df[
     ~model.link.df.index.isin(
         [
@@ -1012,7 +1011,7 @@ model.link.df = model.link.df[
     )
 ]
 
-# tabulated_rating_curves 202 en 230 verbinden met basin 2256
+# tabulated_rating_curves ST04683 en ST04448 verbinden met basin up:DK29373
 model.link.add(
     model.tabulated_rating_curve[n("ST04683")],
     model.basin[n("up:DK29373")],
@@ -1024,14 +1023,14 @@ model.link.add(
     geometry=link(model.tabulated_rating_curve[n("ST04448")].geometry, model.basin[n("up:DK29373")].geometry),
 )
 
-# resistance 954 verbinden met basin 2256
+# resistance DK11088 verbinden met basin up:DK29373
 model.link.add(
     model.manning_resistance[n("DK11088")],
     model.basin[n("up:DK29373")],
     geometry=link(model.manning_resistance[n("DK11088")].geometry, model.basin[n("up:DK29373")].geometry),
 )
 
-# basin 2256 verbinden met resistance 1106
+# basin up:DK29373 verbinden met resistance ow:WL00282-2
 model.link.add(
     model.basin[n("up:DK29373")],
     model.manning_resistance[n("ow:WL00282-2")],
@@ -1040,17 +1039,16 @@ model.link.add(
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391984234
 
-# Merge basin 2261 in basin 1698
+# Merge basin up:ST02504 in basin up:DK15163
 model.merge_basins(node_id=n("up:ST02504"), to_node_id=n("up:DK15163"))
-# model.remove_node(390, remove_links=True)
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391995841
 
-# Merge basin 2260 met basin 1645
+# Merge basin up:ST00875 met basin up:WL00714-11
 model.merge_basins(node_id=n("up:ST00875"), to_node_id=n("up:WL00714-11"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392010526
-# Merge basin 2220 met basin 1371
+# Merge basin up:ST00373 met basin up:DK05134
 model.merge_basins(node_id=n("up:ST00373"), to_node_id=n("up:DK05134"), are_connected=False)
 
 
@@ -1062,39 +1060,39 @@ model.merge_basins(node_id=n("up:GM00207"), to_node_id=n("up:ow:WL00448-2"), are
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392022887
 
-# Merge basin 2203 met 2227
+# Merge basin up:ST03006 met up:ST03168
 model.merge_basins(node_id=n("up:ST03006"), to_node_id=n("up:ST03168"), are_connected=False)
 model.remove_node(n("ow:WL03777@2"), remove_links=True)
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392026739
 
-# Merge basin 2014 met 2144
+# Merge basin up:ST00916 met up:DK12629
 model.merge_basins(node_id=n("up:ST00916"), to_node_id=n("up:DK12629"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392030268
 
-# Merge basin 1696 met 1411
+# Merge basin up:ST00957 met up:ow:WL00712-18
 model.merge_basins(node_id=n("up:ST00957"), to_node_id=n("up:ow:WL00712-18"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392037263
 
-# Merge basin 2264 met 1459
+# Merge basin up:ow:WL03777@2 met up:ST01276
 model.merge_basins(node_id=n("up:ow:WL03777@2"), to_node_id=n("up:ST01276"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392043973
 
-# Merge basin 2212 en 2310
+# Merge basin up:ST00239 en up:ow:WL06796-14
 model.merge_basins(node_id=n("up:ST00239"), to_node_id=n("up:ow:WL06796-14"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392048684
 
-# Merge basin 2253 in basin 2228
+# Merge basin up:ST02015 in basin up:ST02809
 model.merge_basins(node_id=n("up:ST02015"), to_node_id=n("up:ST02809"))
 
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392052379
 
-# Merge basin 2221 in basin 1634
+# Merge basin up:WL01863-3 in basin up:ow:WL01863-9
 model.merge_basins(node_id=n("up:WL01863-3"), to_node_id=n("up:ow:WL01863-9"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2392076634
@@ -1123,8 +1121,8 @@ model = reset_static_tables(model)
 
 
 # name-column contains the code we want to keep, meta_name the name we want to have
-df = get_data_from_gkw(authority=authority, layers=["gemaal", "stuw", "sluis"])
-df.set_index("code", inplace=True)
+df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw", "sluis"]], ignore_index=True)
+df = df.set_index("code")
 names = df["naam"]
 
 # set meta_gestuwd in basins
@@ -1163,7 +1161,7 @@ sanitize_node_table(
 )
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/890
-# FlowBoundary 25 is the inflow of the Wetteringe, not of the CPK, which is LevelBoundary 34
+# FlowBoundary bnd:25 is the inflow of the Wetteringe, not of the CPK, which is LevelBoundary bnd:34
 assert model.node.df.at[n("bnd:25"), "node_type"] == "FlowBoundary", model.node.df.at[n("bnd:25"), "node_type"]
 assert model.node.df.at[n("bnd:25"), "name"] == "CPK", model.node.df.at[n("bnd:25"), "name"]
 model.node.df.loc[n("bnd:25"), "name"] = "Wetteringe"
@@ -1190,7 +1188,7 @@ for action in actions:
     method = getattr(model, action)
     df = gpd.read_file(model_edits_gpkg, layer=action, fid_as_index=True)
     if "order" in df.columns:
-        df.sort_values("order", inplace=True)
+        df = df.sort_values("order")
     for row in df.itertuples():
         # filter kwargs by keywords
         # itertuples rows are namedtuples, whose `_asdict` ty sees as a column
@@ -1202,9 +1200,12 @@ for action in actions:
                 kwargs[argument] = n(key)
         if "link_from_key" in kwargs:
             kwargs["link_id"] = lk(kwargs.pop("link_from_key"), kwargs.pop("link_to_key"))
-        if inspect.getfullargspec(method).varkw != "kwargs":
-            keywords = inspect.getfullargspec(method).args
-            kwargs = {k: v for k, v in kwargs.items() if k in keywords}
+        spec = inspect.getfullargspec(method)
+        if spec.varkw != "kwargs":
+            kwargs = {k: v for k, v in kwargs.items() if k in spec.args}
+        else:
+            # the other columns become node properties, except the row number, and the node IDs of before the keys
+            kwargs = {k: v for k, v in kwargs.items() if k in spec.args or (k != "Index" and k not in NODE_ARGUMENTS)}
         method(**kwargs)
 
 # %% Custom model adjustments
@@ -1268,7 +1269,7 @@ reverse_links(model, [lk("DK23050", "up:DK17947"), lk("up:DK23050", "DK23050")])
 redirect_links(model, FULL_CONTROL_REDIRECT_LINKS)
 reverse_links(model, FULL_CONTROL_REVERSE_LINK_IDS)
 
-# Basin 1843 splitsen met Wateraanvoer OBJECTID 377, plus extra basin + kunstwerken.
+# Basin up:DK04366 splitsen met Wateraanvoer OBJECTID 377, plus extra basin + kunstwerken.
 assert model.basin.area.df is not None
 assert model.basin.profile.df is not None
 assert model.basin.static.df is not None
