@@ -305,7 +305,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#the-package" id="toc-the-package" class="nav-link active" data-scroll-target="#the-package">The package</a></li>
   <li><a href="#from-the-package-to-the-network" id="toc-from-the-package-to-the-network" class="nav-link" data-scroll-target="#from-the-package-to-the-network">From the package to the network</a></li>
   <li><a href="#what-does-not-follow-the-data" id="toc-what-does-not-follow-the-data" class="nav-link" data-scroll-target="#what-does-not-follow-the-data">What does not follow the data</a></li>
-  <li><a href="#sec-excluded" id="toc-sec-excluded" class="nav-link" data-scroll-target="#sec-excluded">New hydroobjects that are left out</a></li>
+  <li><a href="#sec-bypasses" id="toc-sec-bypasses" class="nav-link" data-scroll-target="#sec-bypasses">Hydroobjects that run around a structure</a></li>
   <li><a href="#update-the-data-of-an-authority" id="toc-update-the-data-of-an-authority" class="nav-link" data-scroll-target="#update-the-data-of-an-authority">Update the data of an authority</a></li>
   </ul>
 </nav>
@@ -365,12 +365,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </div>
-<p><code>pipeline/00_gkw_hydamo.py</code> selects the hydroobjects that the network is lumped from, with three lists per authority:</p>
+<p><code>pipeline/00_gkw_hydamo.py</code> selects the hydroobjects that the network is lumped from, per authority:</p>
 <ul>
 <li><code>CATEGORIES</code>: the categories of hydroobjects, <code>primair</code> for Brabantse Delta.</li>
-<li><code>CODES</code>: hydroobjects of other categories that the network needs as well. For Brabantse Delta these are 71 watercourses of the delivery of 2023 that are secundair or tertiair since, with a new code.</li>
-<li><code>EXCLUDED</code>: hydroobjects of these categories that are left out, see <a href="#sec-excluded">below</a>.</li>
+<li><code>CODES</code>: hydroobjects of other categories that the network needs as well. For Brabantse Delta these are the two supply routes of <a href="https://github.com/Deltares/Ribasim-NL/issues/1055">#1055</a>.</li>
 </ul>
+<p>New hydroobjects that run around a structure are left out by the lumping itself, see <a href="#sec-bypasses">below</a>.</p>
 <p>The lumping connects hydroobjects only where their ends have the same coordinates. <code>ribasim_nl.lumping.connect</code> therefore makes the selected hydroobjects into lines that connect:</p>
 <table class="caption-top table">
 <colgroup>
@@ -404,25 +404,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 <p><code>split_at_junctions</code> is a port of the preprocessing of 2024, and gives the pieces the codes they got then. <code>snap_ends</code> is new: in the package, the ends of about 1100 hydroobjects of Brabantse Delta miss the end of their neighbour by less than a millimetre. Without it, these lines would all be extended to each other, and renamed <code>&lt;code&gt;-0</code>. The distance of 1 m, <code>ribasim_nl.lumping.gkw_hydamo.CONNECT_DISTANCE</code>, connects the 9 junctions of Brabantse Delta that miss each other by 0.5 to 0.95 m. A larger distance would also connect the watercourses on either side of a pumping station.</p>
-<p><code>pipeline/00a_process_hydamo.py</code> then removes the objects of <code>hydamo_verwijderen.gpkg</code>, by their code, adds those of <code>hydamo_toevoegen.gpkg</code>, and connects the hydroobjects again. So a hydroobject that is added by hand connects where it ends within 1 m of another one, which is split there. It fails if a removal no longer removes an object, or if two hydroobjects have the same code, as can happen when the data is updated.</p>
+<p><code>pipeline/00a_process_hydamo.py</code> then removes the objects of <code>hydamo_verwijderen.gpkg</code>, by their code, adds those of <code>hydamo_toevoegen.gpkg</code>, and connects the hydroobjects again. So a hydroobject that is added by hand connects where it ends within 1 m of another one, which is split there. A removal by code also removes the pieces that the line was split into, so it still applies when a new line ends on it. It fails if a removal no longer removes an object, or if two hydroobjects have the same code, as can happen when the data is updated.</p>
 </section>
 <section id="what-does-not-follow-the-data" class="level2">
 <h2 class="anchored" data-anchor-id="what-does-not-follow-the-data">What does not follow the data</h2>
 <ul>
-<li><strong>Split nodes and boundaries.</strong> <code>ribasim_input.gpkg</code> holds their location, and the code and type of the structure of each split node, so the <a href="../dev/node-keys.html">keys</a> of the nodes do not change with the data. A split node that is further than 1 m from the hydroobjects is left out by the lumping, and one that no longer separates two basins is not used.</li>
+<li><strong>Split nodes and boundaries.</strong> <code>ribasim_input.gpkg</code> holds their location, and the code and type of the structure of each split node, so the <a href="../dev/node-keys.html">keys</a> of the nodes do not change with the data. Which structures are split nodes is the choice of aggregation of 2024: of the 1,666 weirs on the network of Brabantse Delta, 437 are. A split node that is not on the network is an error, and so is one that no longer separates two basins, see <a href="#sec-bypasses">below</a>. The split nodes of structures whose watercourse is gone are kept in the layer <code>split_nodes_not_on_hydroobject</code>.</li>
 <li><strong>Open water split nodes.</strong> A split node on open water is named after its hydroobject. The split nodes that the lumping of 2024 named after the edge they were exactly on, such as <code>OVK01598___1</code>, have that name in <code>ribasim_input.gpkg</code> now: whether a point is exactly on a line depends on the last digits of the coordinates.</li>
 <li><strong>Peilgebieden.</strong> The peilgebieden of Brabantse Delta in the package have target levels without the type of level: summer, winter or fixed. They remain those of the delivery of 2023, <code>1_ontvangen_data/peilgebieden.gpkg</code>.</li>
 <li><strong>Target levels.</strong> The Basins in <code>parameters/static_data.xlsx</code> keep the target level they have there, see <code>StaticData.keep_streefpeil</code>. A level that <code>02_prepare_model.py</code> derives from the profiles follows the Basin node, which moves when the hydroobjects change: one Basin got a target level 5 cm lower, which lowered the level up to which the pumping stations that discharge into it may pump by 5 cm too, so that in the coupled model they stopped and the polders behind them filled up. A new Basin gets the derived level.</li>
 </ul>
 </section>
-<section id="sec-excluded" class="level2">
-<h2 class="anchored" data-anchor-id="sec-excluded">New hydroobjects that are left out</h2>
-<p>A hydroobject that is new in the package can change the model without anyone choosing that: the lumping makes one basin of all hydroobjects that are connected without a split node between them. Two kinds of new hydroobjects are therefore in <code>EXCLUDED</code>, until they get a split node of their own:</p>
+<section id="sec-bypasses" class="level2">
+<h2 class="anchored" data-anchor-id="sec-bypasses">Hydroobjects that run around a structure</h2>
+<p>A hydroobject that is new in the package can change the model without anyone choosing that: the lumping makes one basin of all hydroobjects that are connected without a split node between them. A new hydroobject around a structure, such as a fish passage around a weir, therefore leaves that structure out of the model, since its split node no longer separates two basins. <code>ribasim_nl.lumping.hydamo.read_network_without_bypasses</code> finds such split nodes, and the shortest way around each. It leaves out the hydroobject on that way, with its pieces, if these:</p>
 <ul>
-<li>a hydroobject that bypasses a structure with a split node, such as a fish passage around a weir, which would leave that structure out of the model;</li>
-<li>a hydroobject that connects two basins of the model without a structure between them, which would make them one basin.</li>
+<li>are all on that way, have a code, and are not of the watercourse of the split node itself;</li>
+<li>are at most 150 m long, and have no weir, sluice or pumping station without a split node;</li>
+<li>were created after the watercourse of the split node, by their <code>created_date</code> in the package: a watercourse that was there before, such as one that continues the watercourse of the split node, is not left out;</li>
+<li>separate the two sides of the split node, while each side still reaches another split node or a boundary.</li>
 </ul>
-<p>Where a hydroobject now continues to a junction that it did not reach in 2023, which joins two basins, a split node of type <code>harde_knip</code> in <code>ribasim_input.gpkg</code> cuts it, as in the data of 2023. Where the watercourse of a structure itself is replaced, the model follows the data: the split node of a weir that is gone is removed, and its basins become one.</p>
+<p>Any other split node that is bypassed is an error, with the hydroobjects and structures on the way around it. In Brabantse Delta the lumping leaves out 21 hydroobjects, 17 of which are fish passages.</p>
+<p>What the lumping cannot see is a new hydroobject that joins two basins that were not connected before, without a structure that is a split node between them. These, and new watercourses with new structures, such as the new layout of the Westelijke Langstraat, get a split node in <code>ribasim_input.gpkg</code> at their weir, pumping station, gate or culvert. Where a hydroobject now continues to a junction that it did not reach in 2023, which joins two basins, a split node of type <code>harde_knip</code> cuts it, as in the data of 2023. Where the watercourse of a structure itself is replaced, the model follows the data: the split node of a weir that is gone is removed, and its basins become one, unless new structures take its place, as the new weirs on OVK12719 take the place of KST00677. In a freely draining area, a weir can be replaced by a meandering reach, which keeps most of the level difference by the slope of its bed. There the split node stays on the new reach, as an Outlet below whose level nothing flows, such as KST00690 on OVK12707 between 4.43 and 2.63 m. A ManningResistance would not keep that difference: at the small flows of such a stream, mostly below 0.2 m³/s, it would let the upstream Basin drain to nearly the level downstream, whatever its resistance.</p>
 </section>
 <section id="update-the-data-of-an-authority" class="level2">
 <h2 class="anchored" data-anchor-id="update-the-data-of-an-authority">Update the data of an authority</h2>
@@ -430,14 +433,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ol type="1">
 <li>Add the authority to the stage <code>gkw_hydamo</code> in <code>dvc.yaml</code>, to <code>CATEGORIES</code> in <code>pipeline/00_gkw_hydamo.py</code>, and to <code>GKW_AUTHORITIES</code> in <code>pipeline/00a_process_hydamo.py</code>. <code>2_voorbewerking/hydamo.gpkg</code> is then an output of the stage, so remove its <code>.dvc</code> file. Which identifiers of the data of 2023 and 2024 are still in the package differs per authority, see <a href="https://github.com/Deltares/Ribasim-NL/issues/1075">#1075</a>.</li>
 <li>Run the stages <code>gkw_hydamo</code>, <code>hydamo</code> and <code>lumped</code> of the authority.</li>
+<li>Resolve the errors of the lumping: give a bypassed split node’s way around it a split node of its own, and move or park a split node that is not on the network.</li>
 <li>Compare the input model with the previous one, by key:
 <ul>
-<li>connector nodes that are gone: their split node is off the hydroobjects, or bypassed;</li>
-<li>Basins that are gone, which are merged or named after another connector node, and Basins without outflow, where a watercourse is interrupted;</li>
-<li>links that are reversed, where a hydroobject is drawn in the other direction.</li>
+<li>Basins that are gone, which are merged or named after another connector node, and Basins without outflow or area, where a watercourse is interrupted or two structures are close together;</li>
+<li>Basins that merge, where a new hydroobject joins them, which then needs a split node at its structure;</li>
+<li>connector nodes whose target levels are higher downstream, where a hydroobject is drawn in the other direction.</li>
 </ul></li>
-<li>Decide per difference: move or remove the split node, exclude the new hydroobject, or add a hydroobject by hand where the data has a gap, for instance at a culvert.</li>
-<li>Refer to the nodes that got another key by that key in the scripts, <code>model_edits.gpkg</code> and <code>static_data.xlsx</code> of the authority. A key that is gone raises a <code>KeyError</code> where it is used.</li>
+<li>Decide per difference: add, move or remove a split node, or add a hydroobject by hand where the data has a gap, for instance at a culvert.</li>
+<li>Refer to the nodes that got another key by that key in the scripts, <code>model_edits.gpkg</code> and <code>static_data.xlsx</code> of the authority. A key that is gone raises a <code>KeyError</code> where it is used. A new Pump or Outlet needs a row with its <code>categorie</code> in <code>static_data.xlsx</code>, for its defaults.</li>
 <li>Keep the target levels of <code>static_data.xlsx</code>, with <code>StaticData.keep_streefpeil</code> in <code>02_prepare_model.py</code>, and compare the Basins and the static tables of the Pumps and Outlets of the full control model with the previous one, by key.</li>
 </ol>
 

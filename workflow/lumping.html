@@ -395,7 +395,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="grid step">
 <section id="split-the-network-into-basins" class="level3 g-col-12 g-col-lg-5">
 <h3 class="anchored" data-anchor-id="split-the-network-into-basins">2. Split the network into basins</h3>
-<p>The lumping cuts the watercourses into edges of about 250 m, and then cuts the network at every split node. Each piece that stays connected is a basin.</p>
+<p>The lumping cuts the watercourses into edges of about 250 m, and then cuts the network at every split node. Each piece that stays connected is a basin. A split node that is not on the network, or that the network bypasses so that it separates nothing, is an error, unless the lumping can leave out a new watercourse around it, such as a fish passage, see <a href="../dev/gkw-hydamo.html#sec-bypasses">HyDAMO data from GKW</a>.</p>
 <p>A basin between a boundary and the split node next to it is dropped, and the boundary connects straight to that split node. Where a boundary has no split node, its basin stays.</p>
 </section>
 <div class="g-col-12 g-col-lg-7">
