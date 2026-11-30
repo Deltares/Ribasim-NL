@@ -318,22 +318,6 @@ def test_set_season_thresholds_without_level_management(model):
         apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7))
 
 
-def test_flow_regime_without_seasons(model):
-    # a DiscreteControl that only listens to a flow rate sets the levels of its control states for the whole year
-    variable = model.discrete_control.variable.df
-    variable.loc[variable["node_id"] == AAM + 7, ["listen_node_id", "variable"]] = [AAM + 2, "flow_rate"]
-    apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7))
-    static = model.outlet.static.df
-    assert set(static.loc[static["node_id"] == AAM + 4, "control_state"]) == {"aanvoer", "afvoer"}
-    assert static.loc[static["node_id"] == AAM + 4, "min_upstream_level"].tolist() == pytest.approx([-0.5, -0.5])
-    assert set(static.loc[static["node_id"] == AAM + 2, "control_state"]) == {
-        "aanvoer winter",
-        "aanvoer zomer",
-        "afvoer winter",
-        "afvoer zomer",
-    }
-
-
 def test_apply_seasonal_levels(model, tmp_path):
     apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7))
 

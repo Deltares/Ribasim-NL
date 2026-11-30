@@ -17,8 +17,7 @@ https://github.com/Deltares/Ribasim-NL/issues/893:
    the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around a level get the bounds of the target level instead.
    Conditions with thresholds per season, see `set_season_thresholds`, get those.
 3. The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state,
-   with the levels of that season. A condition on the season switches between them. A DiscreteControl node that only
-   listens to flow rates, such as one on a flow regime, sets the levels of its control states for the whole year.
+   with the levels of that season. A condition on the season switches between them.
 4. The initial level of a Basin follows its target level at the start of the model.
 
 The levels change at once, at the begin of the transitions between summer and winter. A gradual transition needs
@@ -564,10 +563,7 @@ def apply_seasonal_levels(
     ]
     assert control_links["to_node_id"].is_unique, "An Outlet or Pump is controlled by more than one DiscreteControl"
     controller = control_links.set_index("to_node_id")["from_node_id"]
-    # A DiscreteControl node that only listens to flow rates, such as one on a flow regime, sets the levels of its
-    # control states for the whole year, see https://github.com/Deltares/Ribasim-NL/issues/1063
-    on_flow = variable_df["variable"].eq("flow_rate").groupby(variable_df["node_id"]).all()
-    controller = controller.loc[~controller.isin(timed) & ~controller.isin(on_flow.index[on_flow])]
+    controller = controller.loc[~controller.isin(timed)]
     neighbors = _neighbors(model, controller.index.tolist())
     profile_df = model.basin.profile.df
     assert profile_df is not None
