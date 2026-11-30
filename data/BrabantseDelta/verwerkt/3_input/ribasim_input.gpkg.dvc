@@ -1,5 +1,5 @@
 outs:
-- md5: 451ed4a22b04f72a9f22019dd323d678
-  size: 405504
+- md5: 54422e59801f85f8c7cc796aae817c86
+  size: 339968
   hash: md5
   path: ribasim_input.gpkg

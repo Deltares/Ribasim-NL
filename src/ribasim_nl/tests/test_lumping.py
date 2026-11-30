@@ -5,16 +5,19 @@ import numpy as np
 import pandas as pd
 import pyogrio
 import pytest
+from ribasim_nl.lumping.connect import connect_lines, join_parts, snap_ends, split_at_junctions
 from ribasim_nl.lumping.dhydro import read_ini_sections
+from ribasim_nl.lumping.gkw_hydamo import prepare_hydroobjects, pump_capacities, read_authority, select_hydroobjects
 from ribasim_nl.lumping.hydamo import (
     apply_hydamo_changes,
     read_areas,
     read_boundaries,
     read_hydamo_network,
+    read_network_without_bypasses,
     read_split_nodes,
 )
 from ribasim_nl.lumping.model import lumped_model, number_lost_basins, read_krw
-from ribasim_nl.lumping.network import area_basins, assign_areas, fill_holes, lump_network
+from ribasim_nl.lumping.network import area_basins, assign_areas, fill_holes, find_bypasses, lump_network, separates
 from ribasim_nl.lumping.utils import merge_grouped, quicksort_order, read_layer, split_edges_by_dx
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 
@@ -258,6 +261,202 @@ def test_apply_hydamo_changes(tmp_path: Path):
     assert pyogrio.read_dataframe(target, layer="pomp")["code"].tolist() == ["P1"]
 
 
+def test_apply_hydamo_changes_connects(tmp_path: Path):
+    """With a connect distance, an added hydroobject splits the one it ends on, and the removals are checked."""
+    source, removals, additions, target = (tmp_path / f"{name}.gpkg" for name in ("hydamo", "remove", "add", "target"))
+    hydroobject = gpd.GeoDataFrame(
+        {"code": ["H1", "H2"]},
+        geometry=[LineString([(0, 0), (100, 0)]), LineString([(0, 50), (100, 50)])],
+        crs=CRS,
+    )
+    hydroobject.to_file(source, layer="hydroobject")
+    hydroobject.iloc[[1]].to_file(removals, layer="hydroobject")
+    # ends 0.2 m beside H1, and has no code
+    added = gpd.GeoDataFrame({"code": [None]}, geometry=[LineString([(40, 30), (40, 0.2)])], crs=CRS)
+    added.to_file(additions, layer="hydroobject")
+
+    apply_hydamo_changes(source, removals, additions, target, connect_distance=0.5)
+    result = gpd.read_file(target, layer="hydroobject")
+    assert result["code"].fillna("").tolist() == ["", "H1-0", "H1-1"]
+    assert result.geometry.iloc[1].coords[-1] == result.geometry.iloc[2].coords[0] == (40.0, 0.2)
+    # without a connect distance the hydroobjects stay as they are
+    apply_hydamo_changes(source, removals, additions, target)
+    assert gpd.read_file(target, layer="hydroobject")["code"].fillna("").tolist() == ["H1", ""]
+
+    # a removal that removes nothing is an error, and so are two hydroobjects with the same code
+    gpd.GeoDataFrame({"code": ["H9"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=CRS).to_file(
+        removals, layer="hydroobject"
+    )
+    with pytest.raises(AssertionError, match="no objects to remove with code \\['H9'\\]"):
+        apply_hydamo_changes(source, removals, additions, target, connect_distance=0.5)
+    hydroobject.iloc[[1]].to_file(removals, layer="hydroobject")
+    added.assign(code="H1").to_file(additions, layer="hydroobject")
+    with pytest.raises(AssertionError, match="several hydroobjects with the codes \\['H1'\\]"):
+        apply_hydamo_changes(source, removals, additions, target, connect_distance=0.5)
+
+
+def test_join_parts():
+    lines = gpd.GeoDataFrame(
+        {"code": ["A", "A", "B", "B", "C", None, None], "naam": ["a1", "a2", "b1", "b2", "c", "x", "y"]},
+        geometry=[
+            # the second part of A ends where the first starts
+            LineString([(10, 0, 5), (20, 0, 5)]),
+            LineString([(0, 0, 5), (10, 0, 5)]),
+            # the parts of B do not follow each other
+            LineString([(0, 10), (5, 10)]),
+            LineString([(0, 20), (30, 20)]),
+            # the parts of C do, in one geometry
+            MultiLineString([[(0, 30), (10, 30)], [(10, 30), (20, 30)]]),
+            LineString([(0, 40), (10, 40)]),
+            LineString([(10, 40), (20, 40)]),
+        ],
+        crs=CRS,
+    )
+    joined = join_parts(lines)
+    assert not joined.geometry.has_z.any()
+    # the lines without code are not joined
+    assert joined["code"].fillna("").tolist() == ["", "", "A", "B", "B.2", "C"]
+    joined = joined.set_index("code")
+    assert joined.geometry["A"].equals(LineString([(0, 0), (10, 0), (20, 0)]))
+    assert joined.at["A", "naam"] == "a2"
+    # the longest part keeps the code
+    assert joined.geometry["B"].length == 30
+    assert joined.geometry["B.2"].length == 5
+    assert joined.geometry["C"].equals(LineString([(0, 30), (10, 30), (20, 30)]))
+
+
+def test_snap_ends():
+    lines = gpd.GeoDataFrame(
+        {"code": ["A", "B", "C", "D"]},
+        geometry=[
+            LineString([(0, 0), (10, 0)]),
+            LineString([(10.2, 0.1), (20, 0)]),
+            LineString([(10.2, 0.1), (10, 10)]),
+            # shorter than the tolerance
+            LineString([(20, 0), (20.3, 0)]),
+        ],
+        crs=CRS,
+    )
+    snapped = snap_ends(lines, 0.5).set_index("code").geometry
+    # the end of A moves to the coordinate that two lines start at
+    assert snapped["A"].coords[-1] == (10.2, 0.1)
+    assert snapped["B"].equals(lines.geometry[1])
+    assert snapped["D"].equals(lines.geometry[3])
+    assert snap_ends(lines, 0.1).geometry.equals(lines.geometry)
+
+
+def test_split_at_junctions():
+    lines = gpd.GeoDataFrame(
+        {"code": ["B", "A", "C", "D", None, "E"]},
+        geometry=[
+            LineString([(0, 0), (50, 0), (100, 0)]),
+            # ends 0.2 m beside B, and D starts on it
+            LineString([(40, 30), (40, 0.2)]),
+            # ends 0.3 m beyond the end of B
+            LineString([(100.3, 20), (100.3, 0)]),
+            LineString([(40, 20), (60, 20)]),
+            # E ends on a line without code
+            LineString([(0, 100), (100, 100)]),
+            LineString([(50, 120), (50, 100)]),
+        ],
+        crs=CRS,
+    )
+    split = split_at_junctions(lines, 0.5)
+    # the lines that are not split, then the pieces in order of the code of their line, those without code last
+    assert split["code"].fillna("").tolist() == ["D", "E", "A-0", "A-1", "B-0", "B-1", "C-0", "", ""]
+    geometry = split.set_index("code").geometry
+    assert geometry["A-0"].equals(LineString([(40, 30), (40, 20)]))
+    assert geometry["B-0"].equals(LineString([(0, 0), (40, 0.2)]))
+    # B is extended to the end of C, which is renamed though it stays as it is
+    assert geometry["B-1"].equals(LineString([(40, 0.2), (50, 0), (100, 0), (100.3, 0)]))
+    assert geometry["C-0"].equals(lines.geometry[2])
+    assert split.geometry.iloc[-2].equals(LineString([(0, 100), (50, 100)]))
+    # nothing is left to connect
+    pd.testing.assert_frame_equal(split_at_junctions(split, 0.5), split)
+    with pytest.raises(AssertionError, match="named after its code"):
+        split_at_junctions(pd.concat([lines, lines.iloc[[0]]]), 0.5)
+
+
+def test_connect_lines():
+    """Ends that nearly meet are joined, instead of extending one line to the other and renaming it."""
+    lines = gpd.GeoDataFrame(
+        {"code": ["A", "B"]},
+        geometry=[LineString([(0, 0, 1), (10, 0, 1)]), LineString([(10.0005, 0, 1), (20, 0, 1)])],
+        crs=CRS,
+    )
+    assert split_at_junctions(lines, 0.5)["code"].tolist() == ["A-0", "B-0"]
+    connected = connect_lines(lines, 0.5)
+    assert connected["code"].tolist() == ["A", "B"]
+    assert connected.geometry[0].coords[-1] == connected.geometry[1].coords[0]
+    assert not connected.geometry.has_z.any()
+
+
+def test_select_hydroobjects():
+    hydroobject = gpd.GeoDataFrame(
+        {"code": ["P", "S", "T"], "categorieoppwaterlichaam": ["primair", "secundair", "tertiair"]},
+        geometry=[LineString([(0, 0), (10, 0)]), LineString([(10, 0), (10, 10)]), LineString([(10, 0), (20, 0)])],
+        crs=CRS,
+    )
+    assert select_hydroobjects(hydroobject, ["primair"])["code"].tolist() == ["P"]
+    assert select_hydroobjects(hydroobject, ["primair"], ["T"])["code"].tolist() == ["P", "T"]
+    with pytest.raises(AssertionError, match="no hydroobjects with codes \\['X'\\]"):
+        select_hydroobjects(hydroobject, ["primair"], ["X"])
+    with pytest.raises(AssertionError, match="no hydroobjects of categories"):
+        select_hydroobjects(hydroobject, ["overig"])
+    # a hydroobject that the categories select already is not selected by its code
+    with pytest.raises(AssertionError, match="are of categories"):
+        select_hydroobjects(hydroobject, ["primair"], ["P"])
+    prepared = prepare_hydroobjects(hydroobject, ["secundair"])
+    assert prepared["code"].tolist() == ["S"]
+
+
+def test_read_authority(tmp_path: Path):
+    """The objects of a water authority are selected by their nen3610id, since codes are not unique nationally."""
+    package = tmp_path / "package.gpkg"
+    ids = ["NL.WBHCODE.25.Hydroobject.1", "NL.WBHCODE.27.Hydroobject.1", "NL.WBHCODE.2.Hydroobject.1"]
+    line = LineString([(0, 0), (10, 0)])
+    gpd.GeoDataFrame({"code": ["H1", "H1", "H1"], "nen3610id": ids}, geometry=[line] * 3, crs=CRS).to_file(
+        package, layer="hydroobject"
+    )
+    gpd.GeoDataFrame({"code": ["S1"], "nen3610id": ["NL.WBHCODE.27.Stuw.1"]}, geometry=[Point(0, 0)], crs=CRS).to_file(
+        package, layer="stuw"
+    )
+    pyogrio.write_dataframe(
+        pd.DataFrame({"code": ["P1"], "nen3610id": ["NL.WBHCODE.25.Pomp.1"]}), package, layer="pomp"
+    )
+
+    hydroobject = read_authority("BrabantseDelta", "hydroobject", package)
+    assert hydroobject["nen3610id"].tolist() == ["NL.WBHCODE.25.Hydroobject.1"]
+    assert read_authority("BrabantseDelta", "stuw", package).empty
+    with pytest.raises(AssertionError, match="no geometries"):
+        read_authority("BrabantseDelta", "pomp", package)
+
+
+def test_pump_capacities(tmp_path: Path):
+    """Capacities in m³/s by code, without the pumping stations without a code or a positive capacity."""
+    package = tmp_path / "package.gpkg"
+    gemaal = gpd.GeoDataFrame(
+        {
+            "code": ["G1", "G2", "G3", None, "G1"],
+            "maximalecapaciteit": [30.0, 0.0, np.nan, 60.0, 90.0],
+            "nen3610id": [f"NL.WBHCODE.25.Gemaal.{i}" for i in range(4)] + ["NL.WBHCODE.27.Gemaal.1"],
+        },
+        geometry=[Point(0, 0)] * 5,
+        crs=CRS,
+    )
+    gemaal.to_file(package, layer="gemaal")
+    flow_rate = pump_capacities("BrabantseDelta", package)
+    assert flow_rate.name == "flow_rate"
+    assert flow_rate.index.name == "code"
+    assert flow_rate.to_dict() == {"G1": 0.5}
+
+    gemaal.loc[1, "code"] = "G1"
+    gemaal.loc[1, "maximalecapaciteit"] = 6.0
+    gemaal.to_file(package, layer="gemaal")
+    with pytest.raises(AssertionError, match="pumping stations of BrabantseDelta with the same code: \\['G1'\\]"):
+        pump_capacities("BrabantseDelta", package)
+
+
 @pytest.fixture
 def lumping_input(tmp_path: Path) -> Path:
     """Two hydroobjects from x=0 to 2000, with a weir at x=1000, under a culvert, and open water at x=1500.
@@ -362,3 +561,116 @@ def test_lumped_model(lumping_input: Path):
     assert model.basin.profile.df is not None
     assert model.basin.profile.df["node_id"].tolist() == [5, 5, 6, 6]
     assert model.pump.static.df is None
+
+
+@pytest.fixture
+def bypass_input(tmp_path: Path) -> Path:
+    """A watercourse from x=0 to 200 with a weir at x=100, and a newer fish passage from x=90 to 110 around it.
+
+    The watercourse is in three pieces, as `ribasim_nl.lumping.connect` splits it where the fish passage ends on it.
+    It flows from a FlowBoundary at x=0 to a LevelBoundary at x=200.
+    """
+    hydamo = tmp_path / "hydamo.gpkg"
+    gpd.GeoDataFrame(
+        {
+            "code": ["A-0", "A-1", "A-2", "F"],
+            "created_date": [None, None, None, "2025-05-19"],
+        },
+        geometry=[
+            LineString([(0, 0), (90, 0)]),
+            LineString([(90, 0), (110, 0)]),
+            LineString([(110, 0), (200, 0)]),
+            LineString([(90, 0), (100, 10), (110, 0)]),
+        ],
+        crs=CRS,
+    ).to_file(hydamo, layer="hydroobject")
+    gpd.GeoDataFrame({"code": ["S1"]}, geometry=[Point(100, 0)], crs=CRS).to_file(hydamo, layer="stuw")
+    ribasim_input = tmp_path / "ribasim_input.gpkg"
+    gpd.GeoDataFrame(
+        # the split node takes its ID and type from the weir
+        {"split_node": [1], "split_node_id": [None], "object_type": [None], "object_function": [""]},
+        geometry=[Point(100, 0)],
+        crs=CRS,
+    ).to_file(ribasim_input, layer="split_nodes")
+    gpd.GeoDataFrame(
+        {"boundary_name": ["in", "out"], "boundary_type": ["FlowBoundary", None]},
+        geometry=[Point(0, 0), Point(200, 0)],
+        crs=CRS,
+    ).to_file(ribasim_input, layer="boundaries")
+    return tmp_path
+
+
+def test_find_bypasses(bypass_input: Path):
+    """The fish passage bypasses the weir, and the way around it is the fish passage and the pieces next to it."""
+    network = read_hydamo_network(bypass_input / "hydamo.gpkg", dx=250.0)
+    assert network.edges["hydroobject"].tolist() == ["A-0", "A-1", "A-2", "F"]
+    split_nodes, network = read_split_nodes(bypass_input / "ribasim_input.gpkg", "split_nodes", network, 1.0)
+    graph, bypasses = find_bypasses(network, split_nodes)
+    (bypass,) = bypasses
+    edges = network.edges.set_index("edge_no")
+    assert set(edges.loc[bypass.edge_nos, "hydroobject"]) == {"A-1", "F"}
+    fish_passage = list(edges.index[edges["hydroobject"] == "F"])
+    anchors = {n for n in graph if n >= 998_000_000_000}
+    # without the fish passage the weir separates, but a side without another split node is not enough
+    assert not separates(graph, bypass, fish_passage, anchors)
+    boundaries = read_boundaries(bypass_input / "ribasim_input.gpkg", "boundaries", network.nodes, buffer_distance=1.0)
+    assert separates(graph, bypass, fish_passage, anchors | set(boundaries["node_no"]))
+    # without the network the split node does not
+    network = read_hydamo_network(bypass_input / "hydamo.gpkg", dx=250.0, exclude=["F"])
+    split_nodes, network = read_split_nodes(bypass_input / "ribasim_input.gpkg", "split_nodes", network, 1.0)
+    assert find_bypasses(network, split_nodes)[1] == []
+
+
+def test_read_network_without_bypasses(bypass_input: Path):
+    """The newer fish passage is left out, but not if it is longer than the limit, or as old as the weir."""
+    hydamo, ribasim_input = bypass_input / "hydamo.gpkg", bypass_input / "ribasim_input.gpkg"
+    split_nodes, network = read_network_without_bypasses(hydamo, ribasim_input, dx=250.0, buffer_distance=1.0)
+    assert "F" not in set(network.edges["hydroobject"])
+    assert split_nodes["split_node_id"].tolist() == ["S1"]
+    with pytest.raises(AssertionError, match="S1: the way around it is \\['A-1', 'F'\\]"):
+        read_network_without_bypasses(hydamo, ribasim_input, dx=250.0, buffer_distance=1.0, max_bypass_length=20.0)
+    hydroobject = gpd.read_file(hydamo, layer="hydroobject")
+    hydroobject.assign(created_date=None).to_file(hydamo, layer="hydroobject")
+    with pytest.raises(AssertionError, match="split nodes that are bypassed"):
+        read_network_without_bypasses(hydamo, ribasim_input, dx=250.0, buffer_distance=1.0)
+
+
+def test_read_split_nodes_off_network(bypass_input: Path):
+    """A split node that is not on the network is an error, unless it is known."""
+    ribasim_input = bypass_input / "ribasim_input.gpkg"
+    gpd.GeoDataFrame(
+        {"split_node": [1, 2], "split_node_id": [None, "S2"], "object_type": [None, "stuw"], "object_function": ""},
+        geometry=[Point(100, 0), Point(50, 30)],
+        crs=CRS,
+    ).to_file(ribasim_input, layer="split_nodes")
+    network = read_hydamo_network(bypass_input / "hydamo.gpkg", dx=250.0, exclude=["F"])
+    with pytest.raises(AssertionError, match="not on the network"):
+        read_split_nodes(ribasim_input, "split_nodes", network, buffer_distance=1.0)
+    split_nodes, _ = read_split_nodes(ribasim_input, "split_nodes", network, buffer_distance=1.0, off_network=["S2"])
+    assert split_nodes["split_node_id"].tolist() == ["S1"]
+    with pytest.raises(AssertionError, match="on the network after all"):
+        read_split_nodes(ribasim_input, "split_nodes", network, buffer_distance=1.0, off_network=["S1", "S2"])
+
+
+def test_apply_hydamo_changes_removes_pieces(tmp_path: Path):
+    """With connected lines, a removal by code also removes the pieces the line was split into."""
+    source, removals, additions, target = (tmp_path / f"{name}.gpkg" for name in ("hydamo", "remove", "add", "target"))
+    gpd.GeoDataFrame(
+        {"code": ["H1-0", "H1-1", "H10", "H2"]},
+        geometry=[
+            LineString([(0, 0), (50, 0)]),
+            LineString([(50, 0), (100, 0)]),
+            LineString([(0, 9), (9, 9)]),
+            LineString([(0, 50), (100, 50)]),
+        ],
+        crs=CRS,
+    ).to_file(source, layer="hydroobject")
+    gpd.GeoDataFrame({"code": ["H1"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=CRS).to_file(
+        removals, layer="hydroobject"
+    )
+    gpd.GeoDataFrame({"code": []}, geometry=[], crs=CRS).to_file(additions, layer="hydroobject")
+    apply_hydamo_changes(source, removals, additions, target, connect_distance=0.5)
+    assert sorted(gpd.read_file(target, layer="hydroobject")["code"]) == ["H10", "H2"]
+    # without connecting, as for the data of 2024, only the code itself
+    apply_hydamo_changes(source, removals, additions, target)
+    assert sorted(gpd.read_file(target, layer="hydroobject")["code"]) == ["H1-0", "H1-1", "H10", "H2"]

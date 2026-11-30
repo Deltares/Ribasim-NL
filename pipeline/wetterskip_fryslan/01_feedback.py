@@ -264,8 +264,7 @@ ribasim_model.merge_basins(node_id=n("PBH0093660"), to_node_id=n("PBH0248142")) 
 ribasim_model.merge_basins(node_id=n("PBH0252919"), to_node_id=n("PBH0090401"))  # part of the boezem
 ribasim_model.merge_basins(node_id=n("PBH0090207"), to_node_id=n("PBH0089269"))  #
 
-# add gaarkeuken to basin 184
-# Add Gaarkeuken to basin 184
+# add Gaarkeuken to basin PBH0094352
 assert ribasim_model.basin.area.df is not None
 gaarkeuken_area = ribasim_model.basin.area.df.loc[ribasim_model.basin.area.df["node_id"] == n("PBH0094352")]
 gaarkeuken = gpd.read_file(gaarkeuken_path)
@@ -414,11 +413,6 @@ ribasim_model.basin.state.df.loc[ribasim_model.basin.state.df["level"] == 9.999,
 ribasim_model.basin.area.df.loc[ribasim_model.basin.area.df["meta_streefpeil"] == 9.999, "meta_streefpeil"] = str(
     UNKNOWN_STREEFPEIL
 )
-
-# (re)set 'meta_node_id'-values
-for node_type in ["LevelBoundary", "TabulatedRatingCurve", "Pump"]:
-    mask = ribasim_model.node.df["node_type"] == node_type
-    ribasim_model.node.df.loc[mask, "meta_node_id"] = ribasim_model.node.df.loc[mask].index
 
 # convert all boundary nodes to LevelBoundaries
 ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)  # clean

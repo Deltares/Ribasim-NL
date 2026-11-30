@@ -4,9 +4,9 @@ from typing import cast
 import geopandas as gpd
 import pandas as pd
 from ribasim_nl.assign_authorities import AssignAuthorities
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
 from shapely.geometry import LineString
@@ -29,7 +29,7 @@ link_geometries_gpkg = parameters_dir / "link_geometries.gpkg"
 
 hydamo_gpkg = cloud.joinpath(authority, "verwerkt/4_ribasim/hydamo.gpkg")
 damo_profiles_gpkg = cloud.joinpath(authority, "verwerkt/profielen.gpkg")
-peilgebieden_path = cloud.joinpath(authority, "verwerkt/4_ribasim/hydamo.gpkg")
+peilgebieden_path = cloud.joinpath(authority, "verwerkt/1_ontvangen_data/peilgebieden.gpkg")
 top10NL_gpkg = cloud.joinpath("Basisgegevens/Top10NL/top10nl_Compleet.gpkg")
 network_gpkg = cloud.joinpath(authority, "verwerkt/network.gpkg")
 sturing_xlsx = cloud.joinpath(
@@ -65,7 +65,7 @@ damo_profiles = DAMOProfiles(
 # fix link geometries and profiles
 profiles_df = damo_profiles.process_profiles()
 profiles_df.to_file(profiles_gpkg)
-profiles_df.set_index("profiel_id", inplace=True)
+profiles_df = profiles_df.set_index("profiel_id")
 add_link_profile_ids(model, profiles=damo_profiles, id_col="code")
 fix_link_geometries(model, network)
 model.link.df.reset_index().to_file(link_geometries_gpkg)
@@ -77,7 +77,7 @@ if "meta_code_waterbeheerder" not in model.basin.area.columns():
     model.basin.area.df["meta_code_waterbeheerder"] = pd.Series(dtype=str)
 
 if "meta_streefpeil" in model.basin.area.columns():
-    model.basin.area.df.drop(columns="meta_streefpeil", inplace=True)
+    model.basin.area.df = model.basin.area.df.drop(columns="meta_streefpeil")
 model.basin.area.df["meta_streefpeil"] = pd.Series(dtype=float)
 
 # %%
@@ -94,7 +94,7 @@ if "code" in pump_df.columns:
 
 
 # %% Bewerk peilenkaart
-peilgebieden_path_editted = peilgebieden_path.parent.joinpath("peilgebieden_bewerkt.gpkg")
+peilgebieden_path_editted = hydamo_gpkg.parent.joinpath("peilgebieden_bewerkt.gpkg")
 peilgebieden_df = gpd.read_file(peilgebieden_path, layer="peilgebiedpraktijk")
 
 # fill with zomerpeil
@@ -111,9 +111,9 @@ peilgebieden_df[peilgebieden_df["streefpeil"].notna()].to_file(peilgebieden_path
 
 # %%# OUTLET en Pump frome excel sturingsbestand
 # --- Load Peilregister data ---
-peilregister_df = pd.read_excel(sturing_xlsx, sheet_name="Samengevoegd2")
-peilregister_df.drop_duplicates("code_verbeterd", inplace=True)
-peilregister_df.set_index("code_verbeterd", inplace=True)
+peilregister_df = pd.read_excel(sturing_xlsx, sheet_name="Samengevoegd2", engine="calamine")
+peilregister_df = peilregister_df.drop_duplicates("code_verbeterd")
+peilregister_df = peilregister_df.set_index("code_verbeterd")
 peilregister_df.index.name = "code"
 
 # Extract min_upstream_level, excluding invalid placeholder
@@ -196,8 +196,8 @@ static_data.fill_min_upstream_level_from_profiles("Pump", profiles_df, divisor=3
 static_data.fill_streefpeil_from_downstream_levels(include_pumps=True)
 
 # %%
-## PUMP.flow_rate
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
+## PUMP.flow_rate, from the GKW-HyDAMO package that the network is lumped from
+gkw_gemaal_df = read_authority(authority, "gemaal")
 flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
 flow_rate.name = "flow_rate"
 static_data.add_series(node_type="Pump", series=flow_rate)
@@ -206,26 +206,31 @@ static_data.add_series(node_type="Pump", series=flow_rate)
 # get all nodata streefpeilen with their profile_ids and levels
 static_data.fill_streefpeil_from_profiles(damo_profiles, profiles_df, divisor=3)
 
+# The Basins of static_data.xlsx keep the level they have there, so only new Basins get the level derived above:
+# that level follows the location of the Basin node, which moves when the hydroobjects are updated
+static_data.keep_streefpeil(parameters_dir / "static_data.xlsx")
+
 
 # # update model basin-data
-model.basin.area.df.set_index("node_id", inplace=True)
+area_df = model.basin.area.df.set_index("node_id")
 assert static_data.basin is not None
 streefpeil = static_data.basin.set_index("node_id")["streefpeil"]
 
 # Handmatige fixes
 streefpeil[n("up:KST02130")] = 0.1
-streefpeil[n("up:KDU60018")] = 0.1
+streefpeil[n("up:ow:OVK99994")] = 0.1
 streefpeil[n("up:KST01483")] = 1.2  # Basin Turfvaart meetpunt
 streefpeil[n("up:GEM_KGM00384")] = 0.15
 streefpeil[n("up:KST02382")] = -0.5
 
-model.basin.area.df.loc[streefpeil.index, "meta_streefpeil"] = streefpeil
+area_df.loc[streefpeil.index, "meta_streefpeil"] = streefpeil
 profiellijnid = static_data.basin.set_index("node_id")["profielid"]
-model.basin.area.df.loc[streefpeil.index, "meta_profiellijnid"] = profiellijnid
+area_df.loc[streefpeil.index, "meta_profiellijnid"] = profiellijnid
 
-model.basin.area.df.reset_index(drop=False, inplace=True)
-model.basin.area.df.index += 1
-model.basin.area.df.index.name = "fid"
+area_df = area_df.reset_index(drop=False)
+area_df.index += 1
+area_df.index.name = "fid"
+model.basin.area.df = area_df
 
 # # koppelen
 ws_grenzen_path = cloud.joinpath("Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg")

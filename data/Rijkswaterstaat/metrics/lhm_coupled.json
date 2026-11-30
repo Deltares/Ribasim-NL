@@ -1,48 +1,48 @@
 {
   "solver": {
-    "computation_time": 1.9,
-    "rhs_calls": 1634000.0,
-    "mean_dt": 182.1,
-    "dt_p05": 114.7,
-    "rejected_fraction": 0.07531
+    "computation_time": 1.8,
+    "rhs_calls": 1492000.0,
+    "mean_dt": 198.9,
+    "dt_p05": 117.5,
+    "rejected_fraction": 0.08169
   },
   "observations": {
-    "compared": 652.0,
-    "median_nse": 0.02949,
-    "median_kge": 0.07907
+    "compared": 654.0,
+    "median_nse": 0.04087,
+    "median_kge": 0.08724
   },
   "discharge_kge": {
     "Lobith": 0.9999,
     "Pannerdense Kop": 0.9292,
     "IJsselkop": 0.9206,
     "Driel boven": 0.8112,
-    "Hagestein boven": 0.8208,
-    "Tiel Waal": 0.9312,
+    "Hagestein boven": 0.8359,
+    "Tiel Waal": 0.9316,
     "Haringvlietsluizen binnen": 0.7986,
-    "Maasmond": 0.4399,
-    "Den Oever buiten": 0.3944,
-    "Kornwerderzand buiten": 0.1573,
-    "IJmuiden binnen": 0.5214
+    "Maasmond": 0.4388,
+    "Den Oever buiten": 0.3898,
+    "Kornwerderzand buiten": 0.1576,
+    "IJmuiden binnen": 0.5155
   },
   "level_p01": {
-    "IJsselmeer": -0.392,
-    "Markermeer": -0.3902,
-    "Veluwemeer": -0.3099,
-    "Noordzeekanaal": -0.3971,
-    "Amsterdam-Rijnkanaal Breukelen": -0.3811,
+    "IJsselmeer": -0.3921,
+    "Markermeer": -0.3906,
+    "Veluwemeer": -0.3127,
+    "Noordzeekanaal": -0.3972,
+    "Amsterdam-Rijnkanaal Breukelen": -0.3825,
     "Volkerak": -0.1335,
-    "Haringvliet": 0.02196,
+    "Haringvliet": 0.02194,
     "Twentekanaal (Kanaal Zutphen-Enschede)": 9.977,
     "Julianakanaal": 44.04
   },
   "level_p99": {
-    "IJsselmeer": -0.08449,
-    "Markermeer": -0.09949,
-    "Veluwemeer": -0.03918,
+    "IJsselmeer": -0.08451,
+    "Markermeer": -0.09934,
+    "Veluwemeer": -0.0392,
     "Noordzeekanaal": -0.3927,
-    "Amsterdam-Rijnkanaal Breukelen": -0.354,
+    "Amsterdam-Rijnkanaal Breukelen": -0.3552,
     "Volkerak": 0.1149,
-    "Haringvliet": 0.08653,
+    "Haringvliet": 0.08639,
     "Twentekanaal (Kanaal Zutphen-Enschede)": 9.985,
     "Julianakanaal": 44.07
   }

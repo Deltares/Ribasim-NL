@@ -22,25 +22,7 @@ MODELS = {
     "AmstelGooienVecht": ("2024_12_0", Options()),
     "Delfland": ("2024_12_0", Options()),
     "HollandseDelta": ("2024_12_3", Options()),
-    "HollandsNoorderkwartier": (
-        "2024_12_0",
-        Options(
-            link_changes=(
-                ((447, 3), (83, 447)),
-                ((395, 3), (68, 395)),
-                ((571, 3), (126, 571)),
-                ((1287, 3), (226, 1287)),
-                ((911, 3), (101, 911)),
-                ((383, 3), (65, 383)),
-                ((817, 3), (119, 817)),
-                ((366, 3), (57, 366)),
-                ((717, 3), (13, 717)),
-                ((487, 3), (98, 487)),
-                ((481, 3), (96, 481)),
-                ((1027, 3), (197, 1027)),
-            )
-        ),
-    ),
+    "HollandsNoorderkwartier": ("2024_12_0", Options()),
     "Rijnland": ("2024_12_3", Options()),
     "Rivierenland": ("2024_12_0", Options()),
     "Scheldestromen": ("2024_12_0", Options()),

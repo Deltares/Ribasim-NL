@@ -50,7 +50,7 @@ n = model.node_id
 lk = model.link_id
 
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
-# 745: Sluis Engelen, alles via Crevecoeur
+# Henriëttesluis: Sluis Engelen, alles via Crevecoeur
 EXCLUDE_NODES = {
     n("211LH"),
     n("2110005"),
@@ -104,16 +104,16 @@ outlet_max_flow_rate_from_results = {
 }
 outlet_max_flow_rate_coupled_by_node_id = {
     n("104CU"): 8,  # 104CU; gekoppeld max=4.21, parameterized=3.76
-    n("116HDW"): 15,  # 116HDW; gekoppeld max=9.90, huidige max=6.00, link=3802084
+    n("116HDW"): 15,  # 116HDW; gekoppeld max=9.90, huidige max=6.00
     n("2940006"): 12,  # parameterized nul; gekoppeld max=7.65
     n("113SBW"): 5,  # 113SBW; gekoppeld max=2.59, parameterized=1.21
     n("2041790___1"): 3,  # parameterized nul; gekoppeld max=1.23
-    n("ow:1160120"): 14,  # gekoppeld max=8.74, huidige max=2.00, link=3800983
+    n("ow:1160120"): 14,  # gekoppeld max=8.74, huidige max=2.00
     n("1160440___4"): 23,  # parameterized nul; gekoppeld max=14.83
     n("ow:3200030"): 3,  # gekoppeld max=1.27, parameterized=0.39
     n("loc:148450,410398"): 2,  # parameterized nul; gekoppeld max=0.67
-    n("202DBR"): 9,  # gekoppeld max=5.66, huidige max=0.664, link=3800017
-    n("104FTW"): 3,  # gekoppeld max=1.17, huidige max=0.00, link=3800208
+    n("202DBR"): 9,  # gekoppeld max=5.66, huidige max=0.664
+    n("104FTW"): 3,  # gekoppeld max=1.17, huidige max=0.00
 }
 outlet_max_flow_rate_afvoer_by_node_id = {}
 for max_flow_rates in (
@@ -1343,7 +1343,7 @@ mask = (model.outlet.static.df.node_id == n("AKW839")) & (model.outlet.static.df
 model.outlet.static.df.loc[mask, "flow_rate"] = 300
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 300
 
-# 220: #253ZOM Deze stuw zit niet in model en lastig in te bouwen met huidige basins. Daarom Outlet 220 (253BG) en flow op 0 gezet
+# 253BG: #253ZOM Deze stuw zit niet in model en lastig in te bouwen met huidige basins. Daarom Outlet 253BG en flow op 0 gezet
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("253BG"), "flow_rate"] = 0
 
 # Procentuele Verdeling Peelsche Loop uitlaten naar aanvoergebied Leygraaf opgelegd door flow_rate

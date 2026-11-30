@@ -98,8 +98,6 @@ to_supply = (
     n("loc:89792,437301"),
 )
 to_flow_control = (
-    # 182,
-    # 183,
     n("KGM-12"),  # basin die boezem voedt
     n("KGM-108|GPG-1011_36>GPG-1012_56"),  # basin die boezem voedt
     n("KGM-71|GPG-1134_63>GPG-1360_149"),
@@ -144,12 +142,6 @@ add_controllers(ribasim_model, from_to_node_function_table, remove_duplicates=Fa
 
 assign_pump_and_basin_names(ribasim_model, paths, param_name="HHSK.gpkg", pump_max_distance=10)
 
-# increase_flow_rate_pumps = [395]
-# ribasim_model.pump.static.df.loc[
-#     ribasim_model.pump.static.df["node_id"].isin(increase_flow_rate_pumps), "flow_rate"
-# ] *= 60
-
-ribasim_model.manning_resistance.node.df.dropna(subset="geometry", inplace=True)
 set_manning_resistance_outside_bergend(ribasim_model, length=10.0, manning_n=0.01)
 
 ribasim_model = complete_parametrization(

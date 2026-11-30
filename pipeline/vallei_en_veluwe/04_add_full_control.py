@@ -218,7 +218,7 @@ for link_id in reverse_link_ids:
 
 model.redirect_link(lk("KST-1428", "up:KST-813"), to_node_id=n("up:KST-1455"))
 
-# Rijkswaterstaat Basin 1134 verwijderen en alle aangrenzende kunstwerken op een boundary zetten.
+# Rijkswaterstaat Basin up:WL_14947___1 verwijderen en alle aangrenzende kunstwerken op een boundary zetten.
 assert model.level_boundary.node.df.meta_couple_authority.notna().all(), (
     "Zorg dat eerst je LevelBoundaries overal meta_couple_authority hebben"
 )
@@ -258,9 +258,7 @@ model.remove_nodes([], remove_links=True)
 # Streefpeil te laag
 set_static_values(
     model.outlet.static.df,
-    {
-        #        959: 11.0
-    },
+    {},
     "min_upstream_level",
 )
 
@@ -285,9 +283,9 @@ outlet_max_flow_rate_from_results = {
     n("Inlaat de Wenden"): 2,  # Inlaat de Wenden
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("KDU-4285"): 150,  # gekoppeld max=100.00, huidige max=0.00, link=4300038
-    n("KDU-5871"): 77,  # gekoppeld max=50.37, huidige max=25.10, link=8000978
-    n("ow:WL_1790"): 3,  # gekoppeld max=1.73, huidige max=0.00, link=8000949
+    n("KDU-4285"): 150,  # gekoppeld max=100.00, huidige max=0.00
+    n("KDU-5871"): 77,  # gekoppeld max=50.37, huidige max=25.10
+    n("ow:WL_1790"): 3,  # gekoppeld max=1.73, huidige max=0.00
 }
 
 pump_max_flow_rate_by_node_id = {
@@ -296,8 +294,6 @@ pump_max_flow_rate_by_node_id = {
     n("KGM-23"): 3.267,  # J.G.W. Baron van Sytzama / Leuvenheim (196 m3/min)
     n("KGM-21"): 4.933,  # Mr. L.A.S.J Baron van der Feltz, Middelbeek-Voorsterbeek (296 m3/min)
     n("KGM-19"): 14.167,  # Mr. A.C. Baron van der Feltz (850 m3/min)
-    #   241: 0.0,  # Laag Helbergen (0 m3/min)
-    #   242: 0.0,  # Pabstendam (0 m3/min)
     n("KGM-92"): 2.9,  # Tydeman (174 m3/min)
     n("KGM-111"): 3.0,  # Putten / Puttergemaal (180 m3/min)
     n("KGM-91"): 2.5,  # Westdijk (150 m3/min)
@@ -316,7 +312,6 @@ pump_max_flow_rate_by_node_id = {
     n("KGM-134"): 3.35,  # Malesluis / Coelhorst (201 m3/min)
     n("KGM-8"): 0.1,  # Inlaat Goorpomp
     n("KGM-98"): 1.667,  # Bolwerk (100 m3/min)
-    #   474: 0.0,  # Maatpolder (0 m3/min)
     n("KGM-164"): 2.9,  # Doornbos (174 m3/min)
     n("KGM-17"): 0.667,  # Hoenwaard (40 m3/min)
     n("Outlet"): 0.5,  # Inlaatgemaal Maatpolder, handmatig
@@ -644,10 +639,10 @@ model.outlet.static.df.loc[mask, ["flow_rate", "min_flow_rate", "max_flow_rate"]
 # Bestaande handmatige pompwaarden blijven leidend.
 pump_max_flow_rate_from_results = {
     n("KGM-127"): 1,  # Gemaal Bestevaer; oude static flow_rate=0.049
-    n("KGM-25"): 50,  # gekoppeld max=50.00, huidige max=0.0562, link=8000977
+    n("KGM-25"): 50,  # gekoppeld max=50.00, huidige max=0.0562
     n("KGM-4"): 1,  # Dieren; oude static flow_rate=0
-    n("KGM-24"): 50,  # gekoppeld max=50.00, huidige max=0.0562, link=4300240
-    n("Inlaat Malesluis"): 2,  # gekoppeld max=1.80, huidige max=0.00, link=4301400
+    n("KGM-24"): 50,  # gekoppeld max=50.00, huidige max=0.0562
+    n("Inlaat Malesluis"): 2,  # gekoppeld max=1.80, huidige max=0.00
     n("Aanvoergemaal Antlia"): 1,  # naam onbekend; oude static flow_rate=0
 }
 assert model.pump.static.df is not None

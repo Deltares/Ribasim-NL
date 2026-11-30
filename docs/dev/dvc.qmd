@@ -68,6 +68,7 @@ The DVC pipeline is defined in [`dvc.yaml`](https://github.com/Deltares/Ribasim-
 Each stage depends on its scripts, its input data, and the `src/ribasim_nl/ribasim_nl` package as a whole.
 Every stage imports most of this package, so a change to it marks all stages as changed.
 That sometimes reruns a stage that did not need it, but never skips one whose code changed.
+`scripts/test_dvc_yaml.py` checks this without data.
 
 Dependencies determine the order in which stages run. [Model derivation](../workflow/index.qmd#the-stages) has an overview by group, and this is the full graph:
 

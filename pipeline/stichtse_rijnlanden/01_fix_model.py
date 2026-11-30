@@ -61,8 +61,8 @@ tabulated_rating_curve_data = tabulated_rating_curve.Static(level=[0.0, 5], flow
 model.remove_links(link_ids=[lk("up:bnd:38", "bnd:38")])
 for node_id in [n("bnd:52"), n("bnd:53"), n("down:ST1194"), n("down:ST1034"), n("up:I6105"), n("SL2001")]:
     model.remove_node(node_id, remove_links=True)
-# the basins of LevelBoundaries 38, 52 and 53, which the lumping adds back, but the old fix script removed with their
-# links first
+# the basins of LevelBoundaries bnd:38, bnd:52 and bnd:53, which the lumping adds back, but the old fix script removed
+# with their links first
 for node_id in [n("up:bnd:38"), n("up:bnd:52"), n("up:bnd:53")]:
     model.remove_node(node_id, remove_links=True)
 
@@ -442,6 +442,24 @@ model.merge_basins(node_id=n("up:G4451"), to_node_id=n("up:H017235___1"))
 model.merge_basins(node_id=n("up:H017235___1"), to_node_id=n("up:G1003"))
 model.merge_basins(node_id=n("up:G1003"), to_node_id=n("up:H012352___1"))
 model.merge_basins(node_id=n("up:G0004"), to_node_id=n("up:H012352___1"))
+# the Grecht from Oud-Kamerik (G0019) to OW687 is one Basin, without the ManningResistances in between, see #1078
+model.merge_basins(node_id=n("up:ow:H041596"), to_node_id=n("up:I0899"))
+model.merge_basins(node_id=n("up:I0899"), to_node_id=n("up:OW687"))
+# Gemaal Grechtkade (G4043) is no longer there, in HyDAMO and in GKW-HyDAMO. In its place the Grechtkade inlet I6013 lets
+# water from the Grecht into polder Oud-Kamerik, see #1078
+(grechtkade_inlet,) = afsluitmiddel_gdf.loc[afsluitmiddel_gdf["code"] == "I6013", "geometry"]
+model.remove_node(n("G4043"), remove_links=True)
+grechtkade_node = model.outlet.add(
+    Node(
+        geometry=Point(grechtkade_inlet.x, grechtkade_inlet.y),
+        name="I6013",
+        meta_object_type="afsluitmiddel",
+        meta_key="I6013",
+    ),
+    tables=[outlet_data],
+)
+model.link.add(model.basin[n("up:G4043")], grechtkade_node)
+model.link.add(grechtkade_node, model.basin[n("up:G0019")])
 model.redirect_link(link_id=lk("up:H078195", "H078195"), from_node_id=n("up:H058524___12"))
 model.update_node(node_id=n("H078195"), node_type="Outlet")
 model.update_node(node_id=n("H015594"), node_type="Outlet")
@@ -544,7 +562,7 @@ df = pd.concat(
     ],
     ignore_index=True,
 )
-df.set_index("code", inplace=True)
+df = df.set_index("code")
 names = df["naam"].str.title()
 
 # set meta_gestuwd in basins
@@ -555,7 +573,7 @@ model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
 model.basin.area.df[model.basin.area.df.node_id != n("up:I1601")]
 # set stuwen als gestuwd
 
-# 1349 was Manning maar is duiker dus outlet
+# ow:H038675-0 was Manning maar is duiker dus outlet
 model.update_node(node_id=n("ow:H038675-0"), node_type="Outlet")
 
 model.node.df.loc[
@@ -581,7 +599,7 @@ model.remove_node(node_id=n("bnd:77"), remove_links=True)
 model.remove_node(node_id=n("bnd:27"), remove_links=True)
 model.remove_node(node_id=n("bnd:68"), remove_links=True)
 
-# Koekoek gaat (direct) naar Broeik (basin 2089)
+# Koekoek gaat (direct) naar Broeik (basin up:G5001)
 model.redirect_link(link_id=lk("I1523", "up:ST5019"), from_node_id=n("I1523"), to_node_id=n("up:G5001"))
 
 

@@ -142,27 +142,6 @@ ribasim_model.pump.static.df.loc[
 # there is a MR without geometry and without links for some reason
 ribasim_model.node.df = ribasim_model.node.df.dropna(subset="geometry")
 
-# # set LevelBoundary-nodes level to AGV-basins
-# lb_static = ribasim_model.level_boundary.static.df.copy()
-# # > Rijnland -> Zuider Legmeerpolder (AGV)
-# lb_ids = 1137, 1147, 1213, 1247, 1261, 1270, 1299
-# lb_static.loc[lb_static['node_id'].isin(lb_ids), 'level'] = -5.97
-# # > Rijnland -> Binnendijkse Buitenvelderse Polder (AGV)
-# lb_ids = 1028, 1317
-# lb_static.loc[lb_static['node_id'].isin(lb_ids), 'level'] = -2.
-# # > Rijnland -> Riekerpolder (AGV)
-# lb_ids = 1095, 1303
-# lb_static.loc[lb_static['node_id'].isin(lb_ids), 'level'] = -.6
-# # > Rijnland -> Middelveldse Akerpolder (AGV)
-# lb_ids = 1065,
-# lb_static.loc[lb_static['node_id'].isin(lb_ids), 'level'] = -4.45
-# # > Rijnland -> Osdorperbinnenpolder (AGV)
-# lb_ids = 1125, 1127
-# lb_static.loc[lb_static['node_id'].isin(lb_ids), 'level'] = -2.17
-# # > update LevelBoundary-Static table
-# ribasim_model.level_boundary.static.df = lb_static.copy()
-# del lb_static
-
 # lower the difference in waterlevel for each manning node, except those of storing basins
 set_manning_resistance_outside_bergend(ribasim_model, length=10.0, manning_n=0.01)
 

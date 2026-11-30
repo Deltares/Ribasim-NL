@@ -22,6 +22,18 @@ stages:
     outs:
       - data/Rijkswaterstaat/modellen/rwzi
   # The input models of the gravity controlled models, see docs/dev/reproducing-models.qmd
+  # The HyDAMO data from the national GKW-HyDAMO package, see docs/dev/gkw-hydamo.qmd
+  gkw_hydamo:
+    foreach:
+      brabantse_delta: BrabantseDelta
+    do:
+      cmd: pixi run python pipeline/00_gkw_hydamo.py ${item}
+      deps:
+        - pipeline/00_gkw_hydamo.py
+        - src/ribasim_nl/ribasim_nl
+        - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
+      outs:
+        - data/${item}/verwerkt/2_voorbewerking/hydamo.gpkg
   hydamo:
     foreach:
       brabantse_delta: BrabantseDelta
@@ -292,6 +304,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/AaenMaas/modellen/AaenMaas_2024_6_3
       - data/AaenMaas/verwerkt/4_ribasim/hydamo.gpkg
       - data/AaenMaas/verwerkt/3_input/areas.gpkg
@@ -322,6 +335,8 @@ stages:
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
       - data/BrabantseDelta/modellen/BrabantseDelta_2024_6_3
       - data/BrabantseDelta/verwerkt/4_ribasim/hydamo.gpkg
+      - data/BrabantseDelta/verwerkt/1_ontvangen_data/peilgebieden.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/BrabantseDelta/verwerkt/3_input/areas.gpkg
       - data/BrabantseDelta/verwerkt/model_edits.gpkg
       - data/BrabantseDelta/verwerkt/1_ontvangen_data/GML/dwarsprofiel.gml
@@ -346,6 +361,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DeDommel/modellen/DeDommel_2024_6_3
       - data/DeDommel/verwerkt/3_input/areas.gpkg
       - data/DeDommel/verwerkt/4_ribasim/hydamo.gpkg
@@ -370,6 +386,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DrentsOverijsselseDelta/modellen/DrentsOverijsselseDelta_2024_6_3
       - data/DrentsOverijsselseDelta/verwerkt/4_ribasim/hydamo.gpkg
       - data/DrentsOverijsselseDelta/verwerkt/3_input/areas.gpkg
@@ -401,6 +418,7 @@ stages:
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/noordzee.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/HunzeenAas/modellen/HunzeenAas_2024_6_3
       - data/HunzeenAas/verwerkt/3_input/areas.gpkg
       - data/HunzeenAas/verwerkt/model_edits.gpkg
@@ -449,12 +467,12 @@ stages:
       - pipeline/noorderzijlvest/03_parameterize_model.py
       - src/ribasim_nl/ribasim_nl
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
-      - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/noordzee.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Noorderzijlvest/modellen/Noorderzijlvest_2024_6_3
       - data/Noorderzijlvest/verwerkt/1_ontvangen_data/20241113
       - data/Noorderzijlvest/verwerkt/5_D_HYDRO_export/hydroobjecten
@@ -500,11 +518,11 @@ stages:
       - src/ribasim_nl/ribasim_nl
       - pipeline/stichtse_rijnlanden/03_parameterize_model.py
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
-      - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/StichtseRijnlanden/modellen/StichtseRijnlanden_2024_6_3
       - data/StichtseRijnlanden/verwerkt/model_edits.gpkg
       - data/StichtseRijnlanden/verwerkt/3_input/areas.gpkg
@@ -534,6 +552,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/ValleienVeluwe/modellen/ValleienVeluwe_2024_6_3
       - data/ValleienVeluwe/verwerkt/fix_user_data.gpkg
       - data/ValleienVeluwe/verwerkt/model_edits.gpkg
@@ -560,6 +579,7 @@ stages:
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_afvoer.qlr
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Vechtstromen/modellen/Vechtstromen_2024_6_3
       - data/Vechtstromen/verwerkt/model_edits.gpkg
       - data/Vechtstromen/verwerkt/fix_user_data.gpkg
@@ -710,7 +730,6 @@ stages:
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
       - data/Basisgegevens/QGIS_qlr/output_controle_vaw_aanvoer.qlr
-      - data/StichtseRijnlanden/verwerkt/4_ribasim/peilgebieden_bewerkt.gpkg
       - data/StichtseRijnlanden/verwerkt/sturing/aanvoergebieden.gpkg
     outs:
       - data/StichtseRijnlanden/modellen/StichtseRijnlanden_bergend_model
@@ -819,6 +838,8 @@ stages:
       - src/ribasim_nl/ribasim_nl
       - data/HollandseDelta/modellen/HollandseDelta_boezemmodel_2024_12_3
       - data/HollandseDelta/verwerkt/Feedback Formulier/feedback_formulier_HollandseDelta.xlsx
+      # the unknown target levels of 0, see ribasim_nl.peilbeheer.unknown_zero_levels
+      - data/HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering
     outs:
       - data/HollandseDelta/modellen/HollandseDelta_feedback
   feedback_rijnland:
@@ -898,7 +919,7 @@ stages:
       - data/Delfland/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Delfland/Profielen_Delfland.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/Delfland/modellen/Delfland_profiles
       - data/Delfland/verwerkt/profielen/network.gpkg
@@ -913,8 +934,9 @@ stages:
       - data/AmstelGooienVecht/modellen/AmstelGooienVecht_feedback
       - data/AmstelGooienVecht/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
-      - data/Basisgegevens/profielen/AGV/metingprofielpunt.gml
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      # the GML and the schema with which GDAL reads it
+      - data/Basisgegevens/profielen/AGV
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/AmstelGooienVecht/modellen/AmstelGooienVecht_profiles
       - data/AmstelGooienVecht/verwerkt/profielen/network.gpkg
@@ -930,7 +952,7 @@ stages:
       - data/HollandsNoorderkwartier/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_profiles
       - data/HollandsNoorderkwartier/verwerkt/profielen/network.gpkg
@@ -944,10 +966,12 @@ stages:
       - pipeline/hollandse_delta/02_profiles.py
       - data/HollandseDelta/modellen/HollandseDelta_feedback
       - data/HollandseDelta/verwerkt/crossings.gpkg
+      # the unknown target levels of 0, see ribasim_nl.peilbeheer.unknown_zero_levels
+      - data/HollandseDelta/aangeleverd/Na_levering/Peilgebieden_HD_nalevering
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/HollandseDelta/aangeleverd/Eerste_levering/watergangen
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/HollandseDelta/modellen/HollandseDelta_profiles
       - data/HollandseDelta/verwerkt/profielen/network.gpkg
@@ -965,7 +989,7 @@ stages:
       - data/Rijnland/aangeleverd/Na_levering/20260422_MerenPlassen/Rijnland_meren_plassen_diepte.geojson
       - data/Rijnland/aangeleverd/Na_levering/20260422_MerenPlassen/verbindingen_inlaat_boezem.geojson
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/Rijnland/modellen/Rijnland_profiles
       - data/Rijnland/verwerkt/profielen/network.gpkg
@@ -981,7 +1005,7 @@ stages:
       - data/Rivierenland/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Rivierenland/Profielen_Rivierenland.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/Rivierenland/modellen/Rivierenland_profiles
       - data/Rivierenland/verwerkt/profielen/network.gpkg
@@ -998,7 +1022,7 @@ stages:
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Scheldestromen/aangeleverd/Na_levering/Oplevering_Scheldestromen_20240328/Oplevering_20240328.gpkg
       - data/Basisgegevens/profielen/Scheldestromen/Profielen_Scheldestromen.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/Scheldestromen/modellen/Scheldestromen_profiles
       - data/Scheldestromen/verwerkt/profielen/network.gpkg
@@ -1015,7 +1039,7 @@ stages:
       - data/SchielandendeKrimpenerwaard/verwerkt/Parametrisatie_data/HHSK.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/SchielandendeKrimpenerwaard/modellen/SchielandendeKrimpenerwaard_profiles
       - data/SchielandendeKrimpenerwaard/verwerkt/profielen/network.gpkg
@@ -1031,7 +1055,7 @@ stages:
       - data/WetterskipFryslan/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/WetterskipFryslan/modellen/WetterskipFryslan_profiles
       - data/WetterskipFryslan/verwerkt/profielen/network.gpkg
@@ -1047,7 +1071,7 @@ stages:
       - data/Zuiderzeeland/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/ZZL/Profielen_ZZL_DHYDRO.gpkg
-      - data/Basisgegevens/Hydrotypen/vdGaast_water_depth.csv
+      - data/Basisgegevens/Hydrotypen
     outs:
       - data/Zuiderzeeland/modellen/Zuiderzeeland_profiles
       - data/Zuiderzeeland/verwerkt/profielen/network.gpkg
@@ -1390,6 +1414,8 @@ stages:
       - pixi run python pipeline/rijkswaterstaat/8b_update_bc.py
     deps:
       - data/Rijkswaterstaat/modellen/hws_demand
+      # the Junctions on the water
+      - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Rijkswaterstaat/modellen/rwzi
       - data/Rijkswaterstaat/aangeleverd/Matroos_debieten_2017_2022_Lobith_Monsin.xlsx
       - data/Rijkswaterstaat/verwerkt/netwerk.gpkg
@@ -1411,7 +1437,7 @@ stages:
       - src/ribasim_nl/ribasim_nl
       - data/AaenMaas/verwerkt/downloads
       - data/AmstelGooienVecht/aangeleverd/Na_levering/vigerende_peilgebieden.gpkg
-      - data/BrabantseDelta/verwerkt/4_ribasim/hydamo.gpkg
+      - data/BrabantseDelta/verwerkt/1_ontvangen_data/peilgebieden.gpkg
       - data/DeDommel/verwerkt/4_ribasim/hydamo.gpkg
       - data/Delfland/aangeleverd/Na_levering/Watersysteem.gdb
       - data/DrentsOverijsselseDelta/verwerkt/4_ribasim/hydamo.gpkg
@@ -1467,6 +1493,13 @@ stages:
       - src/ribasim_nl/ribasim_nl
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
       - data/Basisgegevens/OSM/waterway_fairway.gpkg
+      # the Junctions of the coupling on the water
+      - data/Basisgegevens/BGT/bgt_water.parquet
+      # the hydro-objects on the water of the lakes, such as the channels of harbours
+      - data/AmstelGooienVecht/verwerkt/profielen/network.gpkg
+      - data/HollandsNoorderkwartier/verwerkt/profielen/network.gpkg
+      - data/WetterskipFryslan/verwerkt/profielen/network.gpkg
+      - data/Zuiderzeeland/verwerkt/profielen/network.gpkg
       - data/Basisgegevens/resultaatvergelijking/koppeltabel_2026/Transformed_koppeltabel_versie_rapportage_26062026_Feedback_Verwerkt_HydroLogic.xlsx
       - data/Basisgegevens/resultaatvergelijking/koppeltabel_2026/Specifiek_bewerking_versierapportage_26062026.xlsx
       - data/Rijkswaterstaat/modellen/lhm_parts

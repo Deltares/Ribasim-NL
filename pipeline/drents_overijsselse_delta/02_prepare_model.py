@@ -5,7 +5,6 @@ from typing import cast
 import geopandas as gpd
 import pandas as pd
 from ribasim_nl.assign_authorities import AssignAuthorities
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
@@ -58,7 +57,7 @@ profiles_df.to_file(profiles_gpkg)
 add_link_profile_ids(model, profiles=damo_profiles)
 fix_link_geometries(model, network)
 model.link.df.reset_index().to_file(link_geometries_gpkg)
-profiles_df.set_index("profiel_id", inplace=True)
+profiles_df = profiles_df.set_index("profiel_id")
 static_data = StaticData(model=model, xlsx_path=static_data_xlsx)
 
 # %% Quick fix basins
@@ -74,7 +73,7 @@ if "meta_code_waterbeheerder" not in model.basin.area.df.columns:
     model.basin.area.df["meta_code_waterbeheerder"] = pd.Series(dtype=str)
 
 if "meta_streefpeil" in model.basin.area.df.columns:
-    model.basin.area.df.drop(columns="meta_streefpeil", inplace=True)
+    model.basin.area.df = model.basin.area.df.drop(columns="meta_streefpeil")
 model.basin.area.df["meta_streefpeil"] = pd.Series(dtype=float)
 
 
@@ -174,10 +173,10 @@ streefpeil = combined.set_index("node_id").loc[valid_ids.to_list(), ["min_upstre
 streefpeil["basin_node_id"] = valid_ids.loc[valid_ids.isin(streefpeil.index)].index
 streefpeil["node_id"] = streefpeil.index  # outlet/pump node_id
 streefpeil = streefpeil.set_index("basin_node_id")
-streefpeil.dropna(inplace=True)
+streefpeil = streefpeil.dropna()
 
 # Sorteer per groep zodat de kleinste 'min_upstream_level' bovenaan staat
-streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level", inplace=False)
+streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level")
 non_kdu_values = streefpeil[~streefpeil["code"].str.startswith("KDU") | (streefpeil["source"] == "pump")]
 non_kdu_first = non_kdu_values.groupby(level=0).first()
 all_first = streefpeil.groupby(level=0).first()
@@ -263,13 +262,6 @@ min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level"
 min_upstream_level.index.name = "node_id"
 static_data.add_series(node_type="Outlet", series=min_upstream_level, fill_na=True)
 
-
-# %%
-## PUMP.flow_rate
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
-flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
-flow_rate.name = "flow_rate"
-static_data.add_series(node_type="Pump", series=flow_rate)
 
 # %%
 
