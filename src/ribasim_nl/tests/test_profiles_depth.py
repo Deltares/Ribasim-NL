@@ -3,6 +3,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pytest
 from ribasim_nl.profiles.depth import (
     depth_from_hydrotopes,
@@ -44,9 +45,15 @@ def test_depth_from_hydrotopes():
 
 
 def _write_target_levels(path: Path, levels: list[float]) -> Path:
-    """Write the peilgebied and streefpeil layers of a crossings file, with a peilgebied per level."""
+    """Write the peilgebied and streefpeil layers of a crossings file, with a peilgebied per level.
+
+    The aggregation area of each peilgebied has the code `area_<i>`.
+    """
     ids = [f"id_{i}" for i in range(len(levels))]
-    polygons = gpd.GeoDataFrame({"globalid": ids}, geometry=[box(i, 0, i + 1, 1) for i in range(len(levels))])
+    polygons = gpd.GeoDataFrame(
+        {"globalid": ids, "agg_area": [f"area_{i}" for i in range(len(levels))]},
+        geometry=[box(i, 0, i + 1, 1) for i in range(len(levels))],
+    )
     polygons.set_crs("EPSG:28992").to_file(path, layer="peilgebied")
     table = gpd.GeoDataFrame({"waterhoogte": levels, "globalid": ids}, geometry=[None] * len(levels), crs="EPSG:28992")
     table.to_file(path, layer="streefpeil")
@@ -94,6 +101,17 @@ def test_level_corrections(tmp_path: Path):
     assert levels.tolist() == [-0.61, -1.0]
     with pytest.raises(AssertionError, match="remove its correction"):
         _read_target_levels(fn, corrections={0.5: -0.5})
+
+
+def test_unknown_zero_levels(tmp_path: Path):
+    """The unknown target levels of 0 get their level by the code of their aggregation area."""
+    fn = _write_target_levels(tmp_path / "crossings.gpkg", [0.0, 0.0, -1.0])
+    levels = _read_target_levels(fn, unknown_levels=pd.Series({"area_0": -2.375}))["meta_streefpeil"]
+    assert levels.tolist() == [-2.375, 0.0, -1.0]
+    with pytest.raises(AssertionError, match="that are not 0"):
+        _read_target_levels(fn, unknown_levels=pd.Series({"area_2": -2.0}))
+    with pytest.raises(AssertionError, match="No peilgebieden"):
+        _read_target_levels(fn, unknown_levels=pd.Series({"area_3": -2.0}))
 
 
 def test_overlapping_target_levels_take_the_smallest():
