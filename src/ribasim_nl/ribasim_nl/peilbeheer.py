@@ -16,8 +16,8 @@ from the rules of `complete_peilbeheer`:
 
 Levels of 99 m from NAP or more are unknown values, and so are levels of 0 in datasets that use 0 for unknown values,
 see `valid_levels`. Hollandse Delta gives 0 for unknown target levels with known bounds, so its target levels of 0
-with both bounds below or both above 0 are the mean of their bounds, and a season of which the level and bounds are
-all 0 takes those of the other season, see `zero_levels_of_seasons`; its model takes these levels from
+with both bounds below or both above 0 are their upper bound, and a season of which the level and bounds are all 0
+takes those of the other season, see `zero_levels_of_seasons`; its model takes these levels from
 `unknown_zero_levels`. Peilgebieden of which the summer and winter level differ more than
 `MAX_SEASONAL_DIFFERENCE` are data errors, and skipped. Most peilgebieden are areas, but they can also be points, such
 as weirs with their target levels.
@@ -77,12 +77,14 @@ def valid_levels(values: pd.Series, zero_is_unknown: bool = False) -> pd.Series:
 
 
 def zero_level_from_bounds(level: pd.Series, lower: pd.Series, upper: pd.Series) -> pd.Series:
-    """Return the target levels, with those of 0 outside their bounds as the mean of their bounds.
+    """Return the target levels, with those of 0 outside their bounds as their upper bound.
 
     Some datasets give a target level of 0 where it is unknown, such as for flexible level management with bounds of
     -2.50 and -2.25 m NAP, see https://github.com/Deltares/Ribasim-NL/issues/1016. A level of 0 with both bounds
-    below or both above 0 is such an unknown level. A level of 0 on or between its bounds, or without both bounds, is
-    a level like any other.
+    below or both above 0 is such an unknown level. It becomes the upper bound, so that the level can draw down over
+    the band in summer, as the water board chose in its feedback form for most of these levels. With the mean of the
+    bounds, the levels often dropped below the lower bound in summer. A level of 0 on or between its bounds, or
+    without both bounds, is a level like any other.
 
     :param level: target levels
     :param lower: their lower bounds
@@ -93,13 +95,13 @@ def zero_level_from_bounds(level: pd.Series, lower: pd.Series, upper: pd.Series)
     unknown = (level == 0) & (((lower < 0) & (upper < 0)) | ((lower > 0) & (upper > 0)))
     inverted = unknown & (lower > upper)
     assert not inverted.any(), f"Lower bounds above upper bounds:\n{pd.concat([lower, upper], axis=1)[inverted]}"
-    return level.mask(unknown, (lower + upper) / 2)
+    return level.mask(unknown, upper)
 
 
 def zero_levels_of_seasons(df: pd.DataFrame) -> pd.DataFrame:
     """Return the levels of the peilgebieden, with the unknown target levels of 0 replaced in both seasons.
 
-    A target level of 0 outside its bounds is the mean of its bounds, see `zero_level_from_bounds`. A season of which
+    A target level of 0 outside its bounds is its upper bound, see `zero_level_from_bounds`. A season of which
     the target level and both bounds are 0 is unknown too, and takes the levels of the other season, unless these are
     all 0 as well. Otherwise the levels of the seasons would differ, while only those of one are known.
 

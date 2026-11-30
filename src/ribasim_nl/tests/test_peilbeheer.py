@@ -49,8 +49,8 @@ def test_zero_level_from_bounds():
     level = pd.Series([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, np.nan])
     lower = pd.Series([-2.5, 0.7, -0.4, 0.0, 0.0, np.nan, -2.5, -1.0])
     upper = pd.Series([-2.25, 0.9, 0.1, 0.0, -0.3, -1.2, -2.25, -0.8])
-    # only levels of 0 with both bounds below or above 0 are unknown; others outside their bounds are kept
-    expected = [-2.375, 0.8, 0.0, 0.0, 0.0, 0.0, -1.0, np.nan]
+    # only levels of 0 with both bounds below or above 0 are unknown, and get their upper bound; others are kept
+    expected = [-2.25, 0.9, 0.0, 0.0, 0.0, 0.0, -1.0, np.nan]
     np.testing.assert_allclose(zero_level_from_bounds(level, lower, upper), expected)
     with pytest.raises(AssertionError, match="Lower bounds above upper bounds"):
         zero_level_from_bounds(pd.Series([0.0]), pd.Series([-1.0]), pd.Series([-1.2]))
@@ -76,8 +76,8 @@ def test_zero_levels_of_seasons():
         columns=LEVEL_COLUMNS,
     )
     expected = [
-        [-2.375, -2.5, -2.25, -2.375, -2.5, -2.25],
-        [-1.35, -1.5, -1.2, -1.35, -1.5, -1.2],
+        [-2.25, -2.5, -2.25, -2.25, -2.5, -2.25],
+        [-1.2, -1.5, -1.2, -1.2, -1.5, -1.2],
         [-0.7, -0.8, -0.6, -0.7, -0.8, -0.6],
         [0.0] * 6,
         [0.0, -0.1, 0.1, -0.3, -0.4, -0.2],
@@ -220,7 +220,8 @@ def test_source_zero_level_outside_bounds():
     mapping = {"*": {"streefpeil": "PEIL", "ondergrens": "ONDER", "bovengrens": "BOVEN"}}
     source = Source("test.gpkg", code="CODE", mapping=mapping, zero_outside_bounds_is_unknown=True)
     df = complete_peilbeheer(source.peilbeheer(gdf).assign(authority="t"))
-    assert df[LEVEL_COLUMNS].iloc[0].tolist() == pytest.approx([-2.375, -2.5, -2.25] * 2)
+    # the level is the upper bound, which `complete_peilbeheer` replaces by the default bound above it
+    assert df[LEVEL_COLUMNS].iloc[0].tolist() == pytest.approx([-2.25, -2.5, -2.25 + DEFAULT_BOUND] * 2)
     # otherwise the bounds are invalid, and replaced
     df = complete_peilbeheer(Source("test.gpkg", code="CODE", mapping=mapping).peilbeheer(gdf).assign(authority="t"))
     assert df[LEVEL_COLUMNS].iloc[0].tolist() == pytest.approx([0.0, -DEFAULT_BOUND, DEFAULT_BOUND] * 2)
@@ -254,11 +255,11 @@ def test_unknown_zero_levels(tmp_path, monkeypatch):
     }
     source = Source("test.gpkg", code="CODE", mapping=mapping, zero_outside_bounds_is_unknown=True)
     monkeypatch.setitem(peilbeheer.SOURCES, "test", [source])
-    expected = {"P-Y08.026": -2.375, "P-V01.090": -1.35}
+    expected = {"P-Y08.026": -2.25, "P-V01.090": -1.2}
     assert unknown_zero_levels("test", tmp_path, "zomer").to_dict() == pytest.approx(expected)
     # P-V01.090 gets its winter levels in summer too, rather than being skipped for seasons too far apart
     df = complete_peilbeheer(source.peilbeheer(gdf).assign(authority="t")).set_index("code")
-    assert df.loc["P-V01.090", LEVEL_COLUMNS].tolist() == pytest.approx([-1.35, -1.5, -1.2] * 2)
+    assert df.loc["P-V01.090", LEVEL_COLUMNS].tolist() == pytest.approx([-1.2, -1.5, -1.2 + DEFAULT_BOUND] * 2)
     monkeypatch.setitem(peilbeheer.SOURCES, "test", [Source("test.gpkg", code="CODE", mapping=mapping)])
     with pytest.raises(AssertionError, match="no unknown target levels"):
         unknown_zero_levels("test", tmp_path, "zomer")

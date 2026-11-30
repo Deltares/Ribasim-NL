@@ -300,7 +300,7 @@ ribasim_param.validate_basin_area(ribasim_model)
 
 # The delivered target levels of 0 of 21 peilgebieden are unknown, see #1016. The input model keeps them, since the
 # feedback form builds on its network: it gives the target levels of most of their Basins, and reverses the links that
-# follow from the levels of 0. The other Basins of these peilgebieden get the level that follows from their bounds.
+# follow from the levels of 0. The other Basins of these peilgebieden get their upper bound, as the form mostly does.
 assert ribasim_model.basin.area.df is not None
 assert ribasim_model.basin.state.df is not None
 area_df = ribasim_model.basin.area.df
