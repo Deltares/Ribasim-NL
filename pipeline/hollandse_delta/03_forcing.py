@@ -53,10 +53,6 @@ ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor, aan
 
 categorize_nodes(ribasim_model)
 # ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50, exclude_outlets=(1265, 1371))
-
-# # update meta_categorie ("Regulier gemaal" not accepted)
-# ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df['node_id'].isin((1176, 1381, 2055)), 'meta_categorie'] = "Afvoer gemaal peilgebied peilgebied"
 
 from_to_node_function_table = node_function_table(ribasim_model)
 

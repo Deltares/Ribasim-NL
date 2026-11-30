@@ -264,8 +264,7 @@ ribasim_model.merge_basins(node_id=n("PBH0093660"), to_node_id=n("PBH0248142")) 
 ribasim_model.merge_basins(node_id=n("PBH0252919"), to_node_id=n("PBH0090401"))  # part of the boezem
 ribasim_model.merge_basins(node_id=n("PBH0090207"), to_node_id=n("PBH0089269"))  #
 
-# add gaarkeuken to basin 184
-# Add Gaarkeuken to basin 184
+# add Gaarkeuken to basin PBH0094352
 assert ribasim_model.basin.area.df is not None
 gaarkeuken_area = ribasim_model.basin.area.df.loc[ribasim_model.basin.area.df["node_id"] == n("PBH0094352")]
 gaarkeuken = gpd.read_file(gaarkeuken_path)

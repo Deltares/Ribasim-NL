@@ -7,7 +7,7 @@ import pyogrio
 import pytest
 from ribasim_nl.lumping.connect import connect_lines, join_parts, snap_ends, split_at_junctions
 from ribasim_nl.lumping.dhydro import read_ini_sections
-from ribasim_nl.lumping.gkw_hydamo import prepare_hydroobjects, read_authority, select_hydroobjects
+from ribasim_nl.lumping.gkw_hydamo import prepare_hydroobjects, pump_capacities, read_authority, select_hydroobjects
 from ribasim_nl.lumping.hydamo import (
     apply_hydamo_changes,
     read_areas,
@@ -432,6 +432,31 @@ def test_read_authority(tmp_path: Path):
     assert read_authority("BrabantseDelta", "stuw", package).empty
     with pytest.raises(AssertionError, match="no geometries"):
         read_authority("BrabantseDelta", "pomp", package)
+
+
+def test_pump_capacities(tmp_path: Path):
+    """Capacities in m³/s by code, without the pumping stations without a code or a positive capacity."""
+    package = tmp_path / "package.gpkg"
+    gemaal = gpd.GeoDataFrame(
+        {
+            "code": ["G1", "G2", "G3", None, "G1"],
+            "maximalecapaciteit": [30.0, 0.0, np.nan, 60.0, 90.0],
+            "nen3610id": [f"NL.WBHCODE.25.Gemaal.{i}" for i in range(4)] + ["NL.WBHCODE.27.Gemaal.1"],
+        },
+        geometry=[Point(0, 0)] * 5,
+        crs=CRS,
+    )
+    gemaal.to_file(package, layer="gemaal")
+    flow_rate = pump_capacities("BrabantseDelta", package)
+    assert flow_rate.name == "flow_rate"
+    assert flow_rate.index.name == "code"
+    assert flow_rate.to_dict() == {"G1": 0.5}
+
+    gemaal.loc[1, "code"] = "G1"
+    gemaal.loc[1, "maximalecapaciteit"] = 6.0
+    gemaal.to_file(package, layer="gemaal")
+    with pytest.raises(AssertionError, match="pumping stations of BrabantseDelta with the same code: \\['G1'\\]"):
+        pump_capacities("BrabantseDelta", package)
 
 
 @pytest.fixture

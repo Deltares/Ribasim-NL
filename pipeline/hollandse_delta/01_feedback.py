@@ -232,12 +232,12 @@ ribasim_model.merge_basins(node_id=n("Voorne Oost-Noord_496"), to_node_id=n("P-V
 ribasim_model.merge_basins(node_id=n("Deltaziekenhuis_601"), to_node_id=n("P-Y05.001"))
 ribasim_model.merge_basins(node_id=n("P-V03.010"), to_node_id=n("P-V19.001"))  # small basin area
 
-ribasim_model.merge_basins(node_id=n("P-R01.002"), to_node_id=n("P-R01.005"))  # numerical limiting outlet #1350
-ribasim_model.merge_basins(node_id=n("P-R01.008"), to_node_id=n("P-R01.005"))  # numerical limiting outlet #1453
-ribasim_model.merge_basins(node_id=n("P-R01.003"), to_node_id=n("P-R01.005"))  # numerical limiting outlet #2366
-ribasim_model.merge_basins(node_id=n("P-V06.017"), to_node_id=n("P-V06.025"))  # numerical limiting MR #6685
-ribasim_model.merge_basins(node_id=n("P-V06.021"), to_node_id=n("P-V06.016"))  # numerical limiting MR #6588
-ribasim_model.merge_basins(node_id=n("P-V01.030"), to_node_id=n("P-V01.034"))  # numerical limiting outlet #1628
+ribasim_model.merge_basins(node_id=n("P-R01.002"), to_node_id=n("P-R01.005"))  # numerical limiting outlet 16578ST
+ribasim_model.merge_basins(node_id=n("P-R01.008"), to_node_id=n("P-R01.005"))  # numerical limiting outlet 11626ST
+ribasim_model.merge_basins(node_id=n("P-R01.003"), to_node_id=n("P-R01.005"))  # numerical limiting outlet 13515ST
+ribasim_model.merge_basins(node_id=n("P-V06.017"), to_node_id=n("P-V06.025"))  # numerical limiting MR
+ribasim_model.merge_basins(node_id=n("P-V06.021"), to_node_id=n("P-V06.016"))  # numerical limiting MR
+ribasim_model.merge_basins(node_id=n("P-V01.030"), to_node_id=n("P-V01.034"))  # numerical limiting outlet 05760ST
 
 ribasim_model.merge_basins(node_id=n("P-H03.017S"), to_node_id=n("P-H03.019S"))  # wrong target level
 

@@ -1,9 +1,9 @@
 # %%
 import geopandas as gpd
 from ribasim_nl.assign_authorities import AssignAuthorities
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
+from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
 from ribasim_nl.parametrization.target_level import upstream_target_levels
@@ -114,9 +114,7 @@ static_data.add_series(node_type="Pump", series=min_upstream_level)
 static_data.fill_min_upstream_level_from_profiles("Pump", profiles_df)
 
 ## PUMP.flow_rate
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
-flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
-flow_rate.name = "flow_rate"
+flow_rate = pump_capacities(authority)
 # --- Gemaal Veluwe heeft een capaciteit van 1.5m3/s ---
 static_data.reset_data_frame(node_type="Pump")  # zorgt dat static_data.pump up-to-date is
 static_data.pump.loc[static_data.pump["node_id"] == n("211VEL"), "flow_rate"] = 1.5

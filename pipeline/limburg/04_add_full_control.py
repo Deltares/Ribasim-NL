@@ -48,7 +48,7 @@ n = model.node_id
 lk = model.link_id
 
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
-# Node_id: #335, Millnermolen gaat nauwelijks water door alles via AR(Millen) node_id: #365
+# S_98575, Millnermolen gaat nauwelijks water door alles via AR (Millen), S_96147
 EXCLUDE_NODES = {n("S_98575"), n("S_212268")}
 outlet_max_flow_rate_from_results = {
     n("S_98125"): 5,  # S_98125
@@ -199,7 +199,7 @@ model.merge_basins(node_id=n("up:S_98740"), to_node_id=n("up:D_21450"), are_conn
 model.merge_basins(node_id=n("up:S_98592"), to_node_id=n("up:D_15297"), are_connected=True)
 model.merge_basins(node_id=n("up:S_282446"), to_node_id=n("up:S_98244"), are_connected=True)
 # %%
-# Node 651 moet dicht zijn na overleg Limburg
+# Node S_212268 moet dicht zijn na overleg Limburg
 model.pump.static.df.loc[model.pump.static.df.node_id == n("S_212268"), "max_flow_rate"] = 0
 
 # Peelkanaal op grenssloot ligt in verkeerde richting
@@ -222,14 +222,15 @@ model.remove_node(node_id=n("W_243184_0"), remove_links=True)
 model.remove_node(node_id=n("W_204334_0"), remove_links=True)
 model.remove_node(
     node_id=n("loc:190379,375116"), remove_links=True
-)  # Parallel aan doorlaat 2496 tussen hetzelfde basin-paar.
-model.remove_node(node_id=n("bnd:120"), remove_links=True)  # LevelBoundary van verwijderde parallelle doorlaat 2497.
+)  # Parallel aan doorlaat loc:190414,375171 tussen hetzelfde basin-paar.
+model.remove_node(node_id=n("bnd:120"), remove_links=True)  # LevelBoundary van de doorlaat hierboven.
 
-# Verplaats node 788 naar de overgang van Basin 1466 naar 1347, behoud bestaande verbindingen en update gekoppelde
-# linkgeometrieen, zie #871. Eerder stond 788 op de locatie van node 1162 bij Roermond.
+# Verplaats node S_96162 naar de overgang van Basin up:D_15769 naar up:S_159516, behoud bestaande verbindingen en
+# update gekoppelde linkgeometrieen, zie #871. Eerder stond S_96162 op de locatie van node W_244621_0___16 bij
+# Roermond.
 model.move_node(node_id=n("S_96162"), geometry=Point(181887.6, 320695.9))
 
-# Redirect link 2208 naar node 1802.
+# Redirect de link uit W_261466_0___3 naar node up:S_96174.
 model.redirect_link(link_id=lk("W_261466_0___3", "up:S_96174"), to_node_id=n("up:S_96174"))
 
 # %%

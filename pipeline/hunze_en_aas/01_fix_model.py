@@ -3,7 +3,7 @@
 import geopandas as gpd
 import pandas as pd
 from ribasim.nodes import level_boundary, outlet, tabulated_rating_curve
-from ribasim_nl.gkw import get_data_from_gkw
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely.geometry import Point
@@ -98,7 +98,7 @@ model.node.df.loc[model.outlet.node.df.index[model.outlet.node.df["meta_categori
 )
 
 # name-column contains the code we want to keep, meta_name the name we want to have
-df = get_data_from_gkw(authority=authority, layers=["gemaal", "stuw", "sluis"])
+df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw", "sluis"]], ignore_index=True)
 df = df.set_index("code")
 names = df["naam"]
 

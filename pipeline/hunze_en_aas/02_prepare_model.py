@@ -5,9 +5,9 @@ import geopandas as gpd
 import pandas as pd
 from ribasim_nl.assign_authorities import AssignAuthorities
 from ribasim_nl.assign_neighbors_at_boundaries import assign_noordzee
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
+from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
 from shapely.geometry import LineString
@@ -270,10 +270,7 @@ min_upstream_level.index.name = "node_id"
 static_data.add_series(node_type="Pump", series=min_upstream_level, fill_na=True)
 
 ## PUMP.flow_rate
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
-flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
-flow_rate.name = "flow_rate"
-static_data.add_series(node_type="Pump", series=flow_rate)
+static_data.add_series(node_type="Pump", series=pump_capacities(authority))
 
 # %% fixes
 static_data.basin.loc[static_data.basin.node_id == n("up:KIN-D-15550"), "streefpeil"] = -1.27

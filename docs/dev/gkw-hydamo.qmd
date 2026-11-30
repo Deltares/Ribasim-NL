@@ -5,6 +5,8 @@ title: "HyDAMO data from GKW"
 The input models of the [gravity controlled](../workflow/gravity-controlled.qmd) water authorities are [lumped](../workflow/lumping.qmd) from HyDAMO data: the hydroobjects, which are the watercourses, and the structures on them.
 Most of that data was delivered by the water authorities in 2023 and 2024.
 The data of Brabantse Delta now comes from the national GKW-HyDAMO package ([#1075](https://github.com/Deltares/Ribasim-NL/issues/1075)), and the other authorities can follow.
+The `parameterized` stages of 9 authorities read from it too: `01_fix_model.py` names the structures after the objects with their code, and `02_prepare_model.py` takes the capacities of the pumping stations for `static_data_template.xlsx`, see `ribasim_nl.lumping.gkw_hydamo.pump_capacities`.
+Drents Overijsselse Delta has no codes in the package: its structures are named after the objects with their `nen3610id`, and its pumping stations get no capacity from it.
 
 ## The package
 
@@ -23,7 +25,7 @@ pixi run dvc add data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
 
 This downloads the package, 1.8 GB, and unpacks its GeoPackage, 5.4 GB.
 Put the date that the script logs in the `desc` of `LHM_HyDAMO.gpkg.dvc`, which `dvc add` keeps.
-The stages `gkw_hydamo` of all authorities then run again.
+The stages `gkw_hydamo`, and the `parameterized` stages that read the package, then run again.
 
 ## From the package to the network
 

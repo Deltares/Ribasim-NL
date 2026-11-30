@@ -342,7 +342,8 @@ ribasim_model.link.add(level_boundary_node, tabulated_rating_curve_node)
 ribasim_model.link.add(tabulated_rating_curve_node, ribasim_model.basin[n("3.01_dummy_id_92")])
 inlaat_structures.append(tabulated_rating_curve_node.node_id)  # convert the node to aanvoer later on
 
-# Inlaat (hevel) toevoegen at NOP: east 1. According data it should go to basin 199, but 45 seems more logical
+# Inlaat (hevel) toevoegen at NOP: east 1. According data it should go to basin KRAGGENBURGERTOCHT_dummy_id_218,
+# but "KADOELERTOCHT 2_dummy_id_189" seems more logical
 level_boundary_node = ribasim_model.level_boundary.add(
     Node(geometry=Point(195210, 519077)), [level_boundary.Static(level=[default_level])]
 )
