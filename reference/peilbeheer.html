@@ -192,7 +192,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#ribasim_nl.peilbeheer.day_of_year" id="toc-ribasim_nl.peilbeheer.day_of_year" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.day_of_year">day_of_year</a></li>
   <li><a href="#ribasim_nl.peilbeheer.month_day" id="toc-ribasim_nl.peilbeheer.month_day" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.month_day">month_day</a></li>
   <li><a href="#ribasim_nl.peilbeheer.read_peilbeheer" id="toc-ribasim_nl.peilbeheer.read_peilbeheer" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.read_peilbeheer">read_peilbeheer</a></li>
+  <li><a href="#ribasim_nl.peilbeheer.unknown_zero_levels" id="toc-ribasim_nl.peilbeheer.unknown_zero_levels" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.unknown_zero_levels">unknown_zero_levels</a></li>
   <li><a href="#ribasim_nl.peilbeheer.valid_levels" id="toc-ribasim_nl.peilbeheer.valid_levels" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.valid_levels">valid_levels</a></li>
+  <li><a href="#ribasim_nl.peilbeheer.zero_level_from_bounds" id="toc-ribasim_nl.peilbeheer.zero_level_from_bounds" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.zero_level_from_bounds">zero_level_from_bounds</a></li>
+  <li><a href="#ribasim_nl.peilbeheer.zero_levels_of_seasons" id="toc-ribasim_nl.peilbeheer.zero_levels_of_seasons" class="nav-link" data-scroll-target="#ribasim_nl.peilbeheer.zero_levels_of_seasons">zero_levels_of_seasons</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -215,7 +218,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Without a bound, or with a bound that does not lie within <code>MAX_BOUND_DISTANCE</code> beyond the target level, the bound is <code>DEFAULT_BOUND</code> from the target level, which is the band of the DiscreteControl thresholds of the model.</li>
 <li>The transition from the winter to the summer level is from 1 to 10 April, and back from 1 to 10 October. Datasets with only the date at which the level changes start a transition of <code>TRANSITION_DAYS</code> days on that date. The models change their levels at once, at the begin of a transition, see <code>ribasim_nl.seasonal_levels</code>.</li>
 </ul>
-<p>Levels of 99 m from NAP or more are unknown values, and so are levels of 0 in datasets that use 0 for unknown values, see <code>valid_levels</code>. Peilgebieden of which the summer and winter level differ more than <code>MAX_SEASONAL_DIFFERENCE</code> are data errors, and skipped. Most peilgebieden are areas, but they can also be points, such as weirs with their target levels.</p>
+<p>Levels of 99 m from NAP or more are unknown values, and so are levels of 0 in datasets that use 0 for unknown values, see <code>valid_levels</code>. Hollandse Delta gives 0 for unknown target levels with known bounds, so its target levels of 0 with both bounds below or both above 0 are their upper bound, and a season of which the level and bounds are all 0 takes those of the other season, see <code>zero_levels_of_seasons</code>; its model takes these levels from <code>unknown_zero_levels</code>. Peilgebieden of which the summer and winter level differ more than <code>MAX_SEASONAL_DIFFERENCE</code> are data errors, and skipped. Most peilgebieden are areas, but they can also be points, such as weirs with their target levels.</p>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
 <table class="caption-top table">
@@ -246,17 +249,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    labels<span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    transitions<span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    zero_is_unknown<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    zero_outside_bounds_is_unknown<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A dataset with the peilgebieden of a water board, and the attributes of their levels.</p>
 <p><code>mapping</code> maps a value of attribute <code>by</code> to the attributes of the levels of the peilgebieden with that value, and <code>"*"</code> to those of all peilgebieden. The levels are <code>streefpeil</code>, <code>ondergrens</code> and <code>bovengrens</code> for both seasons, and these with the suffix <code>_zomer</code> or <code>_winter</code> for one season. Peilgebieden with other values of <code>by</code> are skipped.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 10%">
-<col style="width: 27%">
-<col style="width: 55%">
-<col style="width: 6%">
+<col style="width: 11%">
+<col style="width: 17%">
+<col style="width: 66%">
+<col style="width: 4%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -333,6 +337,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>whether the dataset uses levels of 0 for unknown levels</td>
 <td><code>False</code></td>
 </tr>
+<tr class="even">
+<td>zero_outside_bounds_is_unknown</td>
+<td>bool</td>
+<td>whether the dataset uses target levels of 0 for unknown target levels with known bounds, and for all levels of a season of which only the other is known, see <code>zero_levels_of_seasons</code></td>
+<td><code>False</code></td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -400,8 +410,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Read the level management of the peilgebieden of a water board, with the columns of <code>COLUMNS</code>.</td>
 </tr>
 <tr class="even">
+<td><a href="#ribasim_nl.peilbeheer.unknown_zero_levels">unknown_zero_levels</a></td>
+<td>Return the unknown target levels of 0 of a season of the peilgebieden of a water board, by their code.</td>
+</tr>
+<tr class="odd">
 <td><a href="#ribasim_nl.peilbeheer.valid_levels">valid_levels</a></td>
 <td>Return the levels as floats, with NaN for unknown levels.</td>
+</tr>
+<tr class="even">
+<td><a href="#ribasim_nl.peilbeheer.zero_level_from_bounds">zero_level_from_bounds</a></td>
+<td>Return the target levels, with those of 0 outside their bounds as their upper bound.</td>
+</tr>
+<tr class="odd">
+<td><a href="#ribasim_nl.peilbeheer.zero_levels_of_seasons">zero_levels_of_seasons</a></td>
+<td>Return the levels of the peilgebieden, with the unknown target levels of 0 replaced in both seasons.</td>
 </tr>
 </tbody>
 </table>
@@ -532,13 +554,202 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 </section>
 </section>
+<section id="ribasim_nl.peilbeheer.unknown_zero_levels" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.peilbeheer.unknown_zero_levels">unknown_zero_levels</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>peilbeheer.unknown_zero_levels(authority, data_dir, season)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the unknown target levels of 0 of a season of the peilgebieden of a water board, by their code.</p>
+<p>These are the target levels of 0 that <code>zero_levels_of_seasons</code> replaces, for the datasets of which <code>Source.zero_outside_bounds_is_unknown</code> is set. The model of the water board, which takes its target levels from another delivery of the same peilgebieden, gets them from this.</p>
+<section id="parameters-3" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-3">Parameters</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 13%">
+<col style="width: 9%">
+<col style="width: 62%">
+<col style="width: 14%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>authority</td>
+<td>str</td>
+<td>water board, a key of <code>SOURCES</code></td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>data_dir</td>
+<td>Path</td>
+<td>the data directory</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>season</td>
+<td>str</td>
+<td>the season of the target levels, one of <code>SEASONS</code></td>
+<td><em>required</em></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="returns-2" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-2">Returns</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 7%">
+<col style="width: 10%">
+<col style="width: 82%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td>pd.Series</td>
+<td>the target levels that replace the unknown target levels of 0, by code of the peilgebied</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
 <section id="ribasim_nl.peilbeheer.valid_levels" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.peilbeheer.valid_levels">valid_levels</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>peilbeheer.valid_levels(values, zero_is_unknown<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>peilbeheer.valid_levels(values, zero_is_unknown<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return the levels as floats, with NaN for unknown levels.</p>
 <p>Datasets use 99 or 9999 m NAP for unknown levels, so levels of 99 m from NAP or more are unknown. Some datasets also use 0, which is otherwise a level like any other.</p>
+</section>
+<section id="ribasim_nl.peilbeheer.zero_level_from_bounds" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.peilbeheer.zero_level_from_bounds">zero_level_from_bounds</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>peilbeheer.zero_level_from_bounds(level, lower, upper)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the target levels, with those of 0 outside their bounds as their upper bound.</p>
+<p>Some datasets give a target level of 0 where it is unknown, such as for flexible level management with bounds of -2.50 and -2.25 m NAP, see https://github.com/Deltares/Ribasim-NL/issues/1016. A level of 0 with both bounds below or both above 0 is such an unknown level. It becomes the upper bound, so that the level can draw down over the band in summer, as the water board chose in its feedback form for most of these levels. With the mean of the bounds, the levels often dropped below the lower bound in summer. A level of 0 on or between its bounds, or without both bounds, is a level like any other.</p>
+<section id="parameters-4" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-4">Parameters</h4>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>level</td>
+<td>pd.Series</td>
+<td>target levels</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>lower</td>
+<td>pd.Series</td>
+<td>their lower bounds</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>upper</td>
+<td>pd.Series</td>
+<td>their upper bounds</td>
+<td><em>required</em></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="returns-3" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-3">Returns</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 10%">
+<col style="width: 14%">
+<col style="width: 75%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td>pd.Series</td>
+<td>the target levels, with the unknown levels of 0 replaced</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="ribasim_nl.peilbeheer.zero_levels_of_seasons" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.peilbeheer.zero_levels_of_seasons">zero_levels_of_seasons</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>peilbeheer.zero_levels_of_seasons(df)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the levels of the peilgebieden, with the unknown target levels of 0 replaced in both seasons.</p>
+<p>A target level of 0 outside its bounds is its upper bound, see <code>zero_level_from_bounds</code>. A season of which the target level and both bounds are 0 is unknown too, and takes the levels of the other season, unless these are all 0 as well. Otherwise the levels of the seasons would differ, while only those of one are known.</p>
+<section id="parameters-5" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-5">Parameters</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 16%">
+<col style="width: 59%">
+<col style="width: 14%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>df</td>
+<td>pd.DataFrame</td>
+<td>peilgebieden with the columns of <code>LEVEL_COLUMNS</code></td>
+<td><em>required</em></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="returns-4" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-4">Returns</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 16%">
+<col style="width: 73%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td>pd.DataFrame</td>
+<td>a copy of <code>df</code>, with the unknown target levels of 0 replaced</td>
+</tr>
+</tbody>
+</table>
 
 
+</section>
 </section>
 </section>
 </section>
