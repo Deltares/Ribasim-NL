@@ -310,24 +310,29 @@ def test_rebuild_rws_junction_trees_lake(tmp_path, monkeypatch):
     assert along_ditch[0] == (100, 0) and along_ditch[-1] == (100, 300) and {x for x, _ in along_ditch} == {100}
 
 
-def test_rebuild_rws_junction_trees_lake_canal(tmp_path):
+def test_rebuild_rws_junction_trees_lake_canal(tmp_path, monkeypatch):
     """Like the gemalen at Den Oever, a node beyond a lake follows a canal of the routing area of the lake to it."""
-    fairway_path, canal_path = tmp_path / "fairway.gpkg", tmp_path / "canal.gpkg"
-    gpd.GeoDataFrame(geometry=[LineString([(-100, 0), (0, 0)])], crs="EPSG:28992").to_file(fairway_path)
-    gpd.GeoDataFrame(geometry=[LineString([(100, 0), (300, 0), (400, 100)])], crs="EPSG:28992").to_file(canal_path)
-    main_route = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (100, 0)])], crs="EPSG:28992")
+    monkeypatch.setattr("ribasim_nl.flow_paths.OPEN_WATER_WIDTH", 50.0)
+    top10nl_path, fairway_path, canal_path = (tmp_path / f"{name}.gpkg" for name in ("top10nl", "fairway", "canal"))
+    crs = "EPSG:28992"
+    # the Top10NL has no water lines near the lake, so only the canal leads to Outlet 7
+    gpd.GeoDataFrame(geometry=[LineString([(0, 1000), (100, 1000)])], crs=crs).to_file(
+        top10nl_path, layer="top10nl_waterdeel_lijn"
+    )
+    gpd.GeoDataFrame(geometry=[box(-150, -50, 150, 50)], crs=crs).to_file(top10nl_path, layer="top10nl_waterdeel_vlak")
+    gpd.GeoDataFrame(geometry=[LineString([(-100, 0), (0, 0)])], crs=crs).to_file(fairway_path)
+    gpd.GeoDataFrame(geometry=[LineString([(100, 0), (300, 0), (400, 100)])], crs=crs).to_file(canal_path)
+    main_route = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (100, 0)])], crs=crs)
     routing_areas = {1: box(90, -50, 450, 150)}
 
     def lake_model() -> Model:
         model = rebuild_model()
-        model.node.df.loc[1, "name"] = "IJsselmeer"
         model.outlet.add(Node(7, Point(400, 100)), [outlet.Static(flow_rate=[1.0])])
         model.link.add(model.basin[1], model.outlet[7])
         return model
 
     def routed_coords(routing_areas: dict | None) -> list[tuple[float, float]]:
         model = lake_model()
-        top10nl_path = tmp_path / "top10nl.gpkg"
         rebuild_rws_junction_trees(
             model, [1], top10nl_path, fairway_path, main_route, routing_areas=routing_areas, canal_path=canal_path
         )
@@ -339,7 +344,7 @@ def test_rebuild_rws_junction_trees_lake_canal(tmp_path):
     assert routed_coords(routing_areas)[-2:] == [(300, 0), (400, 100)]
     with pytest.raises(AssertionError, match="canals"):
         rebuild_rws_junction_trees(
-            lake_model(), [1], tmp_path / "top10nl.gpkg", fairway_path, main_route, routing_areas=routing_areas
+            lake_model(), [1], top10nl_path, fairway_path, main_route, routing_areas=routing_areas
         )
 
 
