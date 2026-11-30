@@ -50,13 +50,13 @@ outlet_max_flow_rate_by_node_id = {
     n("KSL-D-00002"): 0.0,
 }
 outlet_max_flow_rate_coupled_by_node_id = {
-    n("KSL-W-10002"): 2,  # gekoppeld max=0.92, huidige max=0.00, link=3300493
+    n("KSL-W-10002"): 2,  # gekoppeld max=0.92, huidige max=0.00
     n("KST-A-01089"): 66,  # Vispassage; gekoppeld max=43.20, parameterized=36.20
-    n("KST-A-10110"): 9,  # gekoppeld max=5.82, huidige max=1.39, link=3300617
+    n("KST-A-10110"): 9,  # gekoppeld max=5.82, huidige max=1.39
     n("KST-A-12710"): 84,  # KST-A-12710; gekoppeld max=55.19, parameterized=30.80
     n("KST-A-01013"): 9,  # Vispassage de Hemmen; gekoppeld max=5.76, parameterized=3.16
-    n("KST-W-20270"): 51,  # gekoppeld max=33.40, huidige max=33.10, link=3300788
-    n("KST-W-11247"): 3,  # gekoppeld max=1.87, huidige max=0.00, link=3300670
+    n("KST-W-20270"): 51,  # gekoppeld max=33.40, huidige max=33.10
+    n("KST-W-11247"): 3,  # gekoppeld max=1.87, huidige max=0.00
     n("KST-A-12310"): 9,  # stuw De Hemmen; gekoppeld max=5.76, parameterized=3.16
     n("KST-A-13340"): 66,  # KST-A-13340; gekoppeld max=43.20, parameterized=36.20
     n("KST-W-10508"): 3,  # Lange Runde; gekoppeld max=1.38, parameterized=0.34
@@ -64,16 +64,16 @@ outlet_max_flow_rate_coupled_by_node_id = {
     n("KST-A-14901"): 24,  # TT Assen; gekoppeld max=15.13, parameterized=11.70
     n("KST-A-01090"): 84,  # Vispassage; gekoppeld max=55.19, parameterized=30.80
     n("KST-A-11930"): 9,  # KST-A-11930; gekoppeld max=5.71, parameterized=1.40
-    n("KST-W-20110"): 20,  # gekoppeld max=12.00, huidige max=0.225, link=3300502
-    n("KIN-W-10023"): 6,  # gekoppeld max=3.07, huidige max=0.00, link=3300989
+    n("KST-W-20110"): 20,  # gekoppeld max=12.00, huidige max=0.225
+    n("KIN-W-10023"): 6,  # gekoppeld max=3.07, huidige max=0.00
     n("KIN-V-01001"): 2,  # parameterized nul; gekoppeld max=0.84
-    n("KIN-W-10164"): 3,  # gekoppeld max=1.19, huidige max=0.00, link=3301299
-    n("KIN-W-10008"): 2,  # gekoppeld max=0.92, huidige max=0.00, link=3300494
-    n("KIN-V-11001"): 2,  # gekoppeld max=0.86, huidige max=0.00, link=3301023
-    n("KIN-V-11602"): 2,  # gekoppeld max=0.71, huidige max=0.00, link=3300528
-    n("KIN-V-10298"): 2,  # gekoppeld max=0.51, huidige max=0.00, link=3301334
+    n("KIN-W-10164"): 3,  # gekoppeld max=1.19, huidige max=0.00
+    n("KIN-W-10008"): 2,  # gekoppeld max=0.92, huidige max=0.00
+    n("KIN-V-11001"): 2,  # gekoppeld max=0.86, huidige max=0.00
+    n("KIN-V-11602"): 2,  # gekoppeld max=0.71, huidige max=0.00
+    n("KIN-V-10298"): 2,  # gekoppeld max=0.51, huidige max=0.00
     n("ow:OAF-A-00830"): 44,  # gekoppeld max=28.69, parameterized=3.25
-    n("ow:OAF-A-01420"): 6,  # gekoppeld max=3.11, huidige max=0.00, link=3300566
+    n("ow:OAF-A-01420"): 6,  # gekoppeld max=3.11, huidige max=0.00
     n("loc:230145,551112"): 2,  # parameterized nul; gekoppeld max=0.32
     n("loc:232371,553202"): 9,  # gekoppeld max=5.73, parameterized=4.37
     n("loc:265474,528755"): 3,  # gekoppeld max=1.34, parameterized=0.10
@@ -207,9 +207,9 @@ outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 assert model.level_boundary.static.df is not None
 model.level_boundary.static.df.loc[model.level_boundary.static.df.node_id == n("bnd:6"), "level"] = 0.0  # Noordzee
 remove_nodes = [n("KSL-E-00007"), n("KST-E-00089"), n("KIN-E-00006")]
-# 152: Dorkwerdersluis (scheepvaart)
-# 534: Vispassage "de Bult"
-# 678: Koker bij gemaal westerpolder
+# KSL-E-00007: Dorkwerdersluis (scheepvaart)
+# KST-E-00089: Vispassage "de Bult"
+# KIN-E-00006: Koker bij gemaal westerpolder
 
 model.redirect_link(link_id=lk("KSL-A-10003", "bnd:12"), to_node_id=n("loc:232284,558753"))
 for node_id in remove_nodes:
@@ -406,7 +406,6 @@ polygon = aanvoergebieden_df.loc[["Borgerzijtak"], "geometry"].union_all().buffe
 # links die intersecten die we kunnen negeren
 # link_id: beschrijving
 ignore_intersecting_links: list[int] = [lk("up:ow:OAF-H-01530", "ow:OAF-H-01530")]
-# 2453: Sifon onder Winschoterdiep
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {}
@@ -438,7 +437,7 @@ polygon = aanvoergebieden_df.loc[["Oldambt"], "geometry"].union_all().buffer(1).
 # links die intersecten die we kunnen negeren
 # link_id: beschrijving
 ignore_intersecting_links: list[int] = [lk("up:KIN-O-18170", "ow:OAF-O-00807")]
-# 2453: Sifon onder Winschoterdiep
+# up:KIN-O-18170 > ow:OAF-O-00807: Sifon onder Winschoterdiep
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {}
@@ -499,7 +498,6 @@ polygon = aanvoergebieden_df.loc[["Fiemel/Westerwolde"], "geometry"].union_all()
 # links die intersecten die we kunnen negeren
 # link_id: beschrijving
 ignore_intersecting_links: list[int] = [lk("ow:OAF-O-02682", "up:KAF-W-12346"), lk("up:KST-O-17530", "ow:OAF-O-02682")]
-# 3650: Sifon onder Ter Apelkanaal
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {n("KSL-E-11000"): 1.0}
@@ -535,9 +533,9 @@ ignore_intersecting_links: list[int] = [
     lk("up:ow:OAF-V-01499", "ow:OAF-V-01499"),
     lk("up:KDU-V-02117", "ow:OAF-V-01998"),
 ]
-# 235: Manning richting Winschoterdiep
-# 2776: Manning richting Wildervanckkanaal
-# 2778: Manning richting Pekel Aa
+# ow:OAF-E-00812 > up:KIN-D-15060: Manning richting Winschoterdiep
+# up:ow:OAF-V-01499 > ow:OAF-V-01499: Manning richting Wildervanckkanaal
+# up:KDU-V-02117 > ow:OAF-V-01998: Manning richting Pekel Aa
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {}
@@ -633,9 +631,9 @@ ignore_intersecting_links: list[int] = [
     lk("up:KIN-H-10006", "ow:OAF-E-00064"),
     lk("up:KDU-E-00514", "ow:OAF-E-00443"),
 ]
-# 2286: Manning Drentsche Diep
-# 2384: Manning Winschoterdiep
-# 2607: Manning Winschoterdiep
+# up:KIN-H-10014 > ow:OAF-E-00326: Manning Drentsche Diep
+# up:KIN-H-10006 > ow:OAF-E-00064: Manning Winschoterdiep
+# up:KDU-E-00514 > ow:OAF-E-00443: Manning Winschoterdiep
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {}
@@ -671,7 +669,7 @@ polygon = aanvoergebieden_df.loc[["Duurswold"], "geometry"].union_all().buffer(1
 # links die intersecten die we kunnen negeren
 # link_id: beschrijving
 ignore_intersecting_links: list[int] = [lk("ow:OAF-D-05075", "up:KGM-D-11400")]
-# 747: sifon onder Eemskanaal, dus helemaal prima
+# ow:OAF-D-05075 > up:KGM-D-11400: sifon onder Eemskanaal, dus helemaal prima
 
 # doorspoeling (op uitlaten)
 flushing_nodes = {}
@@ -719,9 +717,9 @@ pump_max_flow_rate_from_results = {
     n("KGM-V-13889"): 1,  # Gemaal Wildervank; oude static flow_rate=0.383
     n("KGM-V-11293"): 2,  # Gemaal Valthermond; oude static flow_rate=0.0917
     n("KGM-H-10628"): 20,  # Gemaal Holtkamp; oude static flow_rate=0.267
-    n("KGM-D-11430"): 5,  # gekoppeld max=4.67, huidige max=2.67, link=3300163
+    n("KGM-D-11430"): 5,  # gekoppeld max=4.67, huidige max=2.67
     n("KGM-V-11455"): 20,  # Aanvoergemaal Alteveer; oude static flow_rate=0.192
-    n("KGM-D-11490"): 1,  # gekoppeld max=0.92, huidige max=0.667, link=3300384
+    n("KGM-D-11490"): 1,  # gekoppeld max=0.92, huidige max=0.667
     n("KGM-D-11610"): 2,  # Gemaal Haansvaart; oude static flow_rate=0.0833
     n("KGM-O-11750"): 1,  # Gemaal Herleving; oude static flow_rate=0.3
     n("KGM-V-13880"): 1,  # Gemaal Wildervank Sportterrein; oude static flow_rate=0.333

@@ -38,9 +38,7 @@ model = Model.read(ribasim_toml)
 n = model.node_id
 lk = model.link_id
 
-SCHUTVERLIES_FLOW_RATE_BY_NODE_ID = {
-    #    1756: 1.5,  # Oostersluis
-}
+SCHUTVERLIES_FLOW_RATE_BY_NODE_ID = {}
 # Gaarkeuken supplies on the level of the Van Starkenborghkanaal with the relation of the Landelijk Sobek Model (LSM3),
 # and keeps its source limit on the Fryslân boezem, see https://github.com/Deltares/Ribasim-NL/issues/878
 GAARKEUKEN_OUTLET_NODE_ID = n("loc:216814,585025")
@@ -55,24 +53,21 @@ OUTLET_FLOW_RATE_AFVOER_OVERRIDE_BY_NODE_ID = {
     n("KSL011"): 400.0,
     n("KSL027"): 9999.0,
     n("KSL999"): 50.0,
-    # 1748: 0.0,Checken!
     n("loc:229841,586106"): 5.0,
-    # 1754: 0.0,Checken!
-    # 1755: 0.0,Checken!
 }
 
 
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
-# 722: KSL001 Waterkering Westerwijtwerdermaar
-# 716: INL499 (opgeheven)
-# 725: Beijumersluis
-# 1738: Westerhavensluis
-# 1740: Jan B. Bronssluis
-# 1744: Gaarkeukensluis
-# 1745: Groevesluis Noord
-# 1746: Roggenkampsluis
-# 1756: Oostersluis
-# 1752: Dokwerdersluis
+# INL499: opgeheven
+# KSL001: Waterkering Westerwijtwerdermaar
+# KSL014: Beijumersluis
+# loc:233144,581396: Westerhavensluis
+# loc:239038,584076: Jan B. Bronssluis
+# loc:216796,585120: Gaarkeukensluis
+# loc:252330,592176: Groevesluis Noord
+# loc:256891,593879: Roggenkampsluis
+# loc:229863,586135: Dokwerdersluis
+# loc:235444,583009: Oostersluis
 EXCLUDE_NODES = {
     n("INL499"),
     n("KSL001"),
@@ -132,7 +127,6 @@ for outlet_static in model.outlet.static.df.itertuples():
     )
 
 # Oostersluis maken we een pomp voor schutverlies als uitlaat, nog testen
-# model.update_node(node_id=1756)
 
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
 
@@ -215,27 +209,27 @@ polygon = aanvoergebieden_df.loc[
 ignore_intersecting_links: list[int] = []
 
 # doorspoeling (op uitlaten)
-# 41: Spijksterpompen
-# 412: Grote Herculesstuw
+# KGM015: Spijksterpompen
+# KST0169: Grote Herculesstuw
 flushing_nodes = {n("KGM015"): 0.4, n("KST0169"): 0.2}
 
 # handmatig opgegeven drain nodes (uitlaten) definieren
-# 40: Noordpolder
-# 412: Marnerwaard
-# 442: Marnerwaard
-# 837: Spijksterpompen
+# KGM014: Noordpolder
+# KST0243: Marnerwaard
+# KST0120
+# 1331: Spijksterpompen
 drain_nodes = [n("KGM014"), n("KST0243"), n("KST0120"), n("1331")]
 
 # handmatig opgegeven supply nodes (inlaten)
-# 136: Nieuwstad
-# 139: Spijk
-# 943: Inlaat Spijksterpompen
-# 125: Zwarte Pier
-# 107: Bokumerklief
-# 112: Kluten
-# 116: KGM116
-# 121: Slikken
-# 184: Buiten
+# KGM140: Nieuwstad
+# KGM144: Spijk
+# 2433: Inlaat Spijksterpompen
+# KGM126: Zwarte Pier
+# KGM107: Bokumerklief
+# KGM112: Kluten
+# KGM116
+# KGM121: Slikken
+# KGM307: Buiten
 
 supply_nodes = [
     n("KGM140"),
@@ -271,17 +265,16 @@ add_controllers_to_supply_area(
 polygon = cast(Polygon | MultiPolygon, aanvoergebieden_df.at["Jonkersvaart", "geometry"])
 
 # links die intersecten die we kunnen negeren
-# 1810: sloot naast prallelweg (A7) die vrij afwatert op Oude Diep
+# up:175 > 175: sloot naast prallelweg (A7) die vrij afwatert op Oude Diep
 ignore_intersecting_links: list[int] = [lk("up:175", "175")]
 
 # doorspoeling (op uitlaten)
-# 357: KST0159 Trambaanstuw
-# 357: KST0159 Trambaanstuw
-# 393: KST0135 Ackerenstuw
-# 350: KST0053 Lage Hamrikstuw
-# 401: KST0148 Mastuw
-# 501: KST0379 Ooster Lietsstuw
-# 383: KST0113 Lage Rietstuw
+# KST0069: Trambaanstuw
+# KST0135: Ackerenstuw
+# KST0053: Lage Hamrikstuw
+# KST0148: Mastuw
+# KST0379: Ooster Lietsstuw
+# KST0113: Lage Rietstuw
 flushing_nodes = {
     n("KST0069"): 0.02,
     n("KST0135"): 0.012,
@@ -292,13 +285,13 @@ flushing_nodes = {
 }
 
 # handmatig opgegeven drain nodes (uitlaten) definieren
-# 551: KST0556
-# 652: KST1072
+# KST0566
+# KST1072
 drain_nodes = [n("KST0566"), n("KST1072")]
 
 # handmatig opgegeven supply nodes (inlaten)
-# 37: Diepswal
-# 38: Jonkersvaart
+# KGM010: Diepswal
+# KGM011: Jonkersvaart
 supply_nodes = [n("KGM010"), n("KGM011")]
 
 # toevoegen sturing
@@ -371,15 +364,16 @@ model.outlet.static.df.loc[mask, "max_flow_rate"] = 0.0
 # %% add all remaining inlets/outlets
 
 
-# 728: Lamerburen Schutsluis (bij complex De Waterwolf)
-# 640: KST1027
-# 641: KST1030
+# KSL027: Lamerburen Schutsluis (bij complex De Waterwolf)
+# KST1027
+# KST1030
 flow_control_nodes = [n("KSL027"), n("KST1027"), n("KST1030")]
 
-# 39 Zuidhornder Zuidertocht
-# 165: Harssensbosch
-# 680: KST9970
-# 1753: Gemaal Dorkwerd
+# KGM013: Zuidhornder Zuidertocht
+# KGM230: Harssensbosch
+# KST9970
+# loc:216814,585025: Gaarkeuken
+# loc:229841,586106: Gemaal Dorkwerd
 supply_nodes = [n("KGM013"), n("KST9970"), n("KGM230"), n("loc:216814,585025"), n("loc:229841,586106")]
 
 drain_nodes = []

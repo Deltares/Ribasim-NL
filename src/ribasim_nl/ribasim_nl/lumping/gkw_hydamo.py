@@ -4,6 +4,8 @@ The water authorities deliver their HyDAMO data to the Gegevensknooppunt watersc
 which passes on the objects that pass its checks. NHI publishes the result as one GeoPackage of all authorities, zipped
 at `PACKAGE_URL`. It has no versions: the file is replaced in place. `scripts/download_gkw_hydamo.py` therefore
 downloads it to `GKW_HYDAMO`, which DVC tracks, and `read_authority` reads the objects of one authority from that.
+The parameterization also reads the names of the structures from it, and with `pump_capacities` the capacities of the
+pumping stations.
 
 `prepare_hydroobjects` makes the hydroobjects of an authority into the lines that a network is lumped from. The
 lumping connects lines only where their ends have the same coordinates, see
@@ -15,6 +17,7 @@ from collections.abc import Collection
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
 import pyogrio
 
 from ribasim_nl.aquo import waterbeheercode
@@ -74,3 +77,19 @@ def prepare_hydroobjects(
     lines = connect_lines(lines, connect_distance)
     assert lines["code"].is_unique
     return lines
+
+
+def pump_capacities(authority: str, package: Path = GKW_HYDAMO) -> pd.Series:
+    """The capacity in m³/s of the pumping stations of `authority` in `package`, by `code`, as `flow_rate`.
+
+    The package gives the `maximalecapaciteit` in m³/min. Pumping stations without a code or without a positive capacity
+    are left out, so that `StaticData.add_series` does not give their Pumps a flow rate of zero or NaN.
+    """
+    gemaal = read_authority(authority, "gemaal", package)
+    gemaal = gemaal[gemaal["code"].notna() & (gemaal["maximalecapaciteit"] > 0)]
+    capacity = gemaal.set_index("code")["maximalecapaciteit"]
+    duplicated = sorted(set(capacity.index[capacity.index.duplicated()]))
+    assert not duplicated, f"pumping stations of {authority} with the same code: {duplicated}"
+    flow_rate = capacity / 60
+    flow_rate.name = "flow_rate"
+    return flow_rate

@@ -234,7 +234,7 @@ model.node.df.loc[model.node.df["meta_categorie"].isna(), "meta_categorie"] = "h
 # name-column contains the code we want to keep, meta_name the name we want to have
 # the names of the structures, from the GKW-HyDAMO package that the network is lumped from
 df = pd.concat([read_authority(authority, layer) for layer in ["sluis", "gemaal", "stuw"]], ignore_index=True)
-df.set_index("code", inplace=True)
+df = df.set_index("code")
 names = df["naam"]
 
 sanitize_node_table(

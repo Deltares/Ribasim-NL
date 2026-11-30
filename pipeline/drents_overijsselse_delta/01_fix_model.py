@@ -6,7 +6,7 @@ import pandas as pd
 from ribasim import Node
 from ribasim.nodes import basin, level_boundary, outlet
 from ribasim_nl.geometry import polygon_parts, split_basin_multi_polygon
-from ribasim_nl.gkw import get_data_from_gkw
+from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
 from shapely.geometry import LineString, MultiPolygon, Point
@@ -29,10 +29,10 @@ model_edits_path = cloud.joinpath(authority, "verwerkt/model_edits.gpkg")
 fix_user_data_path = cloud.joinpath(authority, "verwerkt/fix_user_data.gpkg")
 areas_gpkg = cloud.joinpath(authority, "verwerkt/3_input/areas.gpkg")
 
-# the areas of the NW boezem, the basin of LevelBoundary 28, which the lumping gives to its neighbours
+# the areas of the NW boezem, the basin of LevelBoundary bnd:28, which the lumping gives to its neighbours
 NW_BOEZEM = [f"peilgebiedpraktijk.{i}" for i in (252, 580, 1245, 1355, 1437, 1451)]
-# the areas of the basins that this script adds, or that share their area with basin 2576, which it removes, by the
-# key of the basin
+# the areas of the basins that this script adds, or that share their area with basin up:bnd:7, which it removes, by
+# the key of the basin
 BASIN_AREAS = {
     "bnd:83": [259, 1146, 1243],
     "up:ow:hydroobject.208565": [
@@ -81,22 +81,21 @@ outlet_data = outlet.Static(flow_rate=[5.0])
 # %% see: https://github.com/Deltares/Ribasim-NL/issues/147#issuecomment-2393458802
 model.remove_node(n("bnd:7"), remove_links=True)
 model.remove_node(n("bnd:84"), remove_links=True)
-# the basin of LevelBoundary 7, which the lumping adds back, but the old fix script removed with its link first
+# the basin of LevelBoundary bnd:7, which the lumping adds back, but the old fix script removed with its link first
 model.remove_node(n("up:bnd:7"))
 
 # %% https://github.com/Deltares/Ribasim-NL/issues/147#issuecomment-2393672367
 
 # Omdraaien link-richting rondom outlets (inlaten/uitlaten)
-# for link_id in [2282, ]
 
 # https://github.com/Deltares/Ribasim-NL/issues/147#issuecomment-2393731749
 
 # Opruimen Reeve
 
-# basin 2484 wordt LevelBoundary (IJssel)
+# basin up:duikersifonhevel.280076 wordt LevelBoundary (IJssel)
 model.update_node(n("up:duikersifonhevel.280076"), "LevelBoundary", data=[level_data])
 
-# nodes 1536, 762, 761, 1486 + aangesloten links gooien we weg
+# deze nodes + aangesloten links gooien we weg
 for node_id in [
     n("ow:hydroobject.208565"),
     n("duikersifonhevel.280196"),
@@ -105,7 +104,7 @@ for node_id in [
 ]:
     model.remove_node(node_id, remove_links=True)
 
-# links 2841, 2842, 2843, 2846 gooien we weg
+# de links van LevelBoundary bnd:10 naar deze nodes gooien we weg
 model.remove_links(
     [
         lk("bnd:10", "duikersifonhevel.280149"),
@@ -147,7 +146,7 @@ model.reverse_link(link_id=lk("bnd:83", "duikersifonhevel.628820"))
 
 # Deelstroomgebied Frysland
 
-# Nieuwe Kanaal / Tussen Linde voorzien van basin nabij gemaal.20 (node_id 701)
+# Nieuwe Kanaal / Tussen Linde voorzien van basin nabij gemaal.20
 basin_node = model.basin.add(
     Node(geometry=cast(LineString, hydroobject_gdf.at[19671, "geometry"]).boundary.geoms[1]), tables=basin_data
 )
@@ -156,7 +155,7 @@ outlet_node = model.outlet.add(
     tables=[outlet_data],
 )
 
-# basin 1623 verbinden met inlaatduikers (3x) en gemaal 1623; overige verbindingen verwijderen.
+# de links van LevelBoundary bnd:94 naar de inlaatduikers (3x), gemaal.20 en sluis.2284 verwijderen.
 model.remove_links(
     [
         lk("bnd:94", "duikersifonhevel.750731"),
@@ -167,7 +166,7 @@ model.remove_links(
     ]
 )
 
-# nw basin verbinden met gemaal 20, level boundary 94 en alle inlaatduikers
+# nw basin verbinden met gemaal.20, level boundary bnd:94 en alle inlaatduikers
 model.reverse_link(link_id=lk("up:duikersifonhevel.11344", "duikersifonhevel.11344"))
 model.link.add(outlet_node, model.level_boundary[n("bnd:94")])
 model.link.add(basin_node, outlet_node)
@@ -184,10 +183,10 @@ model.link.add(model.pump[n("gemaal.20")], basin_node)
 assert model.basin.area.df is not None
 model.basin.area.df = model.basin.area.df[model.basin.area.df.node_id != n("up:duikersifonhevel.11301")]
 
-# basin 1682 te veranderen in een LevelBoundary
+# basin up:duikersifonhevel.12121 te veranderen in een LevelBoundary
 model.update_node(n("up:duikersifonhevel.12121"), "LevelBoundary", [level_data])
 
-# Alle links die nu naar basin 1717 lopen naar LevelBoundary 1682 of opheffen
+# Alle links die nu naar basin up:duikersifonhevel.11301 lopen naar LevelBoundary up:duikersifonhevel.12121 of opheffen
 model.remove_node(n("bnd:27"), remove_links=True)
 model.remove_node(n("ow:hydroobject.591335"), remove_links=True)
 model.remove_links(
@@ -426,7 +425,7 @@ for link_id in [
 ]:
     model.reverse_link(link_id=link_id)
 
-# De Heuvel # 617 verkeerde riching, dus omdraaien
+# De Heuvel gemaal.11533 verkeerde riching, dus omdraaien
 for link_id in [lk("gemaal.11533", "up:duikersifonhevel.276958"), lk("up:gemaal.11533", "gemaal.11533")]:
     model.reverse_link(link_id=link_id)
 
@@ -439,11 +438,11 @@ for link_id in [
 ]:
     model.reverse_link(link_id=link_id)
 
-# node #968 aanvoer
+# node duikersifonhevel.624652 aanvoer
 for link_id in [lk("up:stuw.67288", "duikersifonhevel.624652"), lk("duikersifonhevel.624652", "bnd:4")]:
     model.reverse_link(link_id=link_id)
 
-# node #832 aanvoer
+# node duikersifonhevel.425596 aanvoer
 for link_id in [lk("up:gemaal.11428", "duikersifonhevel.425596"), lk("duikersifonhevel.425596", "bnd:3")]:
     model.reverse_link(link_id=link_id)
 
@@ -473,7 +472,7 @@ for link_id in [
 for link_id in [lk("gemaal.101", "up:duikersifonhevel.134542"), lk("up:gemaal.100", "gemaal.101")]:
     model.reverse_link(link_id=link_id)
 
-# Outlet 1011 is een inlaat
+# Outlet duikersifonhevel.12004 is een inlaat
 # Outlet richting omdraaien, zijn inlaten!
 for link_id in [
     lk("duikersifonhevel.12004", "up:duikersifonhevel.12017"),
@@ -490,68 +489,68 @@ for link_id in [
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet Tussen de Diepen node #1035 richting omdraaien, is inlaat
+# Outlet Tussen de Diepen duikersifonhevel.758412 richting omdraaien, is inlaat
 for link_id in [
     lk("up:duikersifonhevel.758412", "duikersifonhevel.758412"),
     lk("duikersifonhevel.758412", "loc:197542,525242"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet Lokbrug node #1081 richting omdraaien, is inlaat
+# Outlet Lokbrug duikersifonhevel.24655 richting omdraaien, is inlaat
 for link_id in [
     lk("duikersifonhevel.24655", "up:gemaal.21189"),
     lk("up:duikersifonhevel.24655", "duikersifonhevel.24655"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet Haarsluis node #1338 richting omdraaien, is inlaat
+# Outlet Haarsluis duikersifonhevel.13492 richting omdraaien, is inlaat
 for link_id in [
     lk("duikersifonhevel.13492", "up:duikersifonhevel.13343"),
     lk("up:duikersifonhevel.13372", "duikersifonhevel.13492"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet O-36-16_A_2 node #1242 richting omdraaien, is inlaat
+# Outlet O-36-16_A_2 duikersifonhevel.21511 richting omdraaien, is inlaat
 for link_id in [
     lk("up:duikersifonhevel.25225", "duikersifonhevel.21511"),
     lk("up:duikersifonhevel.21511", "duikersifonhevel.21511"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet node #952 richting omdraaien, is inlaat
+# Outlet duikersifonhevel.24624 richting omdraaien, is inlaat
 for link_id in [
     lk("duikersifonhevel.24624", "up:stuw.1788"),
     lk("up:duikersifonhevel.24624", "duikersifonhevel.24624"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet node #1242 richting omdraaien, is inlaat
+# Outlet duikersifonhevel.21511 richting omdraaien, is inlaat
 for link_id in [lk("duikersifonhevel.21511", "up:duikersifonhevel.21511")]:
     model.reverse_link(link_id=link_id)
 
-# Outlet node #1227 richting omdraaien, is inlaat
+# Outlet duikersifonhevel.24648 richting omdraaien, is inlaat
 for link_id in [
     lk("duikersifonhevel.24648", "up:duikersifonhevel.13280"),
     lk("up:duikersifonhevel.22221", "duikersifonhevel.24648"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# Outlet node #984 richting omdraaien, is inlaat
+# Outlet duikersifonhevel.24646 richting omdraaien, is inlaat
 for link_id in [
     lk("duikersifonhevel.24646", "up:duikersifonhevel.754571"),
     lk("up:duikersifonhevel.24646", "duikersifonhevel.24646"),
 ]:
     model.reverse_link(link_id=link_id)
 
-# 't Vosje #571 is een inlaat
+# 't Vosje gemaal.11438 is een inlaat
 for link_id in [lk("gemaal.11438", "bnd:2"), lk("up:gemaal.11438", "gemaal.11438")]:
     model.reverse_link(link_id=link_id)
 
-# 't Katje #562 is een inlaat
+# 't Katje gemaal.11421 is een inlaat
 for link_id in [lk("up:gemaal.11421", "gemaal.11421"), lk("gemaal.11421", "bnd:77")]:
     model.reverse_link(link_id=link_id)
 
-# 't Raasje #563 is een inlaat
+# 't Raasje gemaal.11424 is een inlaat
 for link_id in [lk("gemaal.11424", "down:gemaal.11424"), lk("up:gemaal.11421", "gemaal.11424")]:
     model.reverse_link(link_id=link_id)
 
@@ -620,9 +619,9 @@ model.node.df.loc[
 ] = "AKW855"
 
 # name-column contains the code we want to keep, meta_name the name we want to have
-df = get_data_from_gkw(authority=authority, layers=["gemaal", "stuw", "sluis"])
+df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw", "sluis"]], ignore_index=True)
 df.loc[:, "code"] = df.nen3610id.str.removeprefix("NL.WBHCODE.59.").str.lower()
-df.set_index("code", inplace=True)
+df = df.set_index("code")
 names = df["naam"]
 
 

@@ -5,9 +5,9 @@ import geopandas as gpd
 import pandas as pd
 from ribasim_nl.assign_authorities import AssignAuthorities
 from ribasim_nl.assign_neighbors_at_boundaries import assign_noordzee
-from ribasim_nl.gkw import get_data_from_gkw
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
+from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
 from shapely.geometry import LineString
@@ -61,7 +61,7 @@ profiles_df.to_file(profiles_gpkg)
 fix_link_geometries(model, network)
 add_link_profile_ids(model, profiles=damo_profiles, id_col="code")
 model.link.df.reset_index().to_file(link_geometries_gpkg)
-profiles_df.set_index("profiel_id", inplace=True)
+profiles_df = profiles_df.set_index("profiel_id")
 
 # %% Bepaal min_upstream_level Outlet`
 
@@ -164,10 +164,10 @@ streefpeil = combined.set_index("node_id").loc[valid_ids.to_list(), ["min_upstre
 streefpeil["basin_node_id"] = valid_ids.loc[valid_ids.isin(streefpeil.index)].index
 streefpeil["node_id"] = streefpeil.index  # outlet/pump node_id
 streefpeil = streefpeil.set_index("basin_node_id")
-streefpeil.dropna(inplace=True)
+streefpeil = streefpeil.dropna()
 
 # Sorteer per groep zodat de kleinste 'min_upstream_level' bovenaan staat
-streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level", inplace=False)
+streefpeil = streefpeil.sort_index().sort_values(by="min_upstream_level")
 non_kdu_values = streefpeil[~streefpeil["code"].str.startswith("KDU") | (streefpeil["source"] == "pump")]
 non_kdu_first = non_kdu_values.groupby(level=0).first()
 all_first = streefpeil.groupby(level=0).first()
@@ -270,10 +270,7 @@ min_upstream_level.index.name = "node_id"
 static_data.add_series(node_type="Pump", series=min_upstream_level, fill_na=True)
 
 ## PUMP.flow_rate
-gkw_gemaal_df = get_data_from_gkw(authority=authority, layers=["gemaal"])
-flow_rate = gkw_gemaal_df.set_index("code")["maximalecapaciteit"] / 60  # m3/minuut to m3/s
-flow_rate.name = "flow_rate"
-static_data.add_series(node_type="Pump", series=flow_rate)
+static_data.add_series(node_type="Pump", series=pump_capacities(authority))
 
 # %% fixes
 static_data.basin.loc[static_data.basin.node_id == n("up:KIN-D-15550"), "streefpeil"] = -1.27

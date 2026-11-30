@@ -16,6 +16,7 @@ from ribasim_nl.rws_kunstwerken import (
     listen_node,
     listen_variable,
     main_route,
+    network_node,
     rating_curve_from_bottom,
     read_control_thresholds,
     read_kwk_properties,
@@ -330,18 +331,28 @@ def test_line_along_needs_connected_lines():
         line_along(lines, start, end)
 
 
-def gap_network() -> tuple[Network, tuple[int, int]]:
-    """A network with a gap from x = 10 to 20, like at a lock chamber, and the nodes at both ends of the gap."""
-    network = Network(gpd.GeoDataFrame(geometry=[LineString([(0, 0), (10, 0)]), LineString([(20, 0), (30, 0)])]))
-    nodes = network.nodes
-    ends = tuple(int(nodes.index[nodes.distance(Point(x, 0)) < 1e-6][0]) for x in (10, 20))
-    return network, (ends[0], ends[1])
+def gap_network() -> Network:
+    """A network with a gap from x = 10 to 20, like at a lock chamber."""
+    return Network(gpd.GeoDataFrame(geometry=[LineString([(0, 0), (10, 0)]), LineString([(20, 0), (30, 0)])]))
+
+
+# the network nodes at both ends of the gap, by their location, a bit off
+CHAMBER = ((10.3, 0.2), (19.6, -0.1))
+
+
+def test_network_node():
+    """A network node is found by its location, so its ID may change."""
+    network = gap_network()
+    node_id = network_node(network, (19.6, -0.1))
+    assert network.nodes.at[node_id, "geometry"].equals(Point(20, 0))
+    with pytest.raises(AssertionError, match="Expected one network node within"):
+        network_node(network, (15.0, 0.0))
 
 
 def test_main_route_bridges_lock_chambers():
     """Like Sluis Roermond, a lock in a gap of the network gets a line through its chamber."""
-    network, chamber = gap_network()
-    route = main_route(network, {"lock": ParallelKwk("weir", xy=(15.0, 1.0), chamber=chamber)})
+    network = gap_network()
+    route = main_route(network, {"lock": ParallelKwk("weir", xy=(15.0, 1.0), chamber=CHAMBER)})
     assert len(route) == 3
     assert list(route.geometry.iloc[-1].coords) == [(10, 0), (20, 0)]
     # without a chamber, the network as it is
@@ -349,9 +360,9 @@ def test_main_route_bridges_lock_chambers():
 
 
 def test_main_route_lock_in_its_chamber():
-    network, chamber = gap_network()
+    network = gap_network()
     with pytest.raises(AssertionError, match="not in its chamber"):
-        main_route(network, {"lock": ParallelKwk("weir", xy=(15.0, 10.0), chamber=chamber)})
+        main_route(network, {"lock": ParallelKwk("weir", xy=(15.0, 10.0), chamber=CHAMBER)})
 
 
 def test_parallel_kwk_next_to_a_structure_in_the_network():

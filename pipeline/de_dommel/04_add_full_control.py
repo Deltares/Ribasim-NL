@@ -59,7 +59,7 @@ outlet_max_flow_rate_from_results = {
 outlet_max_flow_rate_coupled_by_node_id = {
     n("KD25-dr3"): 8,  # KD25-dr3; gekoppeld max=4.58, parameterized=3.23
     n("KD25-st3"): 9,  # KD25-st3; gekoppeld max=5.12, parameterized=3.14
-    n("DSH0001997"): 8,  # gekoppeld max=4.06, huidige max=4.00, link=2700460
+    n("DSH0001997"): 8,  # gekoppeld max=4.06, huidige max=4.00
 }
 outlet_max_flow_rate_afvoer_by_node_id = {}
 for max_flow_rates in (
@@ -187,7 +187,7 @@ add_controllers_to_uncontrolled_connector_nodes(
 
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 pump_max_flow_rate_from_results = {
-    n("GA53-gm1"): 7,  # 't Goor; gekoppeld max=6.24, huidige max=3.00, link=2700754
+    n("GA53-gm1"): 7,  # 't Goor; gekoppeld max=6.24, huidige max=3.00
     n("DL1-7-gm2"): 60,  # Oude Gracht uit; oude static flow_rate=39.8
 }
 assert model.pump.static.df is not None
