@@ -96,10 +96,11 @@ ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID: dict[int, float] = {}
 ALWAYS_ON_PUMP_MAX_DOWNSTREAM_LEVEL: float = 99999.0
 ALWAYS_ON_PUMP_MIN_UPSTREAM_LEVEL_OFFSET: float = -1.0
 DORKWERD_PUMP_NODE_ID = n("KGM-E-11350")
-# Dorkwerd pumps on the level of the boezem 13 km from it, joined to the Basin it pumps into by ManningResistances.
-# On that Basin it stopped too soon, and on the Eemskanaal at Delfzijl it did not react to Groningen, see
-# https://github.com/Deltares/Ribasim-NL/issues/1060 and https://github.com/Deltares/Ribasim-NL/pull/1076
-DORKWERD_LISTEN_KEY = "up:ow:OAF-E-00569"
+# Dorkwerd pumps on the level at the intake of Aanvoergemaal H. Küpers, which lies on its supply route to the
+# Veenkoloniën, joined to the Basin it pumps into by ManningResistances. On that Basin it stopped too soon. The boezem
+# south of Groningen, up:ow:OAF-E-00569, feeds the route instead: it stays above the switch-on level, which starved the
+# supply. See https://github.com/Deltares/Ribasim-NL/issues/1060 and https://github.com/Deltares/Ribasim-NL/pull/1076
+DORKWERD_LISTEN_KEY = "up:KGM-V-13440"
 DORKWERD_LISTEN_NODE_ID = n(DORKWERD_LISTEN_KEY)
 DORKWERD_THRESHOLD_LOW = 0.533 - LEVEL_THRESHOLD_RANGE / 2
 DORKWERD_THRESHOLD_HIGH = 0.533 + LEVEL_THRESHOLD_RANGE / 2
