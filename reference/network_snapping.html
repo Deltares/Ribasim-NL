@@ -559,17 +559,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.network_snapping.read_lake_waterways" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.network_snapping.read_lake_waterways">read_lake_waterways</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>network_snapping.read_lake_waterways(fairway_path, mask, main_route)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>network_snapping.read_lake_waterways(</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    fairway_path,</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    mask,</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    main_route,</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    canal_path<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    canal_mask<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The fairways within a mask, such as those of OpenStreetMap, and the lines of a main route, all as main route.</p>
-<p>On open water the fairways cross each other and the main route without a common point, so the lines are split where they cross, to connect them.</p>
+<p>The canals within <code>canal_mask</code> are added as well, such as the canal from a harbour of a lake to the gemalen at its end. On open water the fairways cross each other and the main route without a common point, so the lines are split where they cross, to connect them.</p>
 <section id="parameters-3" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-3">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 13%">
-<col style="width: 16%">
-<col style="width: 58%">
-<col style="width: 11%">
+<col style="width: 12%">
+<col style="width: 22%">
+<col style="width: 54%">
+<col style="width: 10%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -597,6 +603,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>gpd.GeoDataFrame</td>
 <td>lines of the main route, such as a network of main waterways</td>
 <td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>canal_path</td>
+<td>pathlib.Path | None</td>
+<td>GeoPackage with the canals, defaults to None (no canals)</td>
+<td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>canal_mask</td>
+<td>shapely.Geometry | None</td>
+<td>area to read the canals of, defaults to None (no canals)</td>
+<td><code>None</code></td>
 </tr>
 </tbody>
 </table>

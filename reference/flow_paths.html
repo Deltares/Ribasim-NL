@@ -1091,9 +1091,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb35-7"><a href="#cb35-7" aria-hidden="true" tabindex="-1"></a>    tolerance<span class="op">=</span><span class="fl">250.0</span>,</span>
 <span id="cb35-8"><a href="#cb35-8" aria-hidden="true" tabindex="-1"></a>    routing_areas<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb35-9"><a href="#cb35-9" aria-hidden="true" tabindex="-1"></a>    lake_hydro_objects<span class="op">=</span>(),</span>
-<span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>    canal_path<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb35-11"><a href="#cb35-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Rebuild the Junctions of Rijkswaterstaat Basins along the waterways and a main route, see <code>rebuild_junction_trees</code>.</p>
-<p>This is used for the hws model and again after coupling, such that its Basins keep their routes. Its connector nodes are often outside the area of their Basin, so waterways up to <code>tolerance</code> around it are used. These are the Top10NL water lines, which cost more per metre than the main route, and nodes far from them are routed over the Top10NL water surfaces. The Basins of open water, see <code>open_water_basins</code>, such as lakes and estuaries, follow the fairways instead, and cross their own water to the nodes on their shores, see <code>ribasim_nl.network_snapping.read_lake_waterways</code>. The nodes beyond their shores follow these routes, and the Top10NL from where they leave them.</p>
+<p>This is used for the hws model and again after coupling, such that its Basins keep their routes. Its connector nodes are often outside the area of their Basin, so waterways up to <code>tolerance</code> around it are used. These are the Top10NL water lines, which cost more per metre than the main route, and nodes far from them are routed over the Top10NL water surfaces. The Basins of open water, see <code>open_water_basins</code>, such as lakes and estuaries, follow the fairways instead, and the canals within their routing areas, and cross their own water to the nodes on their shores, see <code>ribasim_nl.network_snapping.read_lake_waterways</code>. The nodes beyond their shores follow these routes, and the Top10NL from where they leave them.</p>
 <section id="parameters-5" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-5">Parameters</h4>
 <table class="caption-top table">
@@ -1159,6 +1160,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>typing.Sequence[pathlib.Path]</td>
 <td>network.gpkg files of the water authorities around the lakes, whose hydro-objects on the water of a lake are its waterways too, such as the channels of harbours, see <code>read_lines_on_water</code>. Nodes in a harbour then join the lake along its channel, rather than straight from the nearest fairway across the land.</td>
 <td><code>()</code></td>
+</tr>
+<tr class="odd">
+<td>canal_path</td>
+<td>pathlib.Path | None</td>
+<td>GeoPackage with the canals of OpenStreetMap, of which those within the routing areas of the open water Basins are used, defaults to None (only for open water Basins without a routing area)</td>
+<td><code>None</code></td>
 </tr>
 </tbody>
 </table>
