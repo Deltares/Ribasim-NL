@@ -440,6 +440,7 @@ stages:
       - pipeline/limburg/01_fix_model.py
       - pipeline/limburg/02_prepare_model.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - pipeline/limburg/03_parameterize_model.py
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
@@ -489,6 +490,7 @@ stages:
       - pipeline/rijn_en_ijssel/01_fix_model.py
       - pipeline/rijn_en_ijssel/02_prepare_model.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - pipeline/rijn_en_ijssel/03_parameterize_model.py
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
@@ -603,6 +605,7 @@ stages:
       - pipeline/aa_en_maas/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/AaenMaas/modellen/AaenMaas_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -619,6 +622,7 @@ stages:
       - pipeline/brabantse_delta/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/BrabantseDelta/modellen/BrabantseDelta_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -634,6 +638,7 @@ stages:
       - pipeline/de_dommel/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DeDommel/modellen/DeDommel_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -649,6 +654,7 @@ stages:
       - pipeline/drents_overijsselse_delta/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/DrentsOverijsselseDelta/modellen/DrentsOverijsselseDelta_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -666,6 +672,7 @@ stages:
       - pipeline/hunze_en_aas/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/HunzeenAas/modellen/HunzeenAas_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -681,6 +688,7 @@ stages:
       - pipeline/limburg/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Limburg/modellen/Limburg_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -711,6 +719,7 @@ stages:
       - pipeline/rijn_en_ijssel/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/RijnenIJssel/modellen/RijnenIJssel_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -726,6 +735,7 @@ stages:
       - pipeline/stichtse_rijnlanden/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/StichtseRijnlanden/modellen/StichtseRijnlanden_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -741,6 +751,7 @@ stages:
       - pipeline/vallei_en_veluwe/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/ValleienVeluwe/modellen/ValleienVeluwe_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif
@@ -757,6 +768,7 @@ stages:
       - pipeline/vechtstromen/04_add_full_control.py
       - pipeline/05_add_bergend.py
       - src/ribasim_nl/ribasim_nl
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Vechtstromen/modellen/Vechtstromen_parameterized_model
       - data/Basisgegevens/LHM/4.3/input/LHM_data.tif
       - data/Basisgegevens/VanDerGaast_QH/spafvoer1.tif

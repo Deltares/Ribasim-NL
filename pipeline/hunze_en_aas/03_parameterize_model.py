@@ -4,6 +4,7 @@ import time
 import geopandas as gpd
 from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     sync_min_upstream_levels_with_profile_bottoms,
@@ -50,7 +51,12 @@ basin_level_overrides = [
 
 # %%
 
-model.parameterize(static_data_xlsx=static_data_xlsx, precipitation_mm_per_day=5)
+# the capacities of the pumping stations in the GKW-HyDAMO package come before those of static_data.xlsx
+model.parameterize(
+    static_data_xlsx=static_data_xlsx,
+    precipitation_mm_per_day=5,
+    pump_flow_rate=pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], authority),
+)
 print("Elapsed Time:", time.time() - start_time, "seconds")
 protected_basin_node_ids = apply_basin_level_overrides(model=model, basin_level_overrides=basin_level_overrides)
 
@@ -72,19 +78,6 @@ sync_parameterized_manning_basin_levels(
 assert model.outlet.static.df is not None
 model.outlet.static.df.max_flow_rate = model.outlet.static.df.flow_rate
 model.outlet.static.df.flow_rate = 100.0
-# %% Fixes
-assert model.pump.static.df is not None
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-14410"), "max_flow_rate"] = 5.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-W-11175"), "max_flow_rate"] = 1.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-H-10407"), "max_flow_rate"] = 5.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-13890"), "max_flow_rate"] = 2.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-10387"), "max_flow_rate"] = 1.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-H-10160"), "max_flow_rate"] = 5.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-A-11646"), "max_flow_rate"] = 1.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-W-11405"), "max_flow_rate"] = 1.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-D-11510"), "max_flow_rate"] = 5.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-H-18430"), "max_flow_rate"] = 5.0
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-W-11635"), "max_flow_rate"] = 3.0
 
 # %%
 # Write model

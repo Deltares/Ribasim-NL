@@ -7,6 +7,7 @@ from ribasim_nl.control import (
     mark_threshold_update_protected,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -86,12 +87,6 @@ for max_flow_rates in (outlet_max_flow_rate_coupled_by_node_id,):
             max_flow_rate,
         )
 outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
-pump_max_flow_rate_by_node_id = {
-    n("KGM-E-11350"): 20.0,  # Aanvoergemaal Dorkwerd
-    n("KGM-V-13440"): 7.5,  # Aanvoergemaal Kupers
-    n("KGM-V-13200"): 4.2,  # Aanvoergemaal Vennix
-    n("KGM-V-13140"): 1.92,  # Aanvoergemaal Ter Apelkanaal
-}
 ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID: dict[int, float] = {}
 ALWAYS_ON_PUMP_MAX_DOWNSTREAM_LEVEL: float = 99999.0
 ALWAYS_ON_PUMP_MIN_UPSTREAM_LEVEL_OFFSET: float = -1.0
@@ -710,32 +705,6 @@ add_controllers_to_uncontrolled_connector_nodes(
     level_threshold_range=LEVEL_THRESHOLD_RANGE,
 )
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-# Bestaande handmatige pompwaarden blijven leidend.
-pump_max_flow_rate_from_results = {
-    n("KGM-B-12710"): 2,  # Gemaal Breebaart; oude static flow_rate=0.00233
-    n("KGM-V-13889"): 1,  # Gemaal Wildervank; oude static flow_rate=0.383
-    n("KGM-V-11293"): 2,  # Gemaal Valthermond; oude static flow_rate=0.0917
-    n("KGM-H-10628"): 20,  # Gemaal Holtkamp; oude static flow_rate=0.267
-    n("KGM-D-11430"): 5,  # gekoppeld max=4.67, huidige max=2.67
-    n("KGM-V-11455"): 20,  # Aanvoergemaal Alteveer; oude static flow_rate=0.192
-    n("KGM-D-11490"): 1,  # gekoppeld max=0.92, huidige max=0.667
-    n("KGM-D-11610"): 2,  # Gemaal Haansvaart; oude static flow_rate=0.0833
-    n("KGM-O-11750"): 1,  # Gemaal Herleving; oude static flow_rate=0.3
-    n("KGM-V-13880"): 1,  # Gemaal Wildervank Sportterrein; oude static flow_rate=0.333
-    n("KGM-V-13476"): 1,  # Aanvoergemaal Veenhuizerstukken; oude static flow_rate=0.117
-    n("KGM-V-11535"): 1,  # Aanvoergemaal Nieuw Buinen-Hospers; oude static flow_rate=0.0267
-    n("KGM-V-11346"): 1,  # Aanvoergemaal Tweede Exloermond; oude static flow_rate=0.2
-}
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # %% Junctionfy!
 junctionify(model)
 
@@ -763,19 +732,14 @@ zero_aanvoer_node_ids = {
 zero_aanvoer_mask = aanvoer_outlet_mask & model.outlet.static.df.node_id.isin(zero_aanvoer_node_ids)
 model.outlet.static.df.loc[zero_aanvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
 
-for static_df, max_flow_rate_by_node_id in (
-    (model.outlet.static.df, outlet_max_flow_rate_by_node_id),
-    (model.pump.static.df, pump_max_flow_rate_by_node_id),
-):
-    assert static_df is not None
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    aanvoer_mask = (
-        static_df["control_state"].eq("aanvoer")
-        & static_df["node_id"].isin(aanvoer_only_node_ids)
-        & max_flow_rate.notna()
-    )
-    static_df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
-    static_df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
+max_flow_rate = model.outlet.static.df["node_id"].map(outlet_max_flow_rate_by_node_id)
+aanvoer_mask = (
+    model.outlet.static.df["control_state"].eq("aanvoer")
+    & model.outlet.static.df["node_id"].isin(aanvoer_only_node_ids)
+    & max_flow_rate.notna()
+)
+model.outlet.static.df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
+model.outlet.static.df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
 
 # Afvoer-cap: voorkom blokkades door te lage max_flow_rate in afvoer.
 node_type_by_id = model.node.df["node_type"].to_dict()
@@ -788,9 +752,10 @@ flow_demand_controlled_node_ids = set(
     .astype(int)
 )
 manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_from_results)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+package_pump_ids = pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], AUTHORITY).index
+protected_max_flow_rate_node_ids |= set(package_pump_ids)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

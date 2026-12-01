@@ -5,8 +5,9 @@ title: "HyDAMO data from GKW"
 The input models of the [gravity controlled](../workflow/gravity-controlled.qmd) water authorities are [lumped](../workflow/lumping.qmd) from HyDAMO data: the hydroobjects, which are the watercourses, and the structures on them.
 Most of that data was delivered by the water authorities in 2023 and 2024.
 The data of Brabantse Delta now comes from the national GKW-HyDAMO package ([#1075](https://github.com/Deltares/Ribasim-NL/issues/1075)), and the other authorities can follow.
-The `parameterized` stages of 9 authorities read from it too: `01_fix_model.py` names the structures after the objects with their code, and `02_prepare_model.py` takes the capacities of the pumping stations for `static_data_template.xlsx`, see `ribasim_nl.lumping.gkw_hydamo.pump_capacities`.
-Drents Overijsselse Delta has no codes in the package: its structures are named after the objects with their `nen3610id`, and its pumping stations get no capacity from it.
+The `parameterized` stages read from it too: `01_fix_model.py` of 9 authorities names the structures after the objects with their code, and the Pumps of all gravity controlled authorities get the capacity of the pumping station with their code, see `ribasim_nl.lumping.gkw_hydamo.pump_flow_rates`.
+The capacity in `static_data.xlsx` only counts for a Pump without one in the package, so the water authorities correct a capacity in the GkW.
+Drents Overijsselse Delta has no codes in the package: its structures have their `nen3610id` as code.
 
 ## The package
 
