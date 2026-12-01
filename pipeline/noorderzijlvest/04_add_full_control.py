@@ -39,16 +39,6 @@ n = model.node_id
 lk = model.link_id
 
 SCHUTVERLIES_FLOW_RATE_BY_NODE_ID = {}
-# Gaarkeuken supplies on the level of the Van Starkenborghkanaal with the relation of the Landelijk Sobek Model (LSM3),
-# and keeps its source limit on the Fryslân boezem, see https://github.com/Deltares/Ribasim-NL/issues/878
-GAARKEUKEN_OUTLET_NODE_ID = n("loc:216814,585025")
-GAARKEUKEN_LISTEN_NODE_ID = n("up:1460")  # Van Starkenborghkanaal
-GAARKEUKEN_MIN_UPSTREAM_LEVEL = -0.93
-GAARKEUKEN_CONTROL = [(-2.0, 24.0), (-1.0, 24.0), (-0.95, 10.0), (-0.94, 8.7), (-0.93, 0.0)]  # level [m+NAP], m3/s
-# Gaarkeukensluis: schutverlies
-GAARKEUKENSLUIS_NODE_ID = n("loc:216796,585120")
-GAARKEUKENSLUIS_FLOW_RATE = 0.1
-GAARKEUKENSLUIS_MAX_FLOW_RATE = 0.2
 OUTLET_FLOW_RATE_AFVOER_OVERRIDE_BY_NODE_ID = {
     n("KSL011"): 400.0,
     n("KSL027"): 9999.0,
@@ -80,29 +70,6 @@ EXCLUDE_NODES = {
     n("loc:229863,586135"),
     n("loc:235444,583009"),
 }
-
-
-def configure_gaarkeuken_control(model: Model) -> None:
-    """Control Gaarkeuken on the Van Starkenborghkanaal, and give the Gaarkeukensluis its schutverlies."""
-    levels, flow_rates = zip(*GAARKEUKEN_CONTROL, strict=True)
-    set_continuous_level_control(
-        model,
-        GAARKEUKEN_OUTLET_NODE_ID,
-        GAARKEUKEN_LISTEN_NODE_ID,
-        level=levels,
-        flow_rate=flow_rates,
-        min_upstream_level=GAARKEUKEN_MIN_UPSTREAM_LEVEL,
-        name="inlaat: Gaarkeuken",
-    )
-    assert model.outlet.static.df is not None
-    sluis_mask = model.outlet.static.df["node_id"].eq(GAARKEUKENSLUIS_NODE_ID)
-    if sluis_mask.sum() != 1:
-        raise ValueError(f"Expected one static row for Gaarkeukensluis {GAARKEUKENSLUIS_NODE_ID}")
-    model.outlet.static.df.loc[sluis_mask, ["flow_rate", "min_flow_rate", "max_flow_rate"]] = [
-        GAARKEUKENSLUIS_FLOW_RATE,
-        0.0,
-        GAARKEUKENSLUIS_MAX_FLOW_RATE,
-    ]
 
 
 # %%
@@ -414,8 +381,21 @@ aanvoer_max_flow_rate = model.outlet.static.df.loc[aanvoer_outlet_mask, "node_id
 )
 model.outlet.static.df.loc[aanvoer_outlet_mask, "max_flow_rate"] = aanvoer_max_flow_rate
 
-# Gaarkeuken apart overrulen met ContinuousControl.
-configure_gaarkeuken_control(model)
+# Gaarkeuken supplies on the level of the Van Starkenborghkanaal with the relation of the Landelijk Sobek Model (LSM3),
+# and keeps its source limit on the Fryslân boezem, see https://github.com/Deltares/Ribasim-NL/issues/878
+set_continuous_level_control(
+    model,
+    n("loc:216814,585025"),
+    n("up:1460"),  # Van Starkenborghkanaal
+    level=[-2.0, -1.0, -0.95, -0.94, -0.93],
+    flow_rate=[24.0, 24.0, 10.0, 8.7, 0.0],
+    min_upstream_level=-0.93,
+    name="inlaat: Gaarkeuken",
+)
+# and the Gaarkeukensluis passes its schutverlies
+gaarkeukensluis = model.outlet.static.df["node_id"].eq(n("loc:216796,585120"))
+assert gaarkeukensluis.sum() == 1, "Expected one static row for the Gaarkeukensluis"
+model.outlet.static.df.loc[gaarkeukensluis, ["flow_rate", "min_flow_rate", "max_flow_rate"]] = [0.1, 0.0, 0.2]
 
 # %% Junctionify(!)
 junctionify(model)
