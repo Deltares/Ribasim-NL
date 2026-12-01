@@ -248,13 +248,6 @@ def test_read_lake_waterways(tmp_path):
     assert waterways["main-route"].all()
     assert sorted(waterways.length.round(6).tolist()) == [20, 30, 50, 50, 50, 50, 50]
 
-    # canals are only read within their mask, and are split where they cross the fairways
-    canal_path = tmp_path / "canal.gpkg"
-    gpd.GeoDataFrame(geometry=[LineString([(80, -100), (80, 10)])], crs="EPSG:28992").to_file(canal_path)
-    waterways = read_lake_waterways(path, box(-10, -60, 110, 60), main_route, canal_path, box(70, -40, 90, 30))
-    assert waterways["main-route"].all()
-    assert sorted(waterways.length.round(6).tolist()) == [10, 20, 20, 30, 30, 40, 50, 50, 50, 50]
-
 
 def test_route_basin_links_detour():
     # the route along the network is much longer than the straight line, so the link is not routed

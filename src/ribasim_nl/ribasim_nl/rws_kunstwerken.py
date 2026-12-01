@@ -16,7 +16,7 @@ A structure in `PARALLEL_KWK` is next to another structure, between the same Bas
 the network. `5_model_netwerk` leaves it out, and `6_model_sturing` adds it.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from typing import Any, Literal, NamedTuple, cast
 
 import geopandas as gpd
@@ -144,12 +144,9 @@ NETWORK_NODE_TOLERANCE = 1.0  # m
 
 # Per Basin, by its key, an area beyond its basin area in which its links are routed, see
 # `ribasim_nl.flow_paths.rebuild_rws_junction_trees`. The Pr. Bernhardsluis and its omloopriool take water from the Waal
-# at Tiel, along the canal, to the locks 1.4 km from the Waal in the area of the Amsterdam-Rijnkanaal. The gemalen and
-# inlaten of Hollands Noorderkwartier at Den Oever are on the canal from the Zuiderhaven of the IJsselmeer to the
-# Den Oeversche Vaart, see #1061.
+# at Tiel, along the canal, to the locks 1.4 km from the Waal in the area of the Amsterdam-Rijnkanaal.
 ROUTING_AREAS = {
     NodeKey("Rijkswaterstaat", "Waal@3"): shapely.box(159400.0, 433200.0, 160300.0, 434900.0),
-    NodeKey("Rijkswaterstaat", "IJsselmeer@1"): shapely.box(131150.0, 548250.0, 132450.0, 548900.0),
 }
 
 
@@ -180,17 +177,6 @@ def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLE
         assert structure.xy is not None and line.distance(Point(structure.xy)) < 5.0, f"{code} is not in its chamber"
         chambers.append(line)
     return pd.concat([links, gpd.GeoDataFrame(geometry=chambers, crs=links.crs)], ignore_index=True)
-
-
-def line_along(lines: Iterable[LineString], start: Point, end: Point) -> LineString:
-    """The line from `start` to `end` along `lines` that connect end to end, such as waterways of OpenStreetMap."""
-    merged = shapely.line_merge(shapely.union_all(list(lines)))
-    assert isinstance(merged, LineString), f"Expected lines that connect end to end, got a {merged.geom_type}"
-    first, last = merged.project(start), merged.project(end)
-    part = shapely.ops.substring(merged, min(first, last), max(first, last))
-    assert isinstance(part, LineString) and part.length > 0, f"No line from {start} to {end}"
-    coords = list(part.coords) if first < last else list(part.coords)[::-1]
-    return shapely.remove_repeated_points(LineString([*start.coords, *coords, *end.coords]))
 
 
 def read_rating_curve(kwk_df: pd.DataFrame) -> tabulated_rating_curve.Static:

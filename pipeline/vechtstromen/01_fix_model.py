@@ -1,6 +1,5 @@
 # %%
 import inspect
-from pathlib import Path
 from typing import Any, cast
 
 import geopandas as gpd
@@ -14,7 +13,6 @@ from ribasim_nl.keys import KEY_COLUMN, NODE_ARGUMENTS
 from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.reset_static_tables import reset_static_tables
 from ribasim_nl.sanitize_node_table import sanitize_node_table
-from shapely import wkt
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points
@@ -32,7 +30,6 @@ model_edits_gpkg = cloud.joinpath(authority, "verwerkt/model_edits.gpkg")
 fix_user_data_gpkg = cloud.joinpath(authority, "verwerkt/fix_user_data.gpkg")
 hydamo_gpkg = cloud.joinpath(authority, "verwerkt/4_ribasim/hydamo.gpkg")
 areas_gpkg = cloud.joinpath(authority, "verwerkt/3_input/areas.gpkg")
-lhm_gemaal_gdb = cloud.joinpath(authority, "verwerkt", "1_ontvangen_data", "LHM20230418.gdb")
 wateraanvoer_shp = cloud.joinpath(authority, "verwerkt/1_ontvangen_data/wateraanvoergebieden_20250416/Wateraanvoer.shp")
 hws_model_dir = cloud.joinpath("Rijkswaterstaat/modellen/hws_2025_10_1")
 hws_model_toml = hws_model_dir / "hws.toml"
@@ -108,100 +105,6 @@ def merge_basin_pairs(model: Model, basin_pairs: list[tuple[int, int]], are_conn
 def reverse_links(model: Model, link_ids: list[int]) -> None:
     for link_id in link_ids:
         model.reverse_link(link_id=link_id)
-
-
-def read_lhm_structure_points(
-    gdb_path: Path,
-    crs,
-    layer_names: tuple[str, ...] = ("STUW", "SLUIS", "GEMAAL", "DUIKERSIFONHEVEL"),
-) -> gpd.GeoDataFrame:
-    structure_gdfs = []
-
-    for layer_name in layer_names:
-        df = gpd.read_file(gdb_path, layer=layer_name)
-        if "SHAPE" not in df.columns:
-            continue
-
-        shape_series = df["SHAPE"].astype("string")
-        mask = shape_series.notna()
-        if not mask.any():
-            continue
-
-        geometry = gpd.GeoSeries(shape_series.loc[mask].map(wkt.loads), crs=crs)
-
-        def to_point(geom: Any) -> Point:
-            return (
-                geom
-                if geom.geom_type == "Point"
-                else geom.interpolate(0.5, normalized=True)
-                if geom.geom_type == "LineString"
-                else geom.centroid
-            )
-
-        geometry = geometry.map(to_point)
-
-        structure_gdf = gpd.GeoDataFrame(
-            df.loc[mask, ["CODE", "NAAM"]].copy(),
-            geometry=geometry,
-            crs=crs,
-        )
-        structure_gdf["source_layer"] = layer_name
-        structure_gdfs.append(structure_gdf)
-
-    if not structure_gdfs:
-        return gpd.GeoDataFrame(columns=["CODE", "NAAM", "source_layer", "geometry"], geometry="geometry", crs=crs)
-
-    return gpd.GeoDataFrame(
-        pd.concat(structure_gdfs, ignore_index=True),
-        geometry="geometry",
-        crs=crs,
-    )
-
-
-def get_manning_nodes_near_structures(
-    model: Model,
-    structure_gdf: gpd.GeoDataFrame,
-    max_distance: float = 5,
-) -> tuple[list[int], list[int], pd.DataFrame]:
-    manning_gdf = model.node.df.loc[model.node.df["node_type"] == "ManningResistance"].copy()
-    manning_gdf.index.name = "node_id"
-    manning_gdf = manning_gdf.reset_index()
-    manning_gdf = gpd.GeoDataFrame(manning_gdf, geometry="geometry", crs=model.crs)
-
-    if manning_gdf.empty or structure_gdf.empty:
-        return [], [], pd.DataFrame(columns=["source_layer", "distance", "CODE", "NAAM", "target_node_type"])
-
-    nearest_gdf = gpd.sjoin_nearest(
-        manning_gdf[["node_id", "geometry"]],
-        structure_gdf[["source_layer", "CODE", "NAAM", "geometry"]],
-        how="left",
-        max_distance=max_distance,
-        distance_col="distance",
-    )
-    nearest_gdf = nearest_gdf.dropna(subset=["source_layer"])
-
-    if nearest_gdf.empty:
-        return [], [], pd.DataFrame(columns=["source_layer", "distance", "CODE", "NAAM", "target_node_type"])
-
-    nearest_gdf = nearest_gdf.sort_values(["distance"]).drop_duplicates(subset=["node_id"]).set_index("node_id")
-    nearest_gdf["target_node_type"] = nearest_gdf["source_layer"].map(
-        lambda layer: "Pump" if layer == "GEMAAL" else "Outlet"
-    )
-
-    pump_node_ids = nearest_gdf[nearest_gdf["source_layer"] == "GEMAAL"].index.to_list()
-    outlet_node_ids = nearest_gdf[nearest_gdf["source_layer"] != "GEMAAL"].index.to_list()
-
-    print(
-        "ManningResistance -> type fixes binnen "
-        f"{max_distance} m: Pump={len(pump_node_ids)}, Outlet={len(outlet_node_ids)}"
-    )
-    for node_id, row in nearest_gdf.sort_index().iterrows():
-        print(
-            f"node_id={node_id} -> {row['target_node_type']} "
-            f"(layer={row['source_layer']}, code={row['CODE']}, distance={row['distance']:.3f} m)"
-        )
-
-    return outlet_node_ids, pump_node_ids, nearest_gdf[["source_layer", "distance", "CODE", "NAAM", "target_node_type"]]
 
 
 def clean_basin_area_geometry(geometry, label: str, min_polygon_area: float = 1000.0):

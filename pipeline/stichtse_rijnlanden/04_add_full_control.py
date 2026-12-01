@@ -15,9 +15,8 @@ from ribasim_nl.control import (
     supply_area_polygon,
 )
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.layout import move_nodes
 from ribasim_nl.run_model import write_steady_state_scenarios
-from shapely.geometry import LineString, Point
+from shapely.geometry import Point
 
 from ribasim_nl import CloudStorage, Model
 
@@ -384,57 +383,6 @@ model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask,
 # %% Junctionfy(!)
 junctionify(model)
 
-
-def straight_link(model: Model, from_node_id: int, to_node_id: int) -> None:
-    """Make the only flow link from `from_node_id` to `to_node_id` straight.
-
-    It gets a vertex halfway, as straight links of two points are routed along the waterways later, see
-    07_add_dynamic_forcing.py.
-    """
-    links = model.link.df
-    (link_id,) = links.index[
-        (links.link_type == "flow") & (links.from_node_id == from_node_id) & (links.to_node_id == to_node_id)
-    ]
-    start, end = model.get_node(from_node_id).geometry, model.get_node(to_node_id).geometry
-    middle = LineString([start, end]).interpolate(0.5, normalized=True)
-    model.link.df.loc[[link_id], "geometry"] = gpd.GeoSeries(
-        [LineString([start, middle, end])], index=[link_id], crs=links.crs
-    )
-
-
-# Caspergouw without crossing links, see #913: the drains of Basin up:G3004 branch off a Junction on the straight line
-# to Caspargouw Stuw (ST3003), and its supplies join on a Junction on the straight line from Caspargauw Zemelen. The
-# connectors are moved apart at least the minimum distance of `tidy_layout`, so it leaves them in place.
-CASPARGOUW_STUW, CASPERGOUW_INLAAT = n("ST3003"), n("ow:H078553")
-(caspergouw_drain_junction,) = {model.upstream_node_id(CASPARGAUW), model.upstream_node_id(CASPARGOUW_STUW)}
-caspergouw_supply_junction = model.downstream_node_id(CASPARGAUW_ZEMELEN)
-assert caspergouw_supply_junction == model.downstream_node_id(CASPERGOUW_INLAAT)
-assert model.get_node_type(caspergouw_drain_junction) == model.get_node_type(caspergouw_supply_junction) == "Junction"
-assert model.upstream_node_id(caspergouw_drain_junction) == CASPERGOUW_BASIN
-assert model.downstream_node_id(caspergouw_supply_junction) == CASPERGOUW_BASIN
-caspergouw_locations = {
-    CASPARGOUW_STUW: Point(146254, 444077),
-    CASPARGAUW: Point(146262, 444089),
-    CASPARGAUW_ZEMELEN: Point(146240, 444103),
-    CASPERGOUW_INLAAT: Point(146238, 444121),
-}
-basin_point = model.get_node(CASPERGOUW_BASIN).geometry
-caspergouw_locations[caspergouw_drain_junction] = LineString(
-    [basin_point, caspergouw_locations[CASPARGOUW_STUW]]
-).interpolate(17.0)
-caspergouw_locations[caspergouw_supply_junction] = LineString(
-    [caspergouw_locations[CASPARGAUW_ZEMELEN], basin_point]
-).interpolate(0.5, normalized=True)
-move_nodes(model, caspergouw_locations)
-for from_node_id, to_node_id in (
-    (CASPERGOUW_BASIN, caspergouw_drain_junction),
-    (caspergouw_drain_junction, CASPARGOUW_STUW),
-    (caspergouw_drain_junction, CASPARGAUW),
-    (CASPARGAUW_ZEMELEN, caspergouw_supply_junction),
-    (CASPERGOUW_INLAAT, caspergouw_supply_junction),
-    (caspergouw_supply_junction, CASPERGOUW_BASIN),
-):
-    straight_link(model, from_node_id, to_node_id)
 
 aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
 

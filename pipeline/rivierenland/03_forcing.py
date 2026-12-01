@@ -17,7 +17,7 @@ from ribasim_nl.workflow import (
     set_manning_resistance_outside_bergend,
     write_and_run_forcing_model,
 )
-from shapely.geometry import Point, box
+from shapely.geometry import Point
 
 from ribasim_nl import CloudStorage, Model
 
@@ -28,9 +28,7 @@ base_model_versie = "2024_12_0"
 # connect with the GoodCloud
 cloud = CloudStorage()
 
-paths = WaterBoardPaths(
-    cloud, waterschap, base_model_versie, extra_waterways=(cloud.joinpath("Basisgegevens/GSK3E/gsk3e.gpkg"),)
-)
+paths = WaterBoardPaths(cloud, waterschap, base_model_versie)
 aanvoer_path = cloud.joinpath(waterschap, "aangeleverd/Na_levering/Wateraanvoer/Aanvoergebieden_detail.shp")
 
 
@@ -74,7 +72,6 @@ ribasim_param.set_aanvoer_flags(
     ribasim_model,
     str(aanvoer_path),
     processor,
-    aanvoer_enabled=True,
     basin_aanvoer_off=(n("Culemborg-West_dummy_id_45")),
 )
 # change the control of the outlet at Kinderdijk
@@ -84,9 +81,6 @@ ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df.node_id == n("GML_
 )
 
 categorize_nodes(ribasim_model)
-# # ribasim_param.add_discrete_control(ribasim_model, waterschap, default_level)
-# ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50)
 
 from_to_node_function_table = node_function_table(ribasim_model)
 
@@ -188,7 +182,4 @@ set_design_capacities(ribasim_model, from_to_node_function_table)
 
 set_flow_rate(ribasim_model.pump.static.df, [n("ow:WTG_145108")], 8.0)  # average flow rate in the winter
 
-# the outlets near Groesbeek drain via Germany into the Ooijpolder, so its links are routed through there, see #995
-write_and_run_forcing_model(
-    ribasim_model, paths, routing_areas={n("dummy_globalid_peilgebied_380"): box(192500, 420500, 199500, 428500)}
-)
+write_and_run_forcing_model(ribasim_model, paths)

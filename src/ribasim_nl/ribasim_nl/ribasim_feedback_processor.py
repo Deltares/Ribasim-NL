@@ -6,7 +6,6 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 from pandera.typing.geopandas import GeoDataFrame
-from pyproj import Proj, Transformer
 from ribasim.geometry.node import NodeSchema
 from shapely.geometry import LineString, Point
 
@@ -439,27 +438,6 @@ class RibasimFeedbackProcessor:
             )
         except Exception as e:
             logger.error(f"Error adjusting link: {e}")
-
-    def special_preprocessing_for_hollandse_delta(self) -> None:
-        p1 = Proj("epsg:4326")  # WGS84
-        p2 = Proj("epsg:28992")  # Rijksdriehoekstelsel
-        transformer = Transformer.from_proj(p1, p2)
-
-        def clean_coordinate(coord_str) -> float | None:
-            if pd.isna(coord_str):
-                return None
-            coord_str = str(coord_str).replace("°E", "").replace("°N", "").replace(",", ".")
-            return float(coord_str)
-
-        for index, row in self.df.iterrows():
-            if pd.notna(row["Coordinaat X"]) and pd.notna(row["Coordinaat Y"]):
-                lon_str = row["Coordinaat X"]
-                lat_str = row["Coordinaat Y"]
-                lon = clean_coordinate(lon_str)
-                lat = clean_coordinate(lat_str)
-                x, y = transformer.transform(lon, lat)
-                self.df.at[index, "Coordinaat X"] = x
-                self.df.at[index, "Coordinaat Y"] = y
 
     def save_feedback(self) -> None:
         self.df["Naam.1"] = self.name
