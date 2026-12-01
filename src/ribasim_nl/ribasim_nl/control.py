@@ -634,12 +634,17 @@ def add_control_functions_to_connector_nodes(
     return selected_nodes_df
 
 
-def supply_area_polygon(supply_areas_df: gpd.GeoDataFrame, area_name: str) -> Polygon:
+def supply_area_polygon(
+    supply_areas_df: gpd.GeoDataFrame, area_name: str, largest_part: bool = True
+) -> Polygon | MultiPolygon:
     """Polygon of a supply area (aanvoergebied), the largest part if it consists of multiple parts.
 
-    `supply_areas_df` is indexed by area name, possibly with multiple rows per area.
+    `supply_areas_df` is indexed by area name, possibly with multiple rows per area. With `largest_part` False, the
+    supply area is the union of all its rows, as it is.
     """
     polygon = supply_areas_df.loc[[area_name], "geometry"].union_all()
+    if not largest_part:
+        return polygon
     polygon = polygon.buffer(0).buffer(0)
 
     if isinstance(polygon, MultiPolygon):
@@ -1784,6 +1789,251 @@ def add_controllers_to_supply_area(
     )
 
     return node_functions_df
+
+
+def add_controllers_to_supply_areas(
+    model: Model,
+    supply_areas_df: gpd.GeoDataFrame,
+    ignore_intersecting_links: Mapping[str, list[int]],
+    largest_part: bool = True,
+    **kwargs,
+) -> dict[str, gpd.GeoDataFrame]:
+    """Add the controllers of supply areas (aanvoergebieden), one area after another.
+
+    :param supply_areas_df: the supply areas, indexed by their name
+    :param ignore_intersecting_links: per supply area, in the order in which they are added, the links crossing its
+        boundary that can be ignored, see `add_controllers_to_supply_area`
+    :param largest_part: take the largest part of a supply area of several parts, see `supply_area_polygon`
+    :param kwargs: the other arguments of `add_controllers_to_supply_area`, the same for all supply areas
+    :return: the node functions per supply area, see `add_controllers_to_supply_area`
+    """
+    missing = set(ignore_intersecting_links) - set(supply_areas_df.index)
+    assert not missing, f"Supply areas not in the supply areas file: {sorted(missing)}"
+    node_functions = {}
+    for area_name, links in ignore_intersecting_links.items():
+        print(f"Toevoegen {area_name}")
+        node_functions[area_name] = add_controllers_to_supply_area(
+            model=model,
+            polygon=supply_area_polygon(supply_areas_df, area_name, largest_part=largest_part),
+            ignore_intersecting_links=links,
+            **kwargs,
+        )
+    return node_functions
+
+
+# Outlets supply (aanvoer) at most this flow rate, and Outlets and Pumps that drain (afvoer) can pass at least this
+AANVOER_MAX_FLOW_RATE = 10.0  # m3/s
+AFVOER_MIN_MAX_FLOW_RATE = 10.0  # m3/s
+
+
+def flow_demand_controlled_node_ids(model: Model) -> set[int]:
+    """The nodes that a FlowDemand node controls."""
+    node_types = model.node.df["node_type"]
+    links = model.link.df
+    return set(links.loc[links["from_node_id"].map(node_types).eq("FlowDemand"), "to_node_id"].dropna().astype(int))
+
+
+def cap_supply_and_drain_flow_rates(
+    model: Model,
+    supply_nodes: Collection[int],
+    drain_nodes: Collection[int],
+    flow_control_nodes: Collection[int],
+    max_flow_rate_aanvoer: Mapping[int, float],
+    max_flow_rate_by_node_type: Mapping[str, Mapping[int, float]] | None = None,
+    protected_node_ids: Collection[int] = (),
+) -> None:
+    """Cap the flow rates of the control states `aanvoer` (supply) and `afvoer` (drainage) of Outlets and Pumps.
+
+    1. In supply, Outlets pass at most `AANVOER_MAX_FLOW_RATE` instead of their drainage capacity, and none where
+       `max_flow_rate_aanvoer` is 0.
+    2. The nodes that only supply, which are no drain or flow control nodes, get their flow rate of
+       `max_flow_rate_by_node_type` in supply.
+    3. In drainage, Outlets and Pumps with a flow rate can pass at least `AFVOER_MIN_MAX_FLOW_RATE`, so that a low
+       `max_flow_rate` does not block the drainage. This leaves alone the `protected_node_ids`, the nodes that a
+       FlowDemand controls and the nodes of `max_flow_rate_by_node_type`.
+    4. The nodes that only supply are closed in drainage.
+
+    :param supply_nodes: the supply nodes (inlaten)
+    :param drain_nodes: the drain nodes (uitlaten)
+    :param flow_control_nodes: the flow control nodes (doorlaten)
+    :param max_flow_rate_aanvoer: the maximum flow rate in supply by Outlet node ID, of which only 0 is used here
+    :param max_flow_rate_by_node_type: per node type, `Outlet` or `Pump`, the flow rates of nodes set by hand
+    :param protected_node_ids: other nodes of which the maximum flow rate in drainage is kept
+    """
+    max_flow_rate_by_node_type = max_flow_rate_by_node_type or {}
+    tables = {"Outlet": model.outlet.static.df, "Pump": model.pump.static.df}
+    assert set(max_flow_rate_by_node_type) <= set(tables), f"Unknown node types {set(max_flow_rate_by_node_type)}"
+    static_dfs = {node_type: df for node_type, df in tables.items() if df is not None}
+    supply_only = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
+    columns = ["flow_rate", "max_flow_rate"]
+
+    if (outlet_df := static_dfs.get("Outlet")) is not None:
+        aanvoer = outlet_df["control_state"] == "aanvoer"
+        outlet_df.loc[aanvoer, columns] = outlet_df.loc[aanvoer, columns].clip(upper=AANVOER_MAX_FLOW_RATE)
+        closed = {node_id for node_id, max_flow_rate in max_flow_rate_aanvoer.items() if max_flow_rate == 0}
+        outlet_df.loc[aanvoer & outlet_df["node_id"].isin(closed), columns] = 0.0
+
+    for node_type, max_flow_rate_by_node_id in max_flow_rate_by_node_type.items():
+        if (static_df := static_dfs.get(node_type)) is None:
+            continue
+        max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
+        mask = static_df["control_state"].eq("aanvoer") & static_df["node_id"].isin(supply_only) & max_flow_rate.notna()
+        static_df.loc[mask, "flow_rate"] = max_flow_rate[mask]
+        static_df.loc[mask, "max_flow_rate"] = max_flow_rate[mask]
+
+    protected = set(protected_node_ids) | flow_demand_controlled_node_ids(model)
+    for max_flow_rate_by_node_id in max_flow_rate_by_node_type.values():
+        protected.update(max_flow_rate_by_node_id)
+    for static_df in static_dfs.values():
+        mask = (
+            static_df["control_state"].eq("afvoer")
+            & static_df["flow_rate"].fillna(0).gt(0)
+            & ~static_df["node_id"].isin(protected)
+        )
+        static_df.loc[mask, "max_flow_rate"] = (
+            static_df.loc[mask, "max_flow_rate"].fillna(AFVOER_MIN_MAX_FLOW_RATE).clip(lower=AFVOER_MIN_MAX_FLOW_RATE)
+        )
+
+    for static_df in static_dfs.values():
+        mask = static_df["control_state"].eq("afvoer") & static_df["node_id"].isin(supply_only)
+        static_df.loc[mask, columns] = 0.0
+
+
+def set_static_values(
+    model: Model, static_df: pd.DataFrame | None, node_values: Mapping[int, float | str], column: str
+) -> None:
+    """Set a column of a static table for nodes, in all their control states.
+
+    Levels set this way are protected from the coupling, see `mark_level_update_protected`.
+    """
+    assert static_df is not None
+    for node_id, value in node_values.items():
+        mask = static_df["node_id"] == node_id
+        static_df.loc[mask, column] = value
+        if column in ("min_upstream_level", "max_downstream_level"):
+            mark_level_update_protected(static_df, mask, model=model)
+
+
+def set_max_flow_rate(static_df: pd.DataFrame | None, max_flow_rate_by_node_id: Mapping[int, float]) -> None:
+    """Set the flow_rate and max_flow_rate of nodes in all their control states."""
+    if static_df is None:
+        return
+    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
+    mask = max_flow_rate.notna()
+    static_df.loc[mask, "max_flow_rate"] = max_flow_rate[mask]
+    static_df.loc[mask, "flow_rate"] = max_flow_rate[mask]
+
+
+def combine_control_node_roles(
+    manual_supply_nodes: Iterable[int],
+    manual_drain_nodes: Iterable[int],
+    manual_flow_control_nodes: Iterable[int],
+    source_supply_nodes: Iterable[int] = (),
+    source_drain_nodes: Iterable[int] = (),
+    label: str = "bron",
+) -> tuple[list[int], list[int], list[int]]:
+    """Combine the roles of Outlets and Pumps given by hand with those of a source, such as a file of inlets.
+
+    A node has one role. Those given by hand come first: flow control, then supply, then drain. The source fills in the
+    nodes without a role given by hand: supply, then drain. The nodes of the source that have another role by hand are
+    printed.
+
+    :param label: the name of the source, for the print
+    :return: the supply, drain and flow control nodes
+    """
+    flow_control_nodes = list(dict.fromkeys(manual_flow_control_nodes))
+    supply_nodes = list(dict.fromkeys(i for i in manual_supply_nodes if i not in flow_control_nodes))
+    drain_nodes = list(dict.fromkeys(i for i in manual_drain_nodes if i not in flow_control_nodes + supply_nodes))
+    manual = set(flow_control_nodes + supply_nodes + drain_nodes)
+
+    source_supply_nodes = list(dict.fromkeys(source_supply_nodes))
+    source_drain_nodes = list(dict.fromkeys(source_drain_nodes))
+    for role, role_nodes in (("supply", source_supply_nodes), ("drain", source_drain_nodes)):
+        overruled = {
+            other: sorted(set(role_nodes) & set(other_nodes))
+            for other, other_nodes in (
+                ("flow_control", flow_control_nodes),
+                ("supply", supply_nodes),
+                ("drain", drain_nodes),
+            )
+            if other != role
+        }
+        print(f"{label} {role} overruled door handmatig: {overruled}")
+
+    source_supply_nodes = [i for i in source_supply_nodes if i not in manual]
+    source_drain_nodes = [i for i in source_drain_nodes if i not in manual and i not in source_supply_nodes]
+    return supply_nodes + source_supply_nodes, drain_nodes + source_drain_nodes, flow_control_nodes
+
+
+def add_discharge_supply_nodes(
+    model: Model,
+    discharge_supply_nodes: Mapping[int, Mapping[str, float]],
+    pump_node_ids: Collection[int] = (),
+    us_target_level_offset_supply: float = -0.04,
+    new_nodes_offset: float = 10,
+    demand_node_angle: int = 45,
+    demand_name_prefix: str = "inlaat",
+) -> None:
+    """Make nodes supply a demand with a FlowDemand, for summer and winter.
+
+    The nodes become Outlets, or Pumps if in `pump_node_ids`, with a `min_upstream_level` at the target level of their
+    upstream Basin plus `us_target_level_offset_supply`, and get a cyclic FlowDemand of priority 1.
+
+    :param discharge_supply_nodes: the demand [m3/s] by node ID, as a mapping with the keys `summer` and `winter`
+    :param pump_node_ids: the nodes that stay Pumps
+    """
+    node_table_df = get_node_table_with_from_to_node_ids(model, node_ids=list(discharge_supply_nodes.keys()))
+    node_types = model.node.df["node_type"]
+    summer_season_start: tuple[int, int] = (4, 1)
+    winter_season_start: tuple[int, int] = (10, 1)
+    time = [
+        datetime(2020, *summer_season_start),
+        datetime(2020, *winter_season_start),
+        datetime(2021, *summer_season_start),
+    ]
+
+    for node_id, demand in discharge_supply_nodes.items():
+        demand_summer = demand["summer"]
+        demand_winter = demand["winter"]
+        print(f"Adding supply_node {node_id}: summer={demand_summer} | winter={demand_winter}")
+        demand_str = str(demand_summer) if demand_summer == demand_winter else f"{demand_summer}/{demand_winter}"
+
+        us_target_level = _target_level(
+            model=model,
+            node_id=cast(int, node_table_df.at[node_id, "from_node_id"]),
+            target_level_column="meta_streefpeil",
+            node_types=node_types,
+            allow_missing=False,
+        )
+        assert us_target_level is not None
+        node_type, table = ("Pump", pump.Static) if node_id in pump_node_ids else ("Outlet", outlet.Static)
+        static = table(
+            min_upstream_level=[us_target_level + us_target_level_offset_supply],
+            flow_rate=[0],
+            min_flow_rate=[float("nan")],
+            max_flow_rate=[float("nan")],
+        )
+        model.update_node(node_id, node_type, [static])
+
+        demand_tables = [
+            flow_demand.Time(
+                time=time,
+                demand=[float(demand_summer), float(demand_winter), float(demand_summer)],
+                demand_priority=[1, 1, 1],
+            )
+        ]
+        node = model.get_node(node_id=node_id)
+        demand_node = model.flow_demand.add(
+            _offset_new_node(
+                node=node,
+                offset=new_nodes_offset,
+                angle=demand_node_angle,
+                name=f"{demand_name_prefix} {demand_str} [m3/s]",
+                cyclic_time=True,
+            ),
+            tables=demand_tables,
+        )
+        model.link.add(demand_node, node)
 
 
 def add_controllers_to_uncontrolled_connector_nodes(

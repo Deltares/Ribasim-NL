@@ -1,8 +1,9 @@
 # %%
 import geopandas as gpd
 from ribasim_nl.control import (
-    add_controllers_to_supply_area,
+    add_controllers_to_supply_areas,
     add_controllers_to_uncontrolled_connector_nodes,
+    cap_supply_and_drain_flow_rates,
     mark_level_update_protected,
     mark_threshold_update_protected,
 )
@@ -366,322 +367,67 @@ if len(conflicting_node_ids) > 0:
     ].sort_values(["node_id", "aanvoergebied"])
     raise ValueError(f"node_id values linked to multiple aanvoergebieden found:\n{conflicts.to_string(index=True)}")
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
+# sluit kieren smaller dan 2 m tussen de delen van een aanvoergebied
+aanvoergebieden_df.geometry = aanvoergebieden_df.buffer(1).buffer(-1)
 
 
 # %%
-# Hoogeveense Vaart
+# Toevoegen aanvoergebieden, met per gebied de links die de grens kruisen en die we kunnen negeren
 
-polygon = aanvoergebieden_df.loc[["Verl. Hoogeveense Vaart"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
+SUPPLY_AREA_IGNORE_LINKS = {
+    # Hoogeveense Vaart
+    "Verl. Hoogeveense Vaart": [],
+    "Borgerzijtak": [
+        lk("up:ow:OAF-H-01530", "ow:OAF-H-01530"),
+    ],
+    "Oldambt": [
+        lk("up:KIN-O-18170", "ow:OAF-O-00807"),
+        # up:KIN-O-18170 > ow:OAF-O-00807: Sifon onder Winschoterdiep
+    ],
+    "TAK": [],
+    "Fiemel/Westerwolde": [
+        lk("ow:OAF-O-02682", "up:KAF-W-12346"),
+        lk("up:KST-O-17530", "ow:OAF-O-02682"),
+    ],
+    "Küpers": [
+        lk("ow:OAF-E-00812", "up:KIN-D-15060"),
+        lk("up:ow:OAF-V-01499", "ow:OAF-V-01499"),
+        lk("up:KDU-V-02117", "ow:OAF-V-01998"),
+        # ow:OAF-E-00812 > up:KIN-D-15060: Manning richting Winschoterdiep
+        # up:ow:OAF-V-01499 > ow:OAF-V-01499: Manning richting Wildervanckkanaal
+        # up:KDU-V-02117 > ow:OAF-V-01998: Manning richting Pekel Aa
+    ],
+    "Vennix": [],
+    "Drentse Aa": [
+        lk("up:ow:OAF-A-01252", "ow:OAF-A-01252"),
+    ],
+    "Zuidlaardermeer/Winschoterdiep": [
+        lk("up:KIN-H-10014", "ow:OAF-E-00326"),
+        lk("up:KIN-H-10006", "ow:OAF-E-00064"),
+        lk("up:KDU-E-00514", "ow:OAF-E-00443"),
+        # up:KIN-H-10014 > ow:OAF-E-00326: Manning Drentsche Diep
+        # up:KIN-H-10006 > ow:OAF-E-00064: Manning Winschoterdiep
+        # up:KDU-E-00514 > ow:OAF-E-00443: Manning Winschoterdiep
+    ],
+    "Duurswold": [
+        lk("ow:OAF-D-05075", "up:KGM-D-11400"),
+        # ow:OAF-D-05075 > up:KGM-D-11400: sifon onder Eemskanaal, dus helemaal prima
+    ],
+}
 
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-
-# %%
-# Borgerzijtak
-
-polygon = aanvoergebieden_df.loc[["Borgerzijtak"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("up:ow:OAF-H-01530", "ow:OAF-H-01530")]
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-
-# %%
-# Oldambt
-
-polygon = aanvoergebieden_df.loc[["Oldambt"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("up:KIN-O-18170", "ow:OAF-O-00807")]
-# up:KIN-O-18170 > ow:OAF-O-00807: Sifon onder Winschoterdiep
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# TAK
-
-polygon = aanvoergebieden_df.loc[["TAK"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# Fiemel/Westerwolde
-
-polygon = aanvoergebieden_df.loc[["Fiemel/Westerwolde"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("ow:OAF-O-02682", "up:KAF-W-12346"), lk("up:KST-O-17530", "ow:OAF-O-02682")]
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {n("KSL-E-11000"): 1.0}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-
-# %%
-# Küpers
-
-polygon = aanvoergebieden_df.loc[["Küpers"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("ow:OAF-E-00812", "up:KIN-D-15060"),
-    lk("up:ow:OAF-V-01499", "ow:OAF-V-01499"),
-    lk("up:KDU-V-02117", "ow:OAF-V-01998"),
-]
-# ow:OAF-E-00812 > up:KIN-D-15060: Manning richting Winschoterdiep
-# up:ow:OAF-V-01499 > ow:OAF-V-01499: Manning richting Wildervanckkanaal
-# up:KDU-V-02117 > ow:OAF-V-01998: Manning richting Pekel Aa
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# Vennix
-
-polygon = aanvoergebieden_df.loc[["Vennix"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# Drentse Aa
-
-polygon = aanvoergebieden_df.loc[["Drentse Aa"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("up:ow:OAF-A-01252", "ow:OAF-A-01252")]
-# ###: beschrijving
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# Zuidlaardermeer/Winschoterdiep
-
-polygon = aanvoergebieden_df.loc[["Zuidlaardermeer/Winschoterdiep"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("up:KIN-H-10014", "ow:OAF-E-00326"),
-    lk("up:KIN-H-10006", "ow:OAF-E-00064"),
-    lk("up:KDU-E-00514", "ow:OAF-E-00443"),
-]
-# up:KIN-H-10014 > ow:OAF-E-00326: Manning Drentsche Diep
-# up:KIN-H-10006 > ow:OAF-E-00064: Manning Winschoterdiep
-# up:KDU-E-00514 > ow:OAF-E-00443: Manning Winschoterdiep
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    flow_control_nodes=flow_control_nodes,
-    supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    level_threshold_range=LEVEL_THRESHOLD_RANGE,
-)
-
-# %%
-# Duurswold
-
+# geen aanvoer vanuit de Eems (i.v.m. zout), in Duurswold
 node_ids = [n("KIN-D-15020"), n("KIN-D-15010"), n("KIN-D-15100"), n("KSL-D-00001"), n("KSL-D-00002")]
-model.outlet.static.df.loc[model.outlet.static.df.node_id.isin(node_ids), "flow_rate"] = (
-    0  # geen aanvoer vanuit de Eems (i.v.m. zout)
-)
+model.outlet.static.df.loc[model.outlet.static.df.node_id.isin(node_ids), "flow_rate"] = 0
 
-polygon = aanvoergebieden_df.loc[["Duurswold"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("ow:OAF-D-05075", "up:KGM-D-11400")]
-# ow:OAF-D-05075 > up:KGM-D-11400: sifon onder Eemskanaal, dus helemaal prima
-
-# doorspoeling (op uitlaten)
-flushing_nodes = {}
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
+add_controllers_to_supply_areas(
+    model,
+    aanvoergebieden_df,
+    SUPPLY_AREA_IGNORE_LINKS,
+    largest_part=False,
     exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
     drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
+    # doorspoeling (op uitlaten), in Fiemel/Westerwolde
+    flushing_nodes={n("KSL-E-11000"): 1.0},
     flow_control_nodes=flow_control_nodes,
     supply_nodes=supply_nodes,
     is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
@@ -750,59 +496,15 @@ for node_id, min_flow_rate in MIN_FLOW_RATE_BY_NODE_ID.items():
 
 configure_always_on_pumps(model)
 
-aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
-
-# Aanvoer-cap: doorlaten/inlaten mogen in aanvoer niet de hoge afvoercapaciteit gebruiken.
-aanvoer_outlet_mask = model.outlet.static.df.control_state == "aanvoer"
-model.outlet.static.df.loc[aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]] = model.outlet.static.df.loc[
-    aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]
-].clip(upper=10.0)
-zero_aanvoer_node_ids = {
-    node_id for node_id, max_flow_rate in outlet_max_flow_rate_aanvoer_by_node_id.items() if max_flow_rate == 0
-}
-zero_aanvoer_mask = aanvoer_outlet_mask & model.outlet.static.df.node_id.isin(zero_aanvoer_node_ids)
-model.outlet.static.df.loc[zero_aanvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
-
-for static_df, max_flow_rate_by_node_id in (
-    (model.outlet.static.df, outlet_max_flow_rate_by_node_id),
-    (model.pump.static.df, pump_max_flow_rate_by_node_id),
-):
-    assert static_df is not None
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    aanvoer_mask = (
-        static_df["control_state"].eq("aanvoer")
-        & static_df["node_id"].isin(aanvoer_only_node_ids)
-        & max_flow_rate.notna()
-    )
-    static_df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
-    static_df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
-
-# Afvoer-cap: voorkom blokkades door te lage max_flow_rate in afvoer.
-node_type_by_id = model.node.df["node_type"].to_dict()
-flow_demand_controlled_node_ids = set(
-    model.link.df.loc[
-        model.link.df["from_node_id"].map(node_type_by_id).eq("FlowDemand"),
-        "to_node_id",
-    ]
-    .dropna()
-    .astype(int)
+cap_supply_and_drain_flow_rates(
+    model,
+    supply_nodes,
+    drain_nodes,
+    flow_control_nodes,
+    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
+    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
+    protected_node_ids={*EXCLUDE_NODES, *pump_max_flow_rate_from_results},
 )
-manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_from_results)
-protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    assert static_df is not None
-    afvoer_mask = (
-        static_df["control_state"].eq("afvoer")
-        & static_df["flow_rate"].fillna(0).gt(0)
-        & ~static_df["node_id"].isin(protected_max_flow_rate_node_ids)
-    )
-    static_df.loc[afvoer_mask, "max_flow_rate"] = static_df.loc[afvoer_mask, "max_flow_rate"].fillna(10).clip(lower=10)
-
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    afvoer_mask = static_df["control_state"].eq("afvoer") & static_df["node_id"].isin(aanvoer_only_node_ids)
-    static_df.loc[afvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
 
 # %%
 # Dorkwerd apart overrulen: stuur op de Manning-keten, begrens lokaal op 0.63 m.

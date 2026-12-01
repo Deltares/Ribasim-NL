@@ -1,24 +1,21 @@
 # %%
 
 import math
-from collections.abc import Mapping
 from datetime import datetime
 from typing import cast
 
 import geopandas as gpd
-from ribasim.nodes import flow_demand, outlet
 from ribasim_nl.control import (
-    _offset_new_node,
-    _target_level,
-    add_controllers_to_supply_area,
+    add_controllers_to_supply_areas,
     add_controllers_to_supply_nodes,
     add_controllers_to_uncontrolled_connector_nodes,
+    add_discharge_supply_nodes,
+    cap_supply_and_drain_flow_rates,
     get_node_table_with_from_to_node_ids,
     mark_level_update_protected,
 )
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.run_model import write_steady_state_scenarios
-from shapely.geometry import MultiPolygon
 
 from ribasim_nl import CloudStorage, Model
 
@@ -383,89 +380,6 @@ flow_control_nodes = [
 ]
 
 
-def add_discharge_supply_nodes(
-    discharge_supply_nodes: Mapping[int, Mapping[str, float]],
-    us_target_level_offset_supply: float = -0.04,
-    new_nodes_offset: float = 10,
-    demand_node_angle: int = 45,
-    demand_name_prefix: str = "inlaat",
-):
-    # get tables and nodes
-    node_table_df = get_node_table_with_from_to_node_ids(model, node_ids=list(discharge_supply_nodes.keys()))
-    node_types = model.node.df["node_type"]
-
-    # demand parameters
-    summer_season_start: tuple[int, int] = (4, 1)
-    winter_season_start: tuple[int, int] = (10, 1)
-    time = [
-        datetime(2020, *summer_season_start),
-        datetime(2020, *winter_season_start),
-        datetime(2021, *summer_season_start),
-    ]
-
-    for node_id, demand in discharge_supply_nodes.items():
-        print(node_id)
-        demand_flow_rate_summer = demand["summer"]
-        demand_flow_rate_winter = demand["winter"]
-
-        print(f"Adding supply_node {node_id}: summer={demand_flow_rate_summer} | winter={demand_flow_rate_winter}")
-        demand_flow_str = (
-            str(demand_flow_rate_summer)
-            if demand_flow_rate_summer == demand_flow_rate_winter
-            else f"{demand_flow_rate_summer}/{demand_flow_rate_winter}"
-        )
-
-        # update static table
-        us_target_level = _target_level(
-            model=model,
-            node_id=cast(int, node_table_df.at[node_id, "from_node_id"]),
-            target_level_column="meta_streefpeil",
-            node_types=node_types,
-            allow_missing=False,
-        )
-        assert us_target_level is not None
-
-        model.update_node(
-            node_id,
-            "Outlet",
-            [
-                outlet.Static(
-                    min_upstream_level=[us_target_level + us_target_level_offset_supply],
-                    flow_rate=[0],
-                    min_flow_rate=[float("nan")],
-                    max_flow_rate=[float("nan")],
-                )
-            ],
-        )
-
-        # demand parameters
-        demand_node_name = f"{demand_name_prefix} {demand_flow_str} [m3/s]"
-        demand_tables = [
-            flow_demand.Time(
-                time=time,
-                demand=[
-                    float(demand_flow_rate_summer),
-                    float(demand_flow_rate_winter),
-                    float(demand_flow_rate_summer),
-                ],
-                demand_priority=[1, 1, 1],
-            )
-        ]
-        cyclic = True
-        node = model.get_node(node_id=node_id)
-        demand_node = model.flow_demand.add(
-            _offset_new_node(
-                node=node,
-                offset=new_nodes_offset,
-                angle=demand_node_angle,
-                name=demand_node_name,
-                cyclic_time=cyclic,
-            ),
-            tables=demand_tables,
-        )
-        model.link.add(demand_node, node)
-
-
 # %%
 assert model.outlet.static.df is not None
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
@@ -710,583 +624,182 @@ model.pump.static.df.loc[model.pump.static.df.node_id == n("204GRW"), "flow_rate
 
 
 # %%
-# Toevoegen Mierlo
+# Toevoegen aanvoergebieden, met per gebied de links die de grens kruisen en die we kunnen negeren
 
-polygon = aanvoergebieden_df.loc[["Mierlo"], "geometry"].union_all()
+SUPPLY_AREA_IGNORE_LINKS = {
+    "Mierlo": [
+        lk("2342655", "up:2343"),
+        lk("2340643", "up:2342570"),
+        lk("2341056", "up:234SLO"),
+        lk("2340606", "up:ow:2342340"),
+        lk("2340650", "up:2342655"),
+        lk("2340556", "up:2344550"),
+        lk("2340572", "up:2344550"),
+        lk("2341105", "up:234BUY"),
+        lk("2343870", "up:234BUY"),
+        lk("up:2030230___3", "2030230___3"),
+        lk("up:2340589", "2340589"),
+        lk("up:2340441", "2340441"),
+        lk("up:2343", "2345"),
+        lk("up:2341070", "2341070"),
+    ],
+    "Leijgraaf": [
+        lk("2052", "up:2050229"),
+        lk("2040546", "up:204E"),
+        lk("2270181", "up:2011065___1"),
+        lk("2040398", "up:204BK"),
+        lk("2320026", "up:232HAM"),
+        lk("2110656", "up:211BMD"),
+        lk("2110915", "up:2110631"),
+        lk("2110664", "up:2040903"),
+        lk("ow:2113865", "up:ow:2011330"),
+        lk("up:2052", "2052"),
+        lk("up:2040474", "2040474"),
+        lk("up:2110692", "2110692"),
+        lk("up:2040524", "2040524"),
+        lk("up:2110597", "2110597"),
+        lk("up:2040546", "2040849"),
+        lk("up:2110909", "2110909"),
+        lk("up:2110514", "2110514"),
+        lk("up:2040398", "2040398"),
+        lk("up:2343", "2345"),
+        lk("up:ow:2113865", "ow:2113865"),
+        lk("2040667", "up:204D"),
+    ],
+    "Hurkske/Aa": [
+        lk("2050175", "up:ow:2011330"),
+        lk("2011270___3", "up:ow:2011330"),
+        lk("2300025", "up:2010992"),
+        lk("2016", "up:2010630"),
+        lk("ow:2010580", "up:2010630"),
+        lk("2010048", "up:201EPD"),
+        lk("2270181", "up:2011065___1"),
+        lk("2230024", "up:201B"),
+        lk("2180009", "up:201B"),
+        lk("2320026", "up:232HAM"),
+        lk("ow:2113865", "up:ow:2011330"),
+        lk("up:2010048", "2010048"),
+        lk("up:2130024", "2130024"),
+        lk("up:2230024", "2230024"),
+        lk("up:2180009", "2180009"),
+        lk("up:ow:2113865", "ow:2113865"),
+    ],
+    # Z-W West (Zuid-Willemsvaart West)
+    "Z-W West": [
+        lk("2050175", "up:ow:2011330"),
+        lk("2011270___3", "up:ow:2011330"),
+        lk("2170131", "up:217J"),
+        lk("ow:2171320", "up:2170674"),
+        lk("2345", "up:ow:2343550"),
+        lk("2170228", "up:217FA"),
+        lk("2170184", "up:217FA"),
+        lk("2170097", "up:217EJ"),
+        lk("2170697", "up:2170131"),
+        lk("up:2170228", "2170228"),
+        lk("up:2170097", "2170097"),
+        lk("up:2343", "2345"),
+    ],
+    "Bakelse Aa": [
+        lk("2610884", "up:ow:2614050"),
+        lk("2613715", "up:ow:2614050"),
+        lk("2610781", "up:261BF"),
+        lk("2751015___1", "up:275F"),
+        lk("2751488", "up:275F"),
+        lk("2750346", "up:2751488"),
+        lk("up:2610884", "2610884"),
+        lk("up:2750399", "2750399"),
+    ],
+    "Peelsche Loop": [
+        lk("2110099", "up:2110005"),
+        lk("up:2110099", "2110099"),
+    ],
+    "Neerkant": [
+        lk("2751", "up:275JB"),
+        lk("2790002", "up:279H"),
+        lk("2920028", "up:292C"),
+        lk("up:2790002", "2790002"),
+        lk("up:2870108", "2870108"),
+    ],
+    "Someren": [
+        lk("2940212", "up:294E"),
+        lk("2940153", "up:294E"),
+        lk("2940189", "up:294C"),
+        lk("2940205", "up:294C"),
+    ],
+    "Helmond": [
+        lk("2740007", "up:201M"),
+        lk("2341105", "up:234BUY"),
+        lk("2343870", "up:234BUY"),
+        lk("up:2030230___3", "2030230___3"),
+    ],
+    # Whkanaal (Wilhelminakanaal)
+    "Whkanaal": [
+        lk("2340718", "up:234BKS"),
+        lk("2342655", "up:2343"),
+        lk("2340746", "up:2343090"),
+        lk("2340750", "up:2343090"),
+        lk("up:2340739", "2340739"),
+        lk("up:2340728", "2340728"),
+        lk("up:2341070", "2341070"),
+        lk("2170131", "up:217J"),
+        lk("2170097", "up:217EJ"),
+        lk("2170697", "up:2170131"),
+        lk("up:2170097", "2170097"),
+    ],
+    "Maaskant-Oost": [
+        lk("1070370", "up:107P03"),
+        lk("1080529", "up:108GAR"),
+        lk("1070413", "up:108KAM"),
+        lk("1102", "up:108FB"),
+        lk("1070417", "up:107EBS"),
+        lk("201NLR", "up:205BEU"),
+        lk("1070039", "up:107P14"),
+        lk("1100047", "up:1101330___1"),
+        lk("1100122", "up:1101330___1"),
+        lk("1140125", "up:114AQS"),
+        lk("1140532", "up:114AQS"),
+        lk("1140047", "up:1140521"),
+        lk("1070231", "up:107P08"),
+        lk("1070271", "up:107P08"),
+        lk("1090085", "up:1090038"),
+        lk("1142560", "up:1142610"),
+        lk("up:1100122", "1100122"),
+        lk("up:1100122", "1102"),
+        lk("up:1140037", "1140037"),
+        lk("up:1070231", "1070231"),
+        lk("up:1140532", "1140532"),
+        lk("up:1070039", "1070039"),
+        lk("up:1140146", "1140146"),
+        lk("up:1080529", "1080529"),
+        lk("up:1080371", "1080371"),
+        lk("up:1145950___1", "1145950___1"),
+        lk("up:1101410___1", "1101410___1"),
+    ],
+    "Maaskant-West": [],
+    "Maaskant-Midden": [
+        lk("1087610___2", "up:1080970"),
+        lk("2052", "up:2050229"),
+        lk("2010048", "up:201EPD"),
+        lk("1087515___5", "up:1087610___2"),
+        lk("1012", "up:1010401"),
+        lk("1030273", "up:102CLS"),
+        lk("1040669", "up:1041980"),
+        lk("ow:1041060", "up:1041980"),
+        lk("1041470___1", "up:1041980"),
+        lk("ow:1048400@3", "up:1010401"),
+        lk("ow:1048300", "up:ow:1048400@2"),
+        lk("up:1040582", "1040582"),
+        lk("up:1040690", "1040690"),
+        lk("up:1040669", "1040669"),
+        lk("up:1040395", "1040395"),
+    ],
+}
 
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2342655", "up:2343"),
-    lk("2340643", "up:2342570"),
-    lk("2341056", "up:234SLO"),
-    lk("2340606", "up:ow:2342340"),
-    lk("2340650", "up:2342655"),
-    lk("2340556", "up:2344550"),
-    lk("2340572", "up:2344550"),
-    lk("2341105", "up:234BUY"),
-    lk("2343870", "up:234BUY"),
-    lk("up:2030230___3", "2030230___3"),
-    lk("up:2340589", "2340589"),
-    lk("up:2340441", "2340441"),
-    lk("up:2343", "2345"),
-    lk("up:2341070", "2341070"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
+add_controllers_to_supply_areas(
+    model,
+    aanvoergebieden_df,
+    SUPPLY_AREA_IGNORE_LINKS,
     exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-# %%
-# Toevoegen Leijgraaf
-
-polygon = aanvoergebieden_df.loc[["Leijgraaf"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2052", "up:2050229"),
-    lk("2040546", "up:204E"),
-    lk("2270181", "up:2011065___1"),
-    lk("2040398", "up:204BK"),
-    lk("2320026", "up:232HAM"),
-    lk("2110656", "up:211BMD"),
-    lk("2110915", "up:2110631"),
-    lk("2110664", "up:2040903"),
-    lk("ow:2113865", "up:ow:2011330"),
-    lk("up:2052", "2052"),
-    lk("up:2040474", "2040474"),
-    lk("up:2110692", "2110692"),
-    lk("up:2040524", "2040524"),
-    lk("up:2110597", "2110597"),
-    lk("up:2040546", "2040849"),
-    lk("up:2110909", "2110909"),
-    lk("up:2110514", "2110514"),
-    lk("up:2040398", "2040398"),
-    lk("up:2343", "2345"),
-    lk("up:ow:2113865", "ow:2113865"),
-    lk("2040667", "up:204D"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-# %%
-# Toevoegen Hurkske/Aa
-
-polygon = aanvoergebieden_df.loc[["Hurkske/Aa"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2050175", "up:ow:2011330"),
-    lk("2011270___3", "up:ow:2011330"),
-    lk("2300025", "up:2010992"),
-    lk("2016", "up:2010630"),
-    lk("ow:2010580", "up:2010630"),
-    lk("2010048", "up:201EPD"),
-    lk("2270181", "up:2011065___1"),
-    lk("2230024", "up:201B"),
-    lk("2180009", "up:201B"),
-    lk("2320026", "up:232HAM"),
-    lk("ow:2113865", "up:ow:2011330"),
-    lk("up:2010048", "2010048"),
-    lk("up:2130024", "2130024"),
-    lk("up:2230024", "2230024"),
-    lk("up:2180009", "2180009"),
-    lk("up:ow:2113865", "ow:2113865"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-# %%
-# Toevoegen Z-W West (Zuid-Willemsvaart West)
-
-polygon = aanvoergebieden_df.loc[["Z-W West"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2050175", "up:ow:2011330"),
-    lk("2011270___3", "up:ow:2011330"),
-    lk("2170131", "up:217J"),
-    lk("ow:2171320", "up:2170674"),
-    lk("2345", "up:ow:2343550"),
-    lk("2170228", "up:217FA"),
-    lk("2170184", "up:217FA"),
-    lk("2170097", "up:217EJ"),
-    lk("2170697", "up:2170131"),
-    lk("up:2170228", "2170228"),
-    lk("up:2170097", "2170097"),
-    lk("up:2343", "2345"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-
-# %%
-# Toevoegen Bakelse Aa
-
-polygon = aanvoergebieden_df.loc[["Bakelse Aa"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2610884", "up:ow:2614050"),
-    lk("2613715", "up:ow:2614050"),
-    lk("2610781", "up:261BF"),
-    lk("2751015___1", "up:275F"),
-    lk("2751488", "up:275F"),
-    lk("2750346", "up:2751488"),
-    lk("up:2610884", "2610884"),
-    lk("up:2750399", "2750399"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-# %%
-# Toevoegen Peelsche Loop
-
-polygon = aanvoergebieden_df.loc[["Peelsche Loop"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [lk("2110099", "up:2110005"), lk("up:2110099", "2110099")]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-# %%
-# Toevoegen Neerkant
-
-polygon = aanvoergebieden_df.loc[["Neerkant"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2751", "up:275JB"),
-    lk("2790002", "up:279H"),
-    lk("2920028", "up:292C"),
-    lk("up:2790002", "2790002"),
-    lk("up:2870108", "2870108"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-
-# %%
-# Toevoegen Someren
-
-polygon = aanvoergebieden_df.loc[["Someren"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2940212", "up:294E"),
-    lk("2940153", "up:294E"),
-    lk("2940189", "up:294C"),
-    lk("2940205", "up:294C"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-# %%
-# Toevoegen Helmond
-
-polygon = aanvoergebieden_df.loc[["Helmond"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2740007", "up:201M"),
-    lk("2341105", "up:234BUY"),
-    lk("2343870", "up:234BUY"),
-    lk("up:2030230___3", "2030230___3"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-
-# %%
-# Toevoegen Whkanaal (Wilhelminakanaal)
-
-polygon = aanvoergebieden_df.loc[["Whkanaal"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("2340718", "up:234BKS"),
-    lk("2342655", "up:2343"),
-    lk("2340746", "up:2343090"),
-    lk("2340750", "up:2343090"),
-    lk("up:2340739", "2340739"),
-    lk("up:2340728", "2340728"),
-    lk("up:2341070", "2341070"),
-    lk("2170131", "up:217J"),
-    lk("2170097", "up:217EJ"),
-    lk("2170697", "up:2170131"),
-    lk("up:2170097", "2170097"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-
-# %%
-# Toevoegen Maaskant-Oost
-
-polygon = aanvoergebieden_df.loc[["Maaskant-Oost"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("1070370", "up:107P03"),
-    lk("1080529", "up:108GAR"),
-    lk("1070413", "up:108KAM"),
-    lk("1102", "up:108FB"),
-    lk("1070417", "up:107EBS"),
-    lk("201NLR", "up:205BEU"),
-    lk("1070039", "up:107P14"),
-    lk("1100047", "up:1101330___1"),
-    lk("1100122", "up:1101330___1"),
-    lk("1140125", "up:114AQS"),
-    lk("1140532", "up:114AQS"),
-    lk("1140047", "up:1140521"),
-    lk("1070231", "up:107P08"),
-    lk("1070271", "up:107P08"),
-    lk("1090085", "up:1090038"),
-    lk("1142560", "up:1142610"),
-    lk("up:1100122", "1100122"),
-    lk("up:1100122", "1102"),
-    lk("up:1140037", "1140037"),
-    lk("up:1070231", "1070231"),
-    lk("up:1140532", "1140532"),
-    lk("up:1070039", "1070039"),
-    lk("up:1140146", "1140146"),
-    lk("up:1080529", "1080529"),
-    lk("up:1080371", "1080371"),
-    lk("up:1145950___1", "1145950___1"),
-    lk("up:1101410___1", "1101410___1"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-# %%
-# Toevoegen Maaskant-West
-
-polygon = aanvoergebieden_df.loc[["Maaskant-West"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    add_supply_nodes=False,
-)
-
-
-# %%
-# Toevoegen Maaskant-Midden
-
-polygon = aanvoergebieden_df.loc[["Maaskant-Midden"], "geometry"].union_all()
-
-# kleine buffer om scheurtjes te dichten; kies schaal passend bij je CRS!
-polygon = polygon.buffer(0).buffer(0)
-
-if isinstance(polygon, MultiPolygon):
-    polygon = max(polygon.geoms, key=lambda g: g.area)
-
-
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = [
-    lk("1087610___2", "up:1080970"),
-    lk("2052", "up:2050229"),
-    lk("2010048", "up:201EPD"),
-    lk("1087515___5", "up:1087610___2"),
-    lk("1012", "up:1010401"),
-    lk("1030273", "up:102CLS"),
-    lk("1040669", "up:1041980"),
-    lk("ow:1041060", "up:1041980"),
-    lk("1041470___1", "up:1041980"),
-    lk("ow:1048400@3", "up:1010401"),
-    lk("ow:1048300", "up:ow:1048400@2"),
-    lk("up:1040582", "1040582"),
-    lk("up:1040690", "1040690"),
-    lk("up:1040669", "1040669"),
-    lk("up:1040395", "1040395"),
-]
-
-# toevoegen sturing
-add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
     drain_nodes=drain_nodes,
     flushing_nodes=flushing_nodes,
     supply_nodes=supply_nodes,
@@ -1311,7 +824,7 @@ model.outlet.static.df.loc[mask, "max_flow_rate"] = 0
 # %% Toevoegen sturing op inlaten
 
 # add discharge supply nodes -> no control, but flow-demand-node
-add_discharge_supply_nodes(discharge_supply_nodes=discharge_supply_nodes)
+add_discharge_supply_nodes(model, discharge_supply_nodes)
 
 # add level supply nodes -> discrete control, no flow-demand
 add_controllers_to_supply_nodes(
@@ -1446,58 +959,15 @@ model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask,
 # %% Junctionfy(!)
 junctionify(model)
 
-aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
-
-# Aanvoer-cap: doorlaten/inlaten mogen in aanvoer niet de hoge afvoercapaciteit gebruiken.
-aanvoer_outlet_mask = model.outlet.static.df.control_state == "aanvoer"
-model.outlet.static.df.loc[aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]] = model.outlet.static.df.loc[
-    aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]
-].clip(upper=10.0)
-zero_aanvoer_node_ids = {
-    node_id for node_id, max_flow_rate in outlet_max_flow_rate_aanvoer_by_node_id.items() if max_flow_rate == 0
-}
-zero_aanvoer_mask = aanvoer_outlet_mask & model.outlet.static.df.node_id.isin(zero_aanvoer_node_ids)
-model.outlet.static.df.loc[zero_aanvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
-
-for static_df, max_flow_rate_by_node_id in (
-    (model.outlet.static.df, outlet_max_flow_rate_by_node_id),
-    (model.pump.static.df, pump_max_flow_rate_by_node_id),
-):
-    assert static_df is not None
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    aanvoer_mask = (
-        static_df["control_state"].eq("aanvoer")
-        & static_df["node_id"].isin(aanvoer_only_node_ids)
-        & max_flow_rate.notna()
-    )
-    static_df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
-    static_df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
-
-# Afvoer-cap: voorkom blokkades door te lage max_flow_rate in afvoer.
-node_type_by_id = model.node.df["node_type"].to_dict()
-flow_demand_controlled_node_ids = set(
-    model.link.df.loc[
-        model.link.df["from_node_id"].map(node_type_by_id).eq("FlowDemand"),
-        "to_node_id",
-    ]
-    .dropna()
-    .astype(int)
+cap_supply_and_drain_flow_rates(
+    model,
+    supply_nodes,
+    drain_nodes,
+    flow_control_nodes,
+    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
+    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
+    protected_node_ids={*EXCLUDE_NODES, n("201JSL")},
 )
-manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.add(n("201JSL"))
-protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    afvoer_mask = (
-        static_df["control_state"].eq("afvoer")
-        & static_df["flow_rate"].fillna(0).gt(0)
-        & ~static_df["node_id"].isin(protected_max_flow_rate_node_ids)
-    )
-    static_df.loc[afvoer_mask, "max_flow_rate"] = static_df.loc[afvoer_mask, "max_flow_rate"].fillna(10).clip(lower=10)
-
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    afvoer_mask = static_df["control_state"].eq("afvoer") & static_df["node_id"].isin(aanvoer_only_node_ids)
-    static_df.loc[afvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
 
 # Model run
 
