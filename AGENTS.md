@@ -24,9 +24,13 @@ Build and maintain a reproducible [DVC (Data Version Control)](https://dvc.org/)
 
 ## Local improvements
 
-- Keep the pipeline simple and general. Avoid improvements that only serve one location: no new script, function or data layer for a single place.
-- A model that is wrong in one place usually lacks source data. Find what is missing and who delivers it, and say so in the pull request: with a better delivery the pipeline should get it right without help.
-- Until then, make the smallest correction that fixes the main point, as data or a line in an existing place: the fix script, edit files and feedback forms of the authority, the user data of the main water system, the tables at the top of `koppelen`.
+- Keep the pipeline simple and general. For a model that is wrong in one place, look for a fix in this order:
+  1. Source data that has it right: a newer delivery or version.
+  2. A rule for all places like it, when there are several.
+  3. A correction of that place, as data or a line in an existing place: the fix script, edit files and feedback forms of the authority, the user data of the main water system, the tables at the top of `koppelen`.
+- The first two change more of the model than the issue asks for. That is fine: describe the effect with the run.
+- Do not add a script, function or data layer for a single place.
+- If the source data lacks it, say in the pull request what is missing and who delivers it: with that delivery the pipeline should get it right without help.
 - Leave out refinements that do not change the results. The steps that an issue prescribes are a suggestion: when they need more than this, propose the simpler alternative first.
 
 ## Model conventions
