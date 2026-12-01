@@ -2,6 +2,7 @@
 
 from typing import Literal, TypedDict
 
+import pandas as pd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim_nl.control import (
     set_continuous_level_control,
@@ -9,6 +10,7 @@ from ribasim_nl.control import (
     set_node_functions,
 )
 from ribasim_nl.design_capacities import set_design_capacities
+from ribasim_nl.parametrization.manning_resistance_table import use_water_profiles
 from ribasim_nl.workflow import (
     WaterBoardPaths,
     add_controllers,
@@ -328,5 +330,19 @@ for node_id, name in INLET_NAMES.items():
     node_type = ribasim_model.get_node_type(node_id)
     assert node_type == "Outlet", f"Expected Outlet {node_id} for {name}, got {node_type}"
     ribasim_model.node.df.loc[node_id, "name"] = name
+
+# The ManningResistances between boezem Basins have the placeholder profile of the input model or of splitting the
+# boezem, 2 or 10 m wide, with which the boezem cannot carry the water to the Hooglandgemaal and Dokkumer Nieuwe Zijlen.
+# They get the width of the BGT water along their links, see https://github.com/Deltares/Ribasim-NL/pull/1076.
+basin_node_df = ribasim_model.filter_nodes("Basin")
+boezem_ids = basin_node_df.index[basin_node_df["meta_categorie"] == "hoofdwater"]
+flow_link_df = ribasim_model.link.df[ribasim_model.link.df["link_type"] == "flow"]
+neighbours = pd.concat(
+    [flow_link_df.set_index("to_node_id")["from_node_id"], flow_link_df.set_index("from_node_id")["to_node_id"]]
+)
+neighbours = neighbours[neighbours.index.isin(ribasim_model.filter_nodes("ManningResistance").index)]
+between_boezem = neighbours.isin(boezem_ids).groupby(level=0).all()
+assert between_boezem.any(), "Expected ManningResistances between boezem Basins"
+use_water_profiles(ribasim_model, between_boezem.index[between_boezem])
 
 write_and_run_forcing_model(ribasim_model, paths)
