@@ -44,10 +44,21 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 
 ## From data to a network
 
-- `2_basins.py` derives the Basin areas of the main water system. From the bathymetry it writes a CSV file with the profile of each Basin, `verwerkt/basins_level_area.csv`.
+- `2_basins.py` derives the Basin areas of the main water system. From the bathymetry it writes a CSV file with the profile of each Basin, `verwerkt/basins_level_area.csv`. A Basin that the bathymetry does not cover gets its profile from `verwerkt/basins_user_data.gpkg`: from a bed level and a target level in the layer `hoogtes`, or from a table in the layer `level_area`.
 - `3_netwerk.py` derives a `ribasim_nl.Network` (not a Ribasim network yet!) from OpenStreetMap, with modifications mainly in the IJsselmeer, to build the model network with in `5_model_netwerk.py`. It needs the Basins of `2_basins.py`, since a network node goes at each intersection of a Basin area with the network. This network, `verwerkt/netwerk.gpkg`, also guides the links in the [coupling](couple.qmd).
 - `4_kunstwerken.py` combines the structures from NIS (Netwerk Informatie Systeem) of Rijkswaterstaat, Baseline, OpenStreetMap, the structures in the primary flood defences, and the abstractions, into a HyDAMO-based format, from which the Ribasim network is derived.
 - `5_model_netwerk.py` combines the results of steps 2 to 4 into a first Ribasim model, `modellen/hws_netwerk/hws.toml`. It includes the distribution keys (verdeelsleutels) of Lobith and Monsin as structures, but no control nodes, and no demands. The Waal at Tiel is a TabulatedRatingCurve with the Q(h) relation of a calculation with LSM, `verwerkt/kunstwerken/QhTielWaal.xlsx`, downstream of the branch to the Amsterdam-Rijnkanaal, with the flow downstream of it.
+
+### Vollenhovermeer
+
+The Vollenhover Kanaal, the Vollenhovermeer and the Kadoelermeer, between the Noordoostpolder and the old land, are one Basin that is open to the Zwarte Meer at the Kadoelen barrier.
+`_vollenhovermeer.py` derives its area and its profile into the layers `add_basins` and `level_area` of `verwerkt/basins_user_data.gpkg`.
+It is not part of a stage, since it needs the coupled model: the Basin area is the space that the Basin areas of Zuiderzeeland and Drents Overijsselse Delta leave empty, up to where the water meets the Zwarte Meer.
+
+Baseline has bed levels up to the Kadoelen barrier only, so the profile combines what it does have:
+
+- The reed lands between the dikes, a third of the Basin area, have their surface levels of Baseline. They flood between −0.1 and +0.5 m NAP.
+- The water, from the BGT, has the bed levels that Baseline has of the Zwarte Meer, scaled to its surface. Its bottom is the deepest bed level of Baseline in the channel at Kadoelen, −4.0 m NAP.
 
 ## Control and demands
 
