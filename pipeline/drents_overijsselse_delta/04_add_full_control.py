@@ -8,6 +8,7 @@ from ribasim_nl.control import (
     mark_level_update_protected,
     print_node_list_diff,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
@@ -206,63 +207,16 @@ outlet_max_flow_rate_by_node_id = {
     n("stuw.112457"): 43.3,  # Rogatsluis
     n("duikersifonhevel.24669"): 0.01,  # kleine duiker
 }
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("duikersifonhevel.20133"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("duikersifonhevel.1017472"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("ow:hydroobject.542376"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
+# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
+# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
+# in the coupled model
+outlet_max_flow_rate_afvoer_by_node_id = {
+    **outlet_max_flow_rate_by_node_id,
+    n("stuw.50968"): 170,  # Vilsteren, up to 136 m3/s
+    n("ow:hydroobject.5957"): 875,  # up to 166 m3/s
+    n("ow:hydroobject.367639"): 80,  # up to 64 m3/s
+    n("loc:222297,503293"): 45,  # up to 15 m3/s
 }
-outlet_max_flow_rate_from_results = {
-    n("duikersifonhevel.286070"): 2,  # duikersifonhevel.286070
-    n("duikersifonhevel.281013"): 2,  # duikersifonhevel.281013
-    n("duikersifonhevel.279722"): 2,  # duikersifonhevel.279722
-    n("duikersifonhevel.11883"): 2,  # duikersifonhevel.11883
-    n("duikersifonhevel.499162"): 2,  # duikersifonhevel.499162
-    n("duikersifonhevel.624652"): 2,  # duikersifonhevel.624652
-    n("duikersifonhevel.134543"): 2,  # duikersifonhevel.134543
-    n("duikersifonhevel.748812"): 2,  # duikersifonhevel.748812
-    n("duikersifonhevel.287091"): 2,  # duikersifonhevel.287091
-    n("duikersifonhevel.168460"): 2,  # duikersifonhevel.168460
-    n("duikersifonhevel.12121"): 2,  # duikersifonhevel.12121
-    n("sluis.2281"): 3,  # sluis.2281
-    n("Wyberbuurseweg"): 2,  # Wyberbuurseweg
-    n("Snelweg"): 2,  # Snelweg
-    n("loc:229756,516188"): 2,  # naam onbekend
-    n("loc:233438,522718"): 2,  # naam onbekend
-    n("loc:222297,503293"): 2,  # naam onbekend
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("stuw.50968"): 170,  # gekoppeld max=112.50, huidige max=83.20
-    n("duikersifonhevel.599665"): 5,  # duikersifonhevel.599665; gekoppeld max=2.21, parameterized=0.10
-    n("sluis.1656"): 8,  # gekoppeld max=4.73, huidige max=0.00
-    n("duikersifonhevel.285812"): 3,  # duikersifonhevel.285812; gekoppeld max=1.74, parameterized=0.10
-    n("duikersifonhevel.281304"): 2,  # gekoppeld max=0.77, huidige max=0.10
-    n("duikersifonhevel.134864"): 8,  # duikersifonhevel.134864; gekoppeld max=4.90, parameterized=0.10
-    n("duikersifonhevel.20131"): 2,  # gekoppeld max=0.66, huidige max=0.00
-    n("duikersifonhevel.24598"): 2,  # gekoppeld max=0.66, huidige max=0.00
-    n("duikersifonhevel.286046"): 3,  # gekoppeld max=1.27, huidige max=0.10
-    n("duikersifonhevel.586543"): 3,  # duikersifonhevel.586543; gekoppeld max=1.88, parameterized=0.10
-    n("duikersifonhevel.586544"): 3,  # duikersifonhevel.586544; gekoppeld max=1.88, parameterized=0.10
-    n("duikersifonhevel.284492"): 2,  # gekoppeld max=0.54, huidige max=0.10
-    n("ow:hydroobject.367639"): 80,  # parameterized nul; gekoppeld max=52.24
-    n("sluis.2281"): 5,  # parameterized nul; gekoppeld max=2.75
-    n("Westeinde_1"): 3,  # gekoppeld max=1.60, huidige max=0.00
-    n("loc:236149,526264"): 2,  # parameterized nul; gekoppeld max=0.15
-    n("loc:236707,526926"): 3,  # parameterized nul; gekoppeld max=1.36
-    n("loc:222297,503293"): 45,  # parameterized nul; gekoppeld max=29.20, huidige max=20.00
-    n("loc:240732,541530"): 2,  # parameterized nul; gekoppeld max=0.77
-}
-outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
 # Handmatige inlaatcapaciteiten gelden ook in aanvoer; niet terugvallen op de default van 10 m3/s.
@@ -761,6 +715,12 @@ manual_max_flow_rate_node_ids.add(dod_extra_supply_pump.node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
 protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     afvoer_mask = (
         static_df["control_state"].eq("afvoer")
