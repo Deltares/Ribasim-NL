@@ -22,6 +22,17 @@ Build and maintain a reproducible [DVC (Data Version Control)](https://dvc.org/)
 - Keep changes focused and maintainable; reuse existing repository patterns.
 - This repository is public, but the code is not used outside this repository. Backward compatibility is not required, so prefer clear improvements over preserving obsolete APIs.
 
+## Local improvements
+
+- Keep the pipeline simple and general. For a model that is wrong in one place, look for a fix in this order:
+  1. Source data that has it right: a newer delivery or version.
+  2. A rule for all places like it, when there are several.
+  3. A correction of that place, as data or a line in an existing place: the fix script, edit files and feedback forms of the authority, the user data of the main water system, the tables at the top of `koppelen`.
+- The first two change more of the model than the issue asks for. That is fine: describe the effect with the run.
+- Do not add a script, function or data layer for a single place.
+- If the source data lacks it, say in the pull request what is missing and who delivers it: with that delivery the pipeline should get it right without help.
+- Leave out refinements that do not change the results. The steps that an issue prescribes are a suggestion: when they need more than this, propose the simpler alternative first.
+
 ## Model conventions
 
 - Node IDs in the coupled LHM model, and in the model viewer, are the `waterbeheercode` of the authority (`ribasim_nl.aquo`) times 100 000 plus the node ID in the model of that authority. For instance, 203892 is node 3892 of Wetterskip Fryslân. Fix an authority's nodes in its own stages where possible, rather than in `koppelen`.
