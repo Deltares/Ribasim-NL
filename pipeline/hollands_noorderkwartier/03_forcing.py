@@ -57,6 +57,9 @@ manning_node = ribasim_model.manning_resistance.add(
 ribasim_model.link.add(ribasim_model.basin[n("peilgebied_1000-01/27")], manning_node)
 ribasim_model.link.add(manning_node, ribasim_model.basin[n("peilgebied_1000-01/15")])
 
+# the Schermerboezem flows north through Den Helder, towards the gemalen there, see #1061
+ribasim_model.reverse_direction_at_node(n("loc:115228,547712"))
+
 # reset pump capacity for each pump
 assert ribasim_model.pump.static.df is not None
 ribasim_model.pump.static.df["flow_rate"] = 10 / 60  # 10m3/min
@@ -242,21 +245,23 @@ ribasim_model = complete_parametrization(
         n("bnd:KGM-OH-547"): "Noordzee",
         n("bnd:ow:OAF-A-6016_43725"): "Noordzee",
         n("bnd:KGM-Q-29168"): "Noordzee",
-        n("bnd:KGM-A-371"): "Noordzee",
         n("bnd:KGM-OH-549"): "Noordzee",
-        n("bnd:KGM-Q-29157"): "Noordzee",
-        n("bnd:KGM-JF-44"): "Noordzee",
         n("bnd:KGM-M-7054"): "Noordzee",
         n("bnd:KGM-Q-29235"): "Noordzee",
         n("bnd:KGM-Q-29234"): "Noordzee",
         n("bnd:KGM-OH-546"): "Noordzee",
         n("bnd:ow:OAF-Q-59560_184416"): "Noordzee",
         n("loc:114728,551405"): "Noordzee",
-        n("loc:131275,548374"): "Noordzee",
-        n("loc:131506,548321"): "Noordzee",
-        n("loc:131273,548374"): "Noordzee",
-        n("loc:131271,548375"): "Noordzee",
-        n("loc:131268,548375"): "Noordzee",
+        # the gemalen and inlaten at the end of the Den Oeversche Vaart and the Amstelmeerkanaal, on the water that
+        # flows into the Zuiderhaven of the IJsselmeer, towards the Stevinsluizen, see #1061
+        n("bnd:KGM-Q-29157"): "Rijkswaterstaat",  # gemaal De Stontele
+        n("bnd:KGM-A-371"): "Rijkswaterstaat",  # gemaal Leemans, afdeling 1
+        n("bnd:KGM-JF-44"): "Rijkswaterstaat",  # gemaal Leemans, afdeling 3
+        n("loc:131275,548374"): "Rijkswaterstaat",
+        n("loc:131273,548374"): "Rijkswaterstaat",
+        n("loc:131271,548375"): "Rijkswaterstaat",
+        n("loc:131268,548375"): "Rijkswaterstaat",
+        n("loc:131506,548321"): "Rijkswaterstaat",
     },
 )
 
