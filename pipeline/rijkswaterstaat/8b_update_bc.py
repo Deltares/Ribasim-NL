@@ -4,7 +4,7 @@ from typing import cast
 
 import pandas as pd
 from pandera.typing import DataFrame
-from ribasim.schemas import FlowBoundaryTimeSchema, LevelBoundaryTimeSchema
+from ribasim.schemas import FlowBoundaryTimeSchema
 from ribasim_nl.assign_lhm_fractions import assign_lhm_fractions
 from ribasim_nl.bgt_water import BGT_WATER
 from ribasim_nl.flow_paths import rebuild_rws_junction_trees
@@ -108,70 +108,6 @@ assert model.flow_boundary.static.df is not None
 model.flow_boundary.static.df = model.flow_boundary.static.df[
     ~model.flow_boundary.static.df.node_id.isin([lobith_node_id, monsin_node_id])
 ]
-
-# %% update LevelBoundary / Time
-
-node_ids = model.level_boundary.node.df[
-    model.level_boundary.node.df["meta_meetlocatie_code"].isin(["KOBU", "OEBU"])
-].index.to_numpy()
-
-day_of_year = [
-    "01-01",
-    "03-01",
-    "03-11",
-    "03-21",
-    "04-01",
-    "04-10",
-    "04-15",
-    "08-11",
-    "08-15",
-    "08-21",
-    "08-31",
-    "09-11",
-    "09-15",
-    "09-21",
-    "10-01",
-    "10-11",
-    "10-21",
-    "10-31",
-    "12-31",
-]
-
-level = [
-    -0.4,
-    -0.1,
-    -0.1,
-    -0.1,
-    -0.2,
-    -0.2,
-    -0.2,
-    -0.2,
-    -0.3,
-    -0.3,
-    -0.3,
-    -0.3,
-    -0.3,
-    -0.3,
-    -0.4,
-    -0.4,
-    -0.4,
-    -0.4,
-    -0.4,
-]
-years = range(model.starttime.year, model.endtime.year + 1)
-level_df = pd.DataFrame(
-    {
-        "time": [pd.Timestamp(f"{year}-{d}") for year in years for d in day_of_year],
-        "level": level * len(years),
-    }
-)
-level_df = level_df[(level_df["time"] >= model.starttime) & (level_df["time"] <= model.endtime)]
-
-level_df = pd.concat(
-    [pd.concat([level_df, pd.DataFrame({"node_id": [node_id] * len(level_df)})], axis=1) for node_id in node_ids],
-    ignore_index=True,
-)
-model.level_boundary.time.df = DataFrame[LevelBoundaryTimeSchema](level_df)
 
 # %% set Basin / time
 
