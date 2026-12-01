@@ -34,8 +34,6 @@ watervlak_diss_gdf = gpd.read_file(watervlak_gpkg, layer="watervlak", fid_as_ind
 cut_lines_gdf = gpd.read_file(basins_user_data_gpkg, layer="cut_lines", fid_as_index=True)
 merge_lines_gdf = gpd.read_file(basins_user_data_gpkg, layer="merge_lines", fid_as_index=True)
 add_basins_gdf = gpd.read_file(basins_user_data_gpkg, layer="add_basins", fid_as_index=True)
-# the profiles of Basins that the bathymetry does not cover, by the name of their Basin, see `_vollenhovermeer.py`
-user_profiles_df = gpd.read_file(basins_user_data_gpkg, layer="level_area")
 
 osm_basins_gdf = gpd.read_file(
     osm_basins_path,
@@ -149,15 +147,8 @@ basins_gdf.to_file(basins_gpkg, layer="ribasim_basins")
 elevation_basins_gdf = gpd.read_file(basins_user_data_gpkg, layer="hoogtes", fid_as_index=True)
 
 elevation_basins_gdf = elevation_basins_gdf.dropna()
-named = basins_gdf["naam"].value_counts().reindex(user_profiles_df["naam"].unique(), fill_value=0)
-assert (named == 1).all(), f"Not one Basin for each of the profiles of {named[named != 1].to_dict()}"
 dfs = []
 for row in basins_gdf.itertuples():
-    if row.naam in named.index:
-        print(f"profile of the user data for {row.basin_id}")
-        df = user_profiles_df.loc[user_profiles_df["naam"] == row.naam, ["level", "area"]]
-        dfs += [df.assign(id=cast(int, row.basin_id))]
-        continue
     basin_geometry = cast(Polygon, row.geometry)
     invert_area = basin_geometry.area
     try:
