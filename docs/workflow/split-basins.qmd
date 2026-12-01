@@ -160,8 +160,3 @@ The main outputs are:
 - ManningResistance nodes and links between adjacent split basin parts.
 
 The scripts wrap the split in `NodeMetaCache`, so `meta_categorie` is kept, and the new basins get `hoofdwater`.
-
-## Splitting along a route
-
-`split_basin_along_route` in the same module is another method, which `pipeline/rijkswaterstaat/7_model_onttrekkingen.py` uses in the main water system.
-It cuts a basin across a route, scales the profiles by the length of the route, and sets the ManningResistance from the geometry.
