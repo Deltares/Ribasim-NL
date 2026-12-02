@@ -2,10 +2,8 @@
 import time
 
 import geopandas as gpd
-from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 from ribasim_nl.parametrization.basin_tables import (
-    clear_ungated_outlet_levels,
     sync_min_upstream_levels_with_profile_bottoms,
 )
 from ribasim_nl.parametrization.manning_level import sync_parameterized_manning_basin_levels
@@ -83,13 +81,11 @@ model.outlet.static.df.loc[model.outlet.static.df.node_id == n("ST80740036"), "m
 
 # %%
 
-clear_ungated_outlet_levels(model)
 
 # %%
 # Write model
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
 sync_min_upstream_levels_with_profile_bottoms(model=model)
-add_check_basin_level(model=model)
 model.write(ribasim_toml)
 
 # %%

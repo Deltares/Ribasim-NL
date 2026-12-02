@@ -2,14 +2,12 @@
 import time
 
 from ribasim import run_ribasim
-from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 
 # voeg deze imports toe
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     apply_level_boundary_overrides,
-    clear_ungated_outlet_levels,
     sync_min_upstream_levels_with_profile_bottoms,
     update_basin_state,
     update_basin_static,
@@ -103,7 +101,6 @@ apply_level_boundary_overrides(model, boundary_level_overrides)
 # make pump nodes
 model.update_nodes([n("211VEL"), n("211GOW"), n("204GRW"), n("211HDS")], "Pump")
 # %%
-clear_ungated_outlet_levels(model)
 
 model.outlet.static.df.loc[
     model.outlet.static.df.node_id.isin([n("117BSL"), n("VRKW118"), n("116HDW")]), "min_upstream_level"
@@ -118,7 +115,6 @@ print(model.basin.static.df[["node_id", "precipitation", "potential_evaporation"
 
 # Write model
 sync_min_upstream_levels_with_profile_bottoms(model=model)
-add_check_basin_level(model=model)
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
 model.write(ribasim_toml)
 
