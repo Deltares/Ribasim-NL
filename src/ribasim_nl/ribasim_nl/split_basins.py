@@ -1,4 +1,4 @@
-"""Split basins in a Ribasim model, based on pre-split basin polygons, or along a route."""
+"""Split basins in a Ribasim model, based on pre-split basin polygons."""
 
 import re
 import typing
