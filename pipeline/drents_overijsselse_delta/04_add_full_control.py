@@ -670,7 +670,7 @@ cap_supply_and_drain_flow_rates(
     drain_nodes,
     flow_control_nodes,
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
-    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_all_by_node_id},
+    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
     protected_node_ids={*EXCLUDE_NODES, dod_extra_supply_pump.node_id},
 )
 

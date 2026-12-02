@@ -197,6 +197,8 @@ model.node.df.loc[mask, IS_SUPPLY_NODE_COLUMN] = True
 
 
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
+# sluit kieren smaller dan 2 m tussen de delen van een aanvoergebied
+aanvoergebieden_df.geometry = aanvoergebieden_df.buffer(1).buffer(-1)
 
 
 # %%

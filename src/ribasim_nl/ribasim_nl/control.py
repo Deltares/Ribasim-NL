@@ -1916,8 +1916,7 @@ def set_static_values(
 
 def set_max_flow_rate(static_df: pd.DataFrame | None, max_flow_rate_by_node_id: Mapping[int, float]) -> None:
     """Set the flow_rate and max_flow_rate of nodes in all their control states."""
-    if static_df is None:
-        return
+    assert static_df is not None
     max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
     mask = max_flow_rate.notna()
     static_df.loc[mask, "max_flow_rate"] = max_flow_rate[mask]
