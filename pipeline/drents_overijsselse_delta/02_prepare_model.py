@@ -8,11 +8,13 @@ from ribasim_nl.assign_authorities import AssignAuthorities
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.link_profiles import add_link_profile_ids
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
-from ribasim_nl.parametrization.static_data_xlsx import StaticData
-from shapely.geometry import LineString
+from ribasim_nl.parametrization.static_data_xlsx import StaticData, upstream_peilgebied_levels
+from ribasim_nl.peilbeheer import valid_levels
 
 from ribasim_nl import CloudStorage, Model, Network
 
+# the distance [m] upstream of a structure at which its peilgebied is looked up, see `upstream_peilgebied_levels`
+PEILGEBIED_DISTANCE = 50
 cloud = CloudStorage()
 authority = "DrentsOverijsselseDelta"
 short_name = "dod"
@@ -77,71 +79,14 @@ if "meta_streefpeil" in model.basin.area.df.columns:
 model.basin.area.df["meta_streefpeil"] = pd.Series(dtype=float)
 
 
-# %% Bepaal min_upstream_level Outlet`
-
+# %% Bepaal min_upstream_level van Outlets en Pumps uit het peil van het peilgebied bovenstrooms
+peilgebieden_df = gpd.read_file(peilgebieden_path)
+peilgebieden_df["level"] = valid_levels(peilgebieden_df["GPGZMRPL"])
 static_data.reset_data_frame(node_type="Outlet")
-assert static_data.outlet is not None
-node_ids = static_data.outlet.node_id
-levels = []
-for node_id in node_ids:
-    node = model.outlet[node_id]
-    peilgebieden_df = gpd.read_file(peilgebieden_path)
-    tolerance = 50  # afstand voor zoeken bovenstrooms
-    node_id = node.node_id
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        level = peilgebied["GPGZMRPL"] if peilgebied["GPGZMRPL"] < 30 else None
-    levels += [level]
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-
-static_data.add_series(node_type="Outlet", series=min_upstream_level)
-
-
-# %% Bepaal min_upstream_level pumps
-
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
 static_data.reset_data_frame(node_type="Pump")
-assert static_data.pump is not None
-node_ids = static_data.pump.node_id
-levels = []
-
-for node_id in node_ids:
-    node = model.pump[node_id]
-    peilgebieden_df = gpd.read_file(peilgebieden_path)
-    tolerance = 50
-    node_id = node.node_id
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        level = peilgebied["GPGZMRPL"] if peilgebied["GPGZMRPL"] < 30 else None  # Drempelwaarde voor max peil
-    else:
-        level = None
-
-    levels.append(level)
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-
-static_data.add_series(node_type="Pump", series=min_upstream_level)
+static_data.fill_min_upstream_level_from_peilgebieden("Pump", peilgebieden_df, PEILGEBIED_DISTANCE)
+assert static_data.outlet is not None and static_data.pump is not None
 
 # %% Bepaal de basin streefpeilen door minimale upstream level outlet en gemalen. Streefpeil stuw en gemalen krijgt voorrang
 
@@ -199,30 +144,9 @@ static_data.add_series(node_type="Basin", series=streefpeil, fill_na=True)
 # %% Bepaal min_upstream_level at Manning locations`en vul de nodata basins met deze streefpeilen
 assert model.manning_resistance.static.df is not None
 node_ids = model.manning_resistance.static.df["node_id"]
-min_upstream_level = []
-
-levels = []
-for node_id in node_ids:
-    node = model.manning_resistance[node_id]
-    peilgebieden_df = gpd.read_file(peilgebieden_path)
-    tolerance = 50
-    node_id = node.node_id
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        level = peilgebied["GPGZMRPL"] if peilgebied["GPGZMRPL"] < 30 else None
-    levels += [level]
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
+min_upstream_level = upstream_peilgebied_levels(model, node_ids, peilgebieden_df, PEILGEBIED_DISTANCE).rename(
+    "min_upstream_level"
+)
 
 missing_basins = static_data.basin[static_data.basin.streefpeil.isna()]
 basin_node_ids = missing_basins.node_id.to_numpy()
@@ -255,12 +179,7 @@ static_data.add_series(node_type="Basin", series=streefpeil, fill_na=True)
 
 # %%
 # DAMO-profielen bepalen voor outlets wanneer min_upstream_level nodata
-node_ids = static_data.outlet[static_data.outlet.min_upstream_level.isna()].node_id.to_numpy()
-profile_ids = model.link.df.set_index("to_node_id").loc[node_ids]["meta_profielid_waterbeheerder"]
-levels = ((profiles_df.loc[profile_ids]["bottom_level"] + profiles_df.loc[profile_ids]["invert_level"]) / 2).to_numpy()
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-static_data.add_series(node_type="Outlet", series=min_upstream_level, fill_na=True)
+static_data.fill_min_upstream_level_from_profiles("Outlet", profiles_df)
 
 
 # %%
