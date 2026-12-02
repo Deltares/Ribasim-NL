@@ -51,16 +51,12 @@ outlet_max_flow_rate_by_node_id = {
     n("KSL-D-00001"): 0.0,
     n("KSL-D-00002"): 0.0,
 }
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
     **outlet_max_flow_rate_by_node_id,
-    n("KSL-A-10002"): 79.4,  # sluis Vries, up to 14 m3/s
-    n("KSL-A-10001"): 79.6,  # Sluis De Punt, up to 14 m3/s
-    n("KST-V-13440"): 220,  # Stuw Veendam, up to 20 m3/s
-    n("KST-W-11110"): 288,  # Veelerveen, up to 14 m3/s
-    n("KAF-W-12346"): 545,  # Aflaat bij stoomgemaal Winschoter Oostereinde., up to 25 m3/s
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("KAF-W-12346"): 51,  # Aflaat bij stoomgemaal Winschoter Oostereinde, up to 25 m3/s
 }
 ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID: dict[int, float] = {}
 ALWAYS_ON_PUMP_MAX_DOWNSTREAM_LEVEL: float = 99999.0

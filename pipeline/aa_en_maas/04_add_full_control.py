@@ -70,7 +70,14 @@ EXCLUDE_NODES = {
 outlet_max_flow_rate_by_node_id = {
     n("257IA"): 12.0,  # Schabbert
 }
-outlet_max_flow_rate_afvoer_by_node_id = dict(outlet_max_flow_rate_by_node_id)
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    **outlet_max_flow_rate_by_node_id,
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("2030225___3"): 50,
+    n("loc:148512,410583"): 300,
+    n("1160440___4"): 23,
+}
 pump_max_flow_rate_by_node_id = {
     n("211VEL"): 5.0,  # Gemaal Veluwe
 }

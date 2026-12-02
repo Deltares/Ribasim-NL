@@ -207,15 +207,19 @@ outlet_max_flow_rate_by_node_id = {
     n("stuw.112457"): 43.3,  # Rogatsluis
     n("duikersifonhevel.24669"): 0.01,  # kleine duiker
 }
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
     **outlet_max_flow_rate_by_node_id,
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("duikersifonhevel.20133"): 100,
+    n("duikersifonhevel.1017472"): 100,
+    n("ow:hydroobject.542376"): 100,
+    n("loc:222297,503293"): 45,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("ow:hydroobject.5957"): 333,  # up to 166 m3/s
     n("stuw.50968"): 170,  # Vilsteren, up to 136 m3/s
-    n("ow:hydroobject.5957"): 875,  # up to 166 m3/s
     n("ow:hydroobject.367639"): 80,  # up to 64 m3/s
-    n("loc:222297,503293"): 45,  # up to 15 m3/s
 }
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 

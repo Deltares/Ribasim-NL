@@ -254,15 +254,17 @@ outlet_max_flow_rate_by_node_id = {
     n("ST04702"): 8.98,  # aflaat punt 21 - Poelsbeek (doorlaat)
     n("ST03089"): 7.84,  # aflaat punt 31 - Grote Waterleiding (doorlaat)
 }
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
-    **outlet_max_flow_rate_by_node_id,
-    n("ST00120"): 40,  # Stuw Kramerswatergang, up to 11 m3/s
-    n("ST01164"): 71.5,  # Overlaat Kanaal Almelo-Nordhorn Lateraalkanaal, up to 25 m3/s
-    n("ST01882"): 70.7,  # Stuw Vleerboersweg, up to 25 m3/s
-    n("ST04817"): 42.5,  # Overlaat Kramerwatergang-Midden Dinkel, up to 11 m3/s
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("ow:WL05791-16@1"): 100,
+    n("loc:268243,491536"): 100,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("ST01164"): 51,  # Overlaat Kanaal Almelo-Nordhorn Lateraalkanaal, up to 25 m3/s
+    n("ST00120"): 22,  # Stuw Kramerswatergang, up to 11 m3/s
+    n("ST01882"): 51,  # Stuw Vleerboersweg, up to 25 m3/s
+    n("ST04817"): 23,  # Overlaat Kramerwatergang-Midden Dinkel, up to 11 m3/s
 }
 assert model.outlet.static.df is not None
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)

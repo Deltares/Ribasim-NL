@@ -52,15 +52,17 @@ lk = model.link_id
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
 # S_98575, Millnermolen gaat nauwelijks water door alles via AR (Millen), S_96147
 EXCLUDE_NODES = {n("S_98575"), n("S_212268")}
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
-    n("S_96167"): 44.6,  # Roermond Looskade Sluisdeuren Noord, up to 14 m3/s
-    n("S_96267"): 150,  # up to 65 m3/s
-    n("S_96126"): 150,  # up to 65 m3/s
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("loc:190139,382403"): 100,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("S_96167"): 29,  # Roermond Looskade Sluisdeuren Noord, up to 14 m3/s
+    n("S_96267"): 130,  # up to 65 m3/s
+    n("S_96126"): 130,  # up to 65 m3/s
     n("ow:W_242161_0"): 32,  # up to 21 m3/s
-    n("W_261427_0___0"): 150,  # up to 65 m3/s
+    n("W_261427_0___0"): 130,  # up to 65 m3/s
     n("loc:176772,317353"): 17,  # up to 11 m3/s
 }
 flushing_nodes: dict[int, float] = {}

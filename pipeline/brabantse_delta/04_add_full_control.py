@@ -42,10 +42,12 @@ lk = model.link_id
 EXCLUDE_NODES = {n("KSL00217")}
 EXCLUDE_SUPPLY_NODES = []
 MANUAL_BASIN_LEVEL_NODE_IDS = [n("up:KST02510")]
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("ow:OVK12040"): 10,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
     n("KST02985"): 21.6,  # Herinrichting Markdal-Zuid, up to 12 m3/s
 }
 # Handmatige indeling control-, supply- en drain-nodes.

@@ -98,12 +98,12 @@ outlet_max_flow_rate_by_node_id = {
     n("GM54990016"): 1.0,  # Capaciteit volgens DM rapportage
     n("LV80320076___1"): 0.05,  # Verdeelwerk Koppelleiding
 }
-# Outlets that carry water from outside the area they drain, from abroad or a neighbouring authority, keep their
-# capacity in afvoer [m3/s], since the capacity of that area, see `set_drain_design_capacities`, is below their flow
-# in the coupled model
-outlet_max_flow_rate_afvoer_by_node_id = {
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
     **outlet_max_flow_rate_by_node_id,
-    n("SL54530005"): 138,  # Sluis De Pol, up to 57 m3/s
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("SL54530005"): 114,  # Sluis De Pol, up to 57 m3/s
     n("ST80210003"): 56,  # Stokkersbrug, up to 35 m3/s
     n("ST80160035"): 29,  # up to 18 m3/s
     n("ST80110036"): 26,  # Kuipersbrug, up to 16 m3/s
@@ -112,6 +112,7 @@ outlet_max_flow_rate_afvoer_by_node_id = {
     n("ST80180034"): 29,  # up to 18 m3/s
     n("ST54180005"): 54,  # Voorst, up to 35 m3/s
     n("ST96230089"): 20,  # up to 13 m3/s
+    n("ST54410002"): 95.9,  # up to 53 m3/s
     n("ST96210074"): 27,  # up to 19 m3/s
 }
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)

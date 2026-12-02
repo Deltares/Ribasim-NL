@@ -3,7 +3,9 @@ title: "Design capacities of outlets and pumps"
 ---
 
 The polder models set the unknown capacities (`max_flow_rate`) of Outlets and Pumps from the area they drain or supply, with the same design flow rates as the parametrization of the vrij afwaterend models.
-The gravity controlled models set the capacity of their Outlets that drain the same way, once their control is added, with `set_drain_design_capacities`: it takes the function of each node from its control states `afvoer` and `aanvoer`, and keeps the capacities of the Pumps.
+The gravity controlled models set the capacity of their Outlets that drain the same way, once their control is added, with `set_drain_design_capacities`: it takes the function of each node from its control states `afvoer` and `aanvoer`.
+It keeps the capacities of the Pumps, and of the Outlets that the control script of the authority gives one, with which each lets through its `flow_rate`, up to its `max_flow_rate`.
+An Outlet fed from a boundary drains no area of the model, and keeps its capacity too.
 The implementation lives in [`src/ribasim_nl/ribasim_nl/design_capacities.py`](https://github.com/Deltares/Ribasim-NL/tree/main/src/ribasim_nl/ribasim_nl/design_capacities.py), and the design flow rates in the defaults of [`ribasim_nl.parametrization.static_data_xlsx`](https://github.com/Deltares/Ribasim-NL/tree/main/src/ribasim_nl/ribasim_nl/parametrization/static_data_xlsx.py).
 
 ## Design flow rates
@@ -29,11 +31,17 @@ Each water body drains its own area plus what the drains into it carry, and this
 
 The drained area of a drain, times its design flow rate, is its design capacity.
 Each unknown drain gets at least its share of the own area of its water body, so it keeps a capacity when the known drains can carry all.
-Because the drainage is passed on from water body to water body, this repeats until the drained areas no longer change.
-Where unknown drains form a loop that no unknown drain leaves, they would pass the drainage around forever, so in the water bodies of such a loop with known drains, these carry all.
+The drainage is passed on from water body to water body, downstream.
 
-In the example below, boezem B drains its own 2 km², the 6 km² of polders P1 and P2, and what comes back from polder C, over c, d and e.
-Splitting gives c = d = e = 4.5 km² and f = 5.5 km², so c and d drain together the 9 km² of land to the boundary.
+Water bodies that drains join in a loop count as one, so that the drainage does not go around the loop:
+
+- the drains out of the loop share the drainage of all its water bodies;
+- a drain between two water bodies of the loop gets its share of what reaches its water body from outside the loop;
+- a drain back into its own water body, beside a resistance or another drain, carries what reaches the part of the water body upstream of it, along the links within the water body.
+
+In the example below, boezem B and polder C form a loop.
+Its drainage is the 2 km² of B, the 1 km² of C and the 6 km² of polders P1 and P2, and c and d share these 9 km² to the boundary.
+Within the loop, e gets a third of the 8 km² that reach B from outside it, and f the 1 km² of C.
 If every drain got the full area upstream instead, c and d would each get 9 km², and e and f around the loop too.
 
 ```{mermaid}
@@ -42,8 +50,8 @@ If every drain got the full area upstream instead, c and d would each get 9 km²
 flowchart LR
   P1["polder P1<br>4 km²"] -->|"a: 4"| B["boezem B<br>2 km²"]
   P2["polder P2<br>2 km²"] -->|"b: 2"| B
-  B -->|"e: 4.5"| C["polder C<br>1 km²"]
-  C -->|"f: 5.5"| B
+  B -->|"e: 2.7"| C["polder C<br>1 km²"]
+  C -->|"f: 1"| B
   B -->|"c: 4.5"| S["boundary"]
   B -->|"d: 4.5"| S
 ```
