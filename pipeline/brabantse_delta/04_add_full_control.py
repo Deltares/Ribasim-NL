@@ -6,7 +6,7 @@ from ribasim_nl.control import (
     supply_area_polygon,
 )
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -426,8 +426,7 @@ flow_demand_controlled_node_ids = set(
 manual_max_flow_rate_node_ids = {n("GEM_KGM00399"), n("GEM_KGM00073"), n("KDU45738"), n("ow:OVK12034")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
-package_pump_ids = pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], AUTHORITY).index
-protected_max_flow_rate_node_ids |= set(package_pump_ids)
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

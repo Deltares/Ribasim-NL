@@ -475,7 +475,7 @@ def test_pump_flow_rates(tmp_path: Path):
         geometry=[Point(0, 0)] * 4,
         crs=CRS,
     ).to_file(package, layer="gemaal")
-    codes = pd.Series({11: "GEM_G1", 12: "G2", 13: "gemaal.3", 14: "G4", 15: "G5", 16: None, 17: "G2"})
+    codes = pd.Series({11: "GEM_G1", 12: "G2", 13: "gemaal.3", 14: "G4", 15: "G5", 16: None, 17: "G_G2"})
     flow_rate = pump_flow_rates(codes, "BrabantseDelta", package)
     assert flow_rate.name == "flow_rate"
     # G4 has no positive capacity, G5 is not in the package, and Pumps 12 and 17 are of the same pumping station

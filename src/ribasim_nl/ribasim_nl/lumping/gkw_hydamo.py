@@ -34,6 +34,10 @@ CATEGORY_COLUMN = "categorieoppwaterlichaam"
 # 9 junctions of Brabantse Delta miss each other by 0.5 to 0.95 m. Further apart are also the watercourses on either
 # side of a pumping station, which the pumping station connects.
 CONNECT_DISTANCE = 1.0
+# the prefix of the code of a pumping station that the split nodes of 2024 have, but the package not
+SPLIT_NODE_PREFIX = "^(GEM|G)_"
+# the node column with the capacity in m³/s of a Pump in the package, see `pump_flow_rates`
+FLOW_RATE_COLUMN = "meta_gkw_hydamo_flow_rate"
 
 
 def read_authority(authority: str, layer: str, package: Path = GKW_HYDAMO) -> gpd.GeoDataFrame:
@@ -99,9 +103,10 @@ def pump_flow_rates(codes: pd.Series, authority: str, package: Path = GKW_HYDAMO
     """The capacity in m³/s of the pumping stations of `authority` in `package` for the Pumps with `codes`, by node_id.
 
     `codes` is the `meta_code_waterbeheerder` of the Pumps, by node_id. A Pump gets the capacity of the pumping station
-    with its `code`, without the prefix `GEM_` that the split nodes of 2024 gave pumping stations. The structures of an
-    authority without codes in the package have their `nen3610id` as code, without `NL.WBHCODE.<waterbeheercode>.` and
-    in lower case, such as `gemaal.11495`. Pumps without a pumping station with a positive capacity are left out.
+    with its `code`, without the prefix that the split nodes of 2024 gave some pumping stations, `GEM_` in Brabantse
+    Delta and `G_` in Limburg. The structures of an authority without codes in the package have their `nen3610id` as
+    code, without `NL.WBHCODE.<waterbeheercode>.` and in lower case, such as `gemaal.11495`. Pumps without a pumping
+    station with a positive capacity are left out.
     """
     gemaal = read_authority(authority, "gemaal", package)
     gemaal = gemaal[gemaal["maximalecapaciteit"] > 0]
@@ -110,7 +115,7 @@ def pump_flow_rates(codes: pd.Series, authority: str, package: Path = GKW_HYDAMO
     )["maximalecapaciteit"]
     assert by_id.index.is_unique, f"pumping stations of {authority} with the same nen3610id"
     codes = codes.dropna().astype(str)
-    by_code = codes.str.removeprefix("GEM_").map(pump_capacities(authority, package))
+    by_code = codes.str.replace(SPLIT_NODE_PREFIX, "", regex=True).map(pump_capacities(authority, package))
     flow_rate = by_code.fillna(codes.str.lower().map(by_id / 60)).dropna()
     flow_rate.name = "flow_rate"
     return flow_rate

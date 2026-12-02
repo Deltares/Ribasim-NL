@@ -15,7 +15,7 @@ from ribasim_nl.control import (
 )
 from ribasim_nl.coupling_level_apply import sync_static_controller_thresholds
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely.geometry import MultiPolygon, Point
 
@@ -1000,8 +1000,7 @@ flow_demand_controlled_node_ids = set(
 manual_max_flow_rate_node_ids = {n("S_224635"), n("S_96719"), n("S_96782"), n("S_97911")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
-package_pump_ids = pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], AUTHORITY).index
-protected_max_flow_rate_node_ids |= set(package_pump_ids)
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (
