@@ -238,13 +238,7 @@ assert model.pump.static.df is not None
 model.pump.static.df.loc[model.pump.static.df.node_id.isin(list(EXCLUDE_NODES)), "flow_rate"] = 0.0
 
 
-# capaciteit inlaten/doorlaten
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-E-11350"), "flow_rate"] = 20  # Aanvoergemaal Dorkwerd
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-13440"), "flow_rate"] = 7.5  # Aanvoergemaal Küpers
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-13200"), "flow_rate"] = 4.2  # Aanvoergemaal Vennix
-model.pump.static.df.loc[model.pump.static.df.node_id == n("KGM-V-13140"), "flow_rate"] = (
-    1.92  # Aanvoergemaal Ter Apelkanaal
-)
+# capaciteit doorlaten; die van de aanvoergemalen komt uit het GKW-HyDAMO-pakket
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("KST-E-12800"), "flow_rate"] = (
     7.5  # De Bult (Afvoer-capaciteit gelijk aan Küpers!)
 )
