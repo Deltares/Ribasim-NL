@@ -1037,6 +1037,9 @@ model.link.add(
     geometry=link(model.basin[n("up:DK29373")].geometry, model.manning_resistance[n("ow:WL00282-2")].geometry),
 )
 
+# duiker DK29373 ligt naast overlaat ST04431, en voert net als die af van basin up:ST04431 naar basin up:DK29373
+reverse_links(model, [lk("up:DK29373", "DK29373"), lk("DK29373", "up:ST04431")])
+
 # %% https://github.com/Deltares/Ribasim-NL/issues/146#issuecomment-2391984234
 
 # Merge basin up:ST02504 in basin up:DK15163

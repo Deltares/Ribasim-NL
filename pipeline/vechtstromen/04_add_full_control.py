@@ -213,6 +213,7 @@ outlet_max_flow_rate_by_node_id = {
     n("ST00558"): 2.61,  # aflaat punt 23 - Boven-Regge/Diepenh. Molenbeek
     n("ST04702"): 8.98,  # aflaat punt 21 - Poelsbeek (doorlaat)
     n("ST03089"): 7.84,  # aflaat punt 31 - Grote Waterleiding (doorlaat)
+    n("DK29373"): 0.3,  # niet-afsluitbare duiker naast ST04431, opening 0.5 x 0.6 m, bij 1 m/s
 }
 outlet_max_flow_rate_parameterized_zero_by_node_id = {
     n("ow:WL05791-16@1"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
@@ -486,7 +487,7 @@ supply_nodes = node_list(
     [n("ST00512"), n("ST00750"), n("ST00633"), n("ST00245"), n("GM00181"), n("GM00150"), n("GM00224"), n("GM00141"), n("GM00112"), n("GM00090"), n("GM00106"), n("GM00207")],
     [n("GM00245"), n("GM00178"), n("GM00195"), n("GM00101"), n("GM00137"), n("GM00146"), n("GM00248"), n("GM00021"), n("GM00020"), n("GM00110")],
     [n("GM00142"), n("GM00232"), n("GM00105"), n("DK31294"), n("DK31940"), n("DK05134"), n("DK28476"), n("DK22336"), n("DK19778"), n("DK22934")],
-    [n("DK29483"), n("DK04254"), n("DK04254"), n("DK19428"), n("DK29373"), n("DK27337"), n("DK20616"), n("DK20616"), n("DK21040"), n("DK26410")],
+    [n("DK29483"), n("DK04254"), n("DK04254"), n("DK19428"), n("DK27337"), n("DK20616"), n("DK20616"), n("DK21040"), n("DK26410")],
     [n("DK23182"), n("DK21454"), n("DK09836"), n("DK06237"), n("DK25430"), n("DK02627"), n("DK08466"), n("DK27007")],
     [n("DK20584"), n("DK28737"), n("DK29136"), n("DK14459"), n("DK18391"), n("DK22903"), n("DK26377"), n("DK26997"), n("DK18813"), n("DK17872")],
     [n("DK16741"), n("DK20655"), n("DK17212"), n("DK20441"), n("DK24243"), n("DK23050"), n("DK20932"), n("DK17947"), n("DK28591"), n("DK28749"), n("DK28749")],
@@ -498,7 +499,7 @@ supply_nodes = node_list(
 drain_nodes = node_list(
     [n("bnd:36"), n("SL00017"), n("SL00001"), n("SL00010"), n("SL00011"), n("SL00018"), n("SL00007"), n("SL00009"), n("SL00008"), n("ST03404")],
     [n("ST02970"), n("ST01050"), n("ST03725"), n("ST03806"), n("ST04951"), n("ST03059"), n("ST03347"), n("ST03258"), n("ST03456")],
-    [n("ST03407"), n("ST03407"), n("ST01353"), n("ST03276"), n("ST03240"), n("ST00525"), n("ST04431"), n("ST02338"), n("ST03616"), n("ST03587")],
+    [n("ST03407"), n("ST03407"), n("ST01353"), n("ST03276"), n("ST03240"), n("ST00525"), n("ST04431"), n("DK29373"), n("ST02338"), n("ST03616"), n("ST03587")],
     [n("ST00132"), n("ST02898"), n("ST01456"), n("ST01587"), n("ST03834"), n("ST02905"), n("ST02160"), n("ST03862"), n("ST01185"), n("ST03584")],
     [n("ST04317"), n("ST03540"), n("ST01164"), n("ST03813"), n("ST03005"), n("ST03094"), n("ST03312"), n("ST03214"), n("ST01448"), n("ST00101")],
     [n("ST03006"), n("ST02496"), n("ST04908"), n("ST04684"), n("ST01228"), n("ST03485"), n("ST00203"), n("ST01763"), n("ST02431")],
@@ -640,6 +641,12 @@ assert model.pump.static.df is not None
 mask = model.pump.static.df.node_id == n("GM00232")
 model.pump.static.df.loc[mask, "min_upstream_level"] = 14.86
 mark_level_update_protected(model.pump.static.df, mask, model=model)
+
+# Duiker DK29373 voert af vanaf zijn bovenstroomse binnenonderkant, naast overlaat ST04431 op het streefpeil
+assert model.outlet.static.df is not None
+mask = model.outlet.static.df.node_id == n("DK29373")
+model.outlet.static.df.loc[mask, "min_upstream_level"] = 36.95
+mark_level_update_protected(model.outlet.static.df, mask, model=model)
 
 cap_supply_and_drain_flow_rates(
     model,
