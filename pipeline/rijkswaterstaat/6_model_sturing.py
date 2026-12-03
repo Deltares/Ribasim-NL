@@ -2,6 +2,7 @@
 import warnings
 from typing import Literal, cast
 
+import geopandas as gpd
 import numpy as np
 import openpyxl
 import pandas as pd
@@ -21,6 +22,7 @@ from ribasim_nl.rws_kunstwerken import (
     flow_demand_tables,
     has_discrete_control,
     has_flow_demand,
+    line_along,
     listen_node,
     listen_variable,
     network_node,
@@ -338,6 +340,24 @@ for kwk, kwk_df in after_split:
     print(f"updating {kwk.naam}")
     assert not listens_to_missing_node(read_kwk_properties(kwk_df)), f"{kwk.naam} listens to a node not in the model"
     update_kwk(kwk, kwk_df)
+
+# %% The Goereese sluis drains to the sea along its channel and the fairway, which are not in the network
+goereese_sluis = model.find_node_id(meta_code_waterbeheerder="37C-001-01")
+sea = model.downstream_node_id(goereese_sluis)
+# from just upstream of the sluis to past the boundary
+goereese_bbox = (61500, 426960, 62200, 428900)
+waterways = pd.concat(
+    gpd.read_file(cloud.joinpath(f"Basisgegevens/OSM/waterway_{kind}.gpkg"), bbox=goereese_bbox)
+    for kind in ("canal", "fairway")
+)
+goereese_line = line_along(
+    waterways.geometry.clip_by_rect(*goereese_bbox).explode(),
+    cast(Point, model.node.df.at[goereese_sluis, "geometry"]),
+    cast(Point, model.node.df.at[sea, "geometry"]),
+)
+links = model.link.df
+(goereese_link,) = links.index[(links.from_node_id == goereese_sluis) & (links.to_node_id == sea)]
+links.loc[goereese_link, ["geometry"]] = goereese_line  # ty: ignore[invalid-assignment]
 
 # %% write
 ribasim_toml = cloud.joinpath("Rijkswaterstaat/modellen/hws_sturing/hws.toml")

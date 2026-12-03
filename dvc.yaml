@@ -1420,6 +1420,7 @@ stages:
       - data/Rijkswaterstaat/aangeleverd/Matroos_debieten_2017_2022_Lobith_Monsin.xlsx
       - data/Rijkswaterstaat/verwerkt/netwerk.gpkg
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
+      - data/Basisgegevens/OSM/waterway_canal.gpkg
       - data/Basisgegevens/OSM/waterway_fairway.gpkg
       - data/Basisgegevens/LHM/4.3/results/LHM_433_budgets_update_makkink
       - pipeline/rijkswaterstaat/8b_update_bc.py
@@ -1492,6 +1493,7 @@ stages:
       - pipeline/09_koppelen_modellen.py
       - src/ribasim_nl/ribasim_nl
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
+      - data/Basisgegevens/OSM/waterway_canal.gpkg
       - data/Basisgegevens/OSM/waterway_fairway.gpkg
       # the Junctions of the coupling on the water
       - data/Basisgegevens/BGT/bgt_water.parquet

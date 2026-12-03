@@ -1432,16 +1432,23 @@ def read_main_waterways(
 
 
 def read_lake_waterways(
-    fairway_path: pathlib.Path, mask: shapely.Geometry, main_route: gpd.GeoDataFrame
+    fairway_path: pathlib.Path,
+    mask: shapely.Geometry,
+    main_route: gpd.GeoDataFrame,
+    canal_path: pathlib.Path | None = None,
+    canal_mask: shapely.Geometry | None = None,
 ) -> gpd.GeoDataFrame:
     """The fairways within a mask, such as those of OpenStreetMap, and the lines of a main route, all as main route.
 
-    On open water the fairways cross each other and the main route without a common point, so the lines are split
+    The canals within `canal_mask` are added as well, such as the canal from a harbour of a lake to the gemalen at its
+    end. On open water the fairways cross each other and the main route without a common point, so the lines are split
     where they cross, to connect them.
 
     :param fairway_path: GeoPackage with the fairways
     :param mask: area to read
     :param main_route: lines of the main route, such as a network of main waterways
+    :param canal_path: GeoPackage with the canals, defaults to None (no canals)
+    :param canal_mask: area to read the canals of, defaults to None (no canals)
 
     :return: the waterways, with a boolean "main-route" column
     """
@@ -1449,6 +1456,10 @@ def read_lake_waterways(
     assert fairways.crs == main_route.crs, f"Fairways in {fairways.crs}, main route in {main_route.crs}"
     lines = main_route.geometry.to_numpy()
     lines = [fairways.geometry.to_numpy(), lines[shapely.intersects(lines, mask)]]
+    if canal_path is not None and canal_mask is not None:
+        canals = gpd.read_file(canal_path, mask=canal_mask)
+        assert canals.crs == main_route.crs, f"Canals in {canals.crs}, main route in {main_route.crs}"
+        lines.append(shapely.intersection(canals.geometry.to_numpy(), canal_mask))
     parts = shapely.get_parts(shapely.union_all(shapely.force_2d(np.concatenate(lines))))
     parts = parts[shapely.get_type_id(parts) == shapely.GeometryType.LINESTRING]
     return gpd.GeoDataFrame({"main-route": np.ones(len(parts), dtype=bool)}, geometry=parts, crs=main_route.crs)

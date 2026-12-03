@@ -1173,6 +1173,7 @@ def rebuild_rws_junction_trees(
     tolerance: float = 250.0,
     routing_areas: typing.Mapping[int, shapely.Geometry] | None = None,
     lake_hydro_objects: typing.Sequence[pathlib.Path] = (),
+    canal_path: pathlib.Path | None = None,
 ) -> tuple[list[int], list[int]]:
     """Rebuild the Junctions of Rijkswaterstaat Basins along the waterways and a main route, see `rebuild_junction_trees`.
 
@@ -1180,8 +1181,8 @@ def rebuild_rws_junction_trees(
     nodes are often outside the area of their Basin, so waterways up to `tolerance` around it are used. These are the
     Top10NL water lines, which cost more per metre than the main route, and nodes far from them are routed over the
     Top10NL water surfaces. The Basins of open water, see `open_water_basins`, such as lakes and estuaries, follow the
-    fairways instead, and cross their own water to the nodes on their shores, see
-    `ribasim_nl.network_snapping.read_lake_waterways`. The nodes beyond their shores follow these routes,
+    fairways instead, and the canals within their routing areas, and cross their own water to the nodes on their
+    shores, see `ribasim_nl.network_snapping.read_lake_waterways`. The nodes beyond their shores follow these routes,
     and the Top10NL from where they leave them.
 
     :param model: Ribasim model
@@ -1195,6 +1196,8 @@ def rebuild_rws_junction_trees(
     :param lake_hydro_objects: network.gpkg files of the water authorities around the lakes, whose hydro-objects on the
         water of a lake are its waterways too, such as the channels of harbours, see `read_lines_on_water`. Nodes in a
         harbour then join the lake along its channel, rather than straight from the nearest fairway across the land.
+    :param canal_path: GeoPackage with the canals of OpenStreetMap, of which those within the routing areas of the
+        open water Basins are used, defaults to None (only for open water Basins without a routing area)
 
     :return: the ids of the links and of the Junctions that are new or changed
     """
@@ -1212,6 +1215,8 @@ def rebuild_rws_junction_trees(
         if areas.empty:
             continue
         extra = [routing_areas[i] for i in ids if i in routing_areas]
+        canal_mask = shapely.union_all(extra) if lake and extra else None
+        assert canal_path is not None or canal_mask is None, "The canals are needed for the routing areas of lakes"
         # the waterways around the Basins, and around the straight lines to the nodes beyond that
         by_basin = areas.dissolve(by="node_id").geometry
         for basin_id, area in by_basin.items():
@@ -1224,7 +1229,7 @@ def rebuild_rws_junction_trees(
         # and a route along the main route itself would run beside them
         land = read_main_waterways(top10nl_path, mask, None if lake else main_route)
         if lake:
-            waterways = read_lake_waterways(fairway_path, mask, main_route)
+            waterways = read_lake_waterways(fairway_path, mask, main_route, canal_path, canal_mask)
             if lake_hydro_objects:
                 on_lakes = read_lines_on_water(lake_hydro_objects, shapely.union_all(areas.geometry.to_numpy()))
                 waterways = gpd.GeoDataFrame(pd.concat([waterways, on_lakes], ignore_index=True), crs=waterways.crs)
