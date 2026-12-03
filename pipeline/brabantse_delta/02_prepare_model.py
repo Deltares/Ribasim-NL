@@ -105,9 +105,9 @@ peilgebieden_df["streefpeil"] = peilgebieden_df["WS_ZOMERPEIL"]
 mask = peilgebieden_df["streefpeil"].isna()
 peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df[mask]["WS_VAST_PEIL"]
 
-# if nodata and onderpeil is nodata, fill with bovenpeil
+# if nodata and onderpeil is nodata, fill with bovenpeil, which is the WS_MINIMUM where the two are swapped, as in MV4a
 mask = peilgebieden_df["streefpeil"].isna()
-peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df[mask]["WS_MAXIMUM"]
+peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df.loc[mask, ["WS_MAXIMUM", "WS_MINIMUM"]].max(axis=1)
 peilgebieden_df[peilgebieden_df["streefpeil"].notna()].to_file(peilgebieden_path_editted)
 
 # %%# OUTLET en Pump frome excel sturingsbestand
@@ -132,6 +132,7 @@ static_data.add_series(node_type="Pump", series=max_cap, fill_na=True)
 
 
 # %% Add peilen van peilenkaart to pumps en outlets
+# a level of 0 is real: unknown levels are empty, and the winter or lower levels with it are 0.10 to 0.60 m lower
 peilgebieden_df["level"] = valid_levels(peilgebieden_df["streefpeil"])
 static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
 static_data.fill_min_upstream_level_from_peilgebieden("Pump", peilgebieden_df, PEILGEBIED_DISTANCE)
