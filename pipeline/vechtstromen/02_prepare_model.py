@@ -118,16 +118,6 @@ min_upstream_level_pr.name = "min_upstream_level"
 # --- Add Peilregister values to static_data ---
 static_data.add_series(node_type="Outlet", series=min_upstream_level_pr, fill_na=True)
 
-# From Peilenkaart, and then the peilenkaart of the former Velt en Vecht, which use 0 for unknown levels
-peilgebieden_df = gpd.read_file(peilgebieden_path)
-peilgebieden_df["level"] = valid_levels(
-    peilgebieden_df["PEILREG_ZP"].str.split(";").str[0].astype(float), zero_is_unknown=True
-)
-static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
-peilgebieden_rd_df = gpd.read_file(peilgebieden_RD)
-peilgebieden_rd_df["level"] = valid_levels(peilgebieden_rd_df["GPGZMRPL"], zero_is_unknown=True)
-static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_rd_df, PEILGEBIED_DISTANCE)
-
 # --- Load Feedback data ---
 feedback_df = pd.read_excel(feedback_xlsx, sheet_name="Streefpeilen", engine="calamine")
 # the rows of the nodes that are in the model, which the sheet refers to by their key
@@ -141,7 +131,18 @@ min_upstream_level_fb = min_upstream_level_fb.fillna(fallback_values)
 min_upstream_level_fb.name = "min_upstream_level"
 
 # --- Add Feedback values to static_data (only where still missing) ---
+# These come before the peilenkaart: where the two differ, they are closer to the crest of the weir
 static_data.add_series(node_type="Outlet", series=min_upstream_level_fb, fill_na=True)
+
+# From Peilenkaart, and then the peilenkaart of the former Velt en Vecht, which use 0 for unknown levels
+peilgebieden_df = gpd.read_file(peilgebieden_path)
+peilgebieden_df["level"] = valid_levels(
+    peilgebieden_df["PEILREG_ZP"].str.split(";").str[0].astype(float), zero_is_unknown=True
+)
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
+peilgebieden_rd_df = gpd.read_file(peilgebieden_RD)
+peilgebieden_rd_df["level"] = valid_levels(peilgebieden_rd_df["GPGZMRPL"], zero_is_unknown=True)
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_rd_df, PEILGEBIED_DISTANCE)
 
 # %%custum, zomerpeil Overijsselsche Vecht bij waterlevl boundary kloppen niet, uit DOD gehaald
 assert static_data.outlet is not None
