@@ -208,6 +208,9 @@ assign = AssignAuthorities(
     waterschap=authority,
     ws_grenzen_path=ws_grenzen_path,
     RWS_grenzen_path=RWS_grenzen_path,
+    # the boundaries on the Vollenhover Kanaal and the Vollenhovermeer, which are main water of Rijkswaterstaat, see
+    # #1105. The area of Zuiderzeeland on their other shore is nearer than that of Rijkswaterstaat.
+    custom_nodes={n(f"bnd:{i}"): "Rijkswaterstaat" for i in (28, 29, 30, 31, 32, 33, 96, 97)},
 )
 model = assign.assign_authorities()
 
