@@ -184,8 +184,8 @@ assert missing.empty, f"No meteo for Basins {missing.tolist()}"
 
 # merge RWZI model, which requires meta_waterbeheerder (the hws model is fully Rijkswaterstaat)
 model.node.df.loc[model.basin.node.df.index, "meta_waterbeheerder"] = "Rijkswaterstaat"
-# RWZIs that discharge on hws water that the Basin areas do not cover, such as Vollenhove on the Vollenhover Kanaal
-# 2.8 km from the Zwarte Meer, couple to the nearest hws Basin, see #936
+# RWZIs that discharge on hws water that the Basin areas do not cover, such as Culemborg, 2.8 km from the Lek, couple
+# to the nearest hws Basin, see #936
 model = merge_rwzi_model(
     model,
     rwzi_model_path,

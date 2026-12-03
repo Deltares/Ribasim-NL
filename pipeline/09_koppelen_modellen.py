@@ -146,11 +146,6 @@ forced_coupling = {
     K("Noorderzijlvest", "bnd:5"): K("DrentsOverijsselseDelta", "up:duikersifonhevel.13178"),
     # ivm ontbreken Grootegaster tocht bij NZV
     K("WetterskipFryslan", "bnd:ow:OAF-F1019555"): K("WetterskipFryslan", "PBH0094352"),
-    # ivm ontbreken Vollehovenmeer en Kadoelenmeer, voorkom dat WDOD met ZZL gekoppeld wordt
-    **{
-        K("DrentsOverijsselseDelta", f"bnd:{boundary_id}"): K("Rijkswaterstaat", "Zwarte Meer")
-        for boundary_id in (28, 29, 30, 31, 32, 33, 34, 96, 97)
-    },
     # verbind Winsemius met Brielse Meer ipv Hartelkanaal.
     K("Delfland", "bnd:6E55DFD8-873B-47E5-9DB2-84DE58B82F9B|>AHD 1"): K("HollandseDelta", "P-V21.004"),
     # verbind vdBurg met open zee ipv Nieuwe Waterweg
