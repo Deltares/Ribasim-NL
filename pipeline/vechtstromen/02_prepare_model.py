@@ -124,14 +124,9 @@ feedback_df = pd.read_excel(feedback_xlsx, sheet_name="Streefpeilen", engine="ca
 feedback_df = feedback_df[feedback_df["Node key"].isin(model.node.df["meta_key"])]
 feedback_df.index = pd.Index(model.node_ids(feedback_df["Node key"]), name="node_id")
 
-# Fill Streefpeil ZP with Maatg. kruinhoogte (m NAP) where missing
-min_upstream_level_fb = feedback_df["Streefpeil ZP"]
-fallback_values = feedback_df["Maatg. kruinhoogte (m NAP)"] + 0.25
-min_upstream_level_fb = min_upstream_level_fb.fillna(fallback_values)
-min_upstream_level_fb.name = "min_upstream_level"
-
 # --- Add Feedback values to static_data (only where still missing) ---
-# These come before the peilenkaart: where the two differ, they are closer to the crest of the weir
+# The target levels come before the peilenkaart: where the two differ, they are closer to the crest of the weir
+min_upstream_level_fb = feedback_df["Streefpeil ZP"].dropna().rename("min_upstream_level")
 static_data.add_series(node_type="Outlet", series=min_upstream_level_fb, fill_na=True)
 
 # From Peilenkaart, and then the peilenkaart of the former Velt en Vecht, which use 0 for unknown levels
@@ -143,6 +138,10 @@ static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df,
 peilgebieden_rd_df = gpd.read_file(peilgebieden_RD)
 peilgebieden_rd_df["level"] = valid_levels(peilgebieden_rd_df["GPGZMRPL"], zero_is_unknown=True)
 static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_rd_df, PEILGEBIED_DISTANCE)
+
+# Elsewhere, from the crest of the weir in the feedback
+fallback_values = (feedback_df["Maatg. kruinhoogte (m NAP)"] + 0.25).dropna().rename("min_upstream_level")
+static_data.add_series(node_type="Outlet", series=fallback_values, fill_na=True)
 
 # %%custum, zomerpeil Overijsselsche Vecht bij waterlevl boundary kloppen niet, uit DOD gehaald
 assert static_data.outlet is not None
