@@ -126,6 +126,8 @@ remove_nodes = [
     K("AaenMaas", "loc:192486,378114"),  # verwijderen zijtak Helanvaart Limburg
     K("AaenMaas", "bnd:36"),  # verwijderen zijtak Helanvaart Limburg
     K("Vechtstromen", "loc:263698,528136"),  # parallele node Purit Vschtromen
+    # inlaat naast ow:hydroobject.353849, dat een ManningResistance wordt, zie `outlet_to_manning_resistance`
+    K("DrentsOverijsselseDelta", "loc:195924,515307"),
 ]
 
 # Pumps with min_upstream_level below upstream basin bottom; reset to NA
@@ -205,6 +207,9 @@ outlet_to_manning_resistance = {
     # open water van Stichtse Rijnlanden naar AmstelGooienVecht, met de breedte van het BGT-water, zie #912. OW690 en
     # vistrap OW694 blijven Outlets, zie https://github.com/Deltares/Ribasim-NL/pull/928#issuecomment-6437301792
     K("StichtseRijnlanden", "OW669"): {"profile_width": 40.0, "manning_n": 0.03},
+    # open water van Drents Overijsselse Delta naar het Zwarte Meer, zonder kunstwerk in GKW-HyDAMO of de NIS, met de
+    # breedte van het BGT-water, zie https://github.com/Deltares/Ribasim-NL/pull/1113#issuecomment-7382466207
+    K("DrentsOverijsselseDelta", "ow:hydroobject.353849"): {"profile_width": 40.0, "manning_n": 0.03},
 }
 
 

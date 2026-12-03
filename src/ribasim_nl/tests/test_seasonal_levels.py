@@ -100,17 +100,20 @@ def model() -> Model:
     return build_model(AAM)
 
 
-def join_basin(model: Model, size: float, target_level: float = TARGET_LEVEL) -> int:
-    """Add Basin 8 of `size` by `size` m outside the peilgebied, joined to Basin 3 by a ManningResistance and Junction."""
+def join_basin(model: Model, size: float, target_level: float | None = TARGET_LEVEL, basin_id: int = AAM + 8) -> int:
+    """Add Basin `basin_id` of `size` by `size` m outside the peilgebied, joined to Basin 3 by a ManningResistance.
+
+    It is joined through a Junction, and has no target level if `target_level` is None.
+    """
     half = size / 2
     model.basin.add(
-        Node(AAM + 8, Point(2000, 2000)),
+        Node(basin_id, Point(2000, 2000)),
         [
             basin.Profile(level=[-2.0, 1.0], area=[100.0, 100.0]),
-            basin.State(level=[target_level]),
+            basin.State(level=[TARGET_LEVEL if target_level is None else target_level]),
             basin.Area(
                 geometry=[MultiPolygon([box(2000 - half, 2000 - half, 2000 + half, 2000 + half)])],
-                meta_streefpeil=[target_level],
+                meta_streefpeil=[np.nan if target_level is None else target_level],
             ),
         ],
     )
@@ -121,8 +124,8 @@ def join_basin(model: Model, size: float, target_level: float = TARGET_LEVEL) ->
     model.junction.add(Node(AAM + 10, Point(2000, 1500)))
     model.link.add(model.basin[AAM + 3], model.manning_resistance[AAM + 9])
     model.link.add(model.manning_resistance[AAM + 9], model.junction[AAM + 10])
-    model.link.add(model.junction[AAM + 10], model.basin[AAM + 8])
-    return AAM + 8
+    model.link.add(model.junction[AAM + 10], model.basin[basin_id])
+    return basin_id
 
 
 def peilgebied(
@@ -228,6 +231,16 @@ def test_join_peilbeheer(model):
     regimes = assign_peilbeheer(model, peilgebied(summer=-0.5, winter=-0.7))
     assert len(regimes) == 1
     assert join_peilbeheer(model, regimes).empty
+
+    # a Basin joined to a larger Basin of the main water system, which has no target level, loses its level management
+    for size, lost in ((1500, True), (500, False)):
+        model = build_model(AAM)
+        rws = join_basin(model, size=size, target_level=None, basin_id=80 * 100_000 + 8)
+        regimes = assign_peilbeheer(model, peilgebied(summer=-0.5, winter=-0.7))
+        assert list(regimes.index) == [AAM + 3]
+        joined = join_peilbeheer(model, regimes)
+        assert joined.empty == lost
+        assert rws not in joined.index
 
 
 def test_seasonal_thresholds():
