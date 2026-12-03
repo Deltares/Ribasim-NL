@@ -491,6 +491,14 @@ def test_route_basin_links_routes():
     assert (70, 0) not in routes.get(2, [])
 
 
+def test_route_basin_links_route_crossed_twice():
+    """New links stay on the routes of their Basin where a line beside them crosses them more than once."""
+    route = LineString([(0, 0), (100, 0)])
+    lines = [LineString([(10, 20), (30, 0), (45, 5), (60, 0), (90, 20)])]
+    _, routes = route_basin_links(Point(0, 0), {1: Point(100, 5)}, lines, [False], cost=[3.0], routes=[route])
+    assert shapely.LineString(routes[1]).simplify(0.0).coords[:] == [(0, 0), (100, 0), (100, 5)]
+
+
 def test_route_basin_links_shared_routes():
     """Routes that share their first part are one line there, so a point attached to it is in all routes along it."""
     trunk = [(0, 0), (100, 0), (200, 0)]
