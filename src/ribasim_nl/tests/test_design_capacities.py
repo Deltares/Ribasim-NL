@@ -109,56 +109,23 @@ def test_design_capacities_split():
     assert capacities.at[7, "drained_area"] == pytest.approx(0.9e6)
 
 
-def test_design_capacities_loop():
+def test_design_capacities_trapped_loop():
     model = polder_model()
     # an unknown Outlet back from Basin 6 to Basin 3 closes a loop with the unknown Pump 5
     model.outlet.add(Node(12, Point(250, 50)), [outlet.Static(flow_rate=[1.0], meta_known_flow_rate=[False])])
     model.link.add(model.basin[6], model.outlet[12])
     model.link.add(model.outlet[12], model.basin[3])
-    pump_df = model.pump.static.df
-    assert pump_df is not None
+    pump_df, outlet_df = model.pump.static.df, model.outlet.static.df
+    assert pump_df is not None and outlet_df is not None
     pump_df["meta_known_flow_rate"] = False
-    functions = function_table({2: "supply", 5: "drain", 7: "drain", 12: "drain"})
-    capacities = design_capacities(model, functions)
-    # the loop counts once: Outlet 7 out of it drains both Basins, and the drainage does not go around
-    assert capacities.at[7, "drained_area"] == pytest.approx(1.1e6)
-    # the drains within the loop share what reaches their Basin from outside it
-    assert capacities.at[5, "drained_area"] == pytest.approx(1e6)
-    assert capacities.at[12, "drained_area"] == pytest.approx(0.5e5)
-
-    # a known Outlet out of the loop carries all, and the unknown drains within it still share their own Basin
-    outlet_df = model.outlet.static.df
-    assert outlet_df is not None
     outlet_df.loc[outlet_df["node_id"] == 7, ["max_flow_rate", "meta_known_flow_rate"]] = [0.01, True]
-    capacities = design_capacities(model, functions)
+    capacities = design_capacities(model, function_table({2: "supply", 5: "drain", 7: "drain", 12: "drain"}))
+    # only the known Outlet 7 leaves the loop, so it carries all, and Outlet 12 does not pass the drainage back
     assert capacities.at[7, "drained_area"] == pytest.approx(1.1e6)
-    known_area = 0.01 / (50 * MM_PER_DAY)
-    assert capacities.at[12, "drained_area"] == pytest.approx(1e5 - known_area)
-
-
-def test_design_capacities_side_route():
-    model = polder_model()
-    # Basin 13 drains into Basin 3 through ManningResistance 14, and through Outlet 15 on a side route beside it
-    model.basin.add(
-        Node(13, Point(0, 130), meta_categorie="doorgaand"),
-        [
-            basin.Profile(level=[0.0, 1.0], area=[100.0, 100.0]),
-            basin.State(level=[0.5]),
-            basin.Area(geometry=[MultiPolygon([box(0, 1000, 1000, 1200)])]),
-        ],
-    )
-    model.manning_resistance.add(
-        Node(14, Point(50, 130)),
-        [manning_resistance.Static(length=[100.0], manning_n=[0.04], profile_width=[1.0], profile_slope=[1.0])],
-    )
-    model.outlet.add(Node(15, Point(50, 110)), [outlet.Static(flow_rate=[1.0], meta_known_flow_rate=[False])])
-    for from_node, to_node in ((13, 14), (14, 3), (13, 15), (15, 3)):
-        model.link.add(model.get_node(from_node), model.get_node(to_node))
-    capacities = design_capacities(model, function_table({2: "supply", 5: "drain", 7: "drain", 15: "drain"}))
-    # the side route drains nothing out of the water body of Basins 3 and 13, and carries what reaches Basin 13
-    assert capacities.at[15, "drained_area"] == pytest.approx(0.2e6)
-    # the drainage of the water body does not pass the side route twice
-    assert capacities.at[7, "drained_area"] == pytest.approx(1.3e6)
+    assert capacities.at[5, "drained_area"] == pytest.approx(1e6)
+    assert capacities.at[12, "drained_area"] == 0.0
+    # Outlet 12 keeps its share of the own area of Basin 6
+    assert capacities.at[12, "design"] == pytest.approx(1e5 / 2 * 50 * MM_PER_DAY)
 
 
 def test_design_capacities_downstream_limit():

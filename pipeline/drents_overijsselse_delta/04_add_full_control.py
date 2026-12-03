@@ -217,7 +217,6 @@ outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
     n("loc:222297,503293"): 45,
     # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
     # largest flow in the coupled run of 2017-2018, which is above their design capacity
-    n("ow:hydroobject.5957"): 333,  # up to 166 m3/s
     n("stuw.50968"): 170,  # Vilsteren, up to 136 m3/s
     n("ow:hydroobject.367639"): 80,  # up to 64 m3/s
 }

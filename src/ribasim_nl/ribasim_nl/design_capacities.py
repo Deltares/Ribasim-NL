@@ -114,11 +114,8 @@ def design_capacities(model: Model, function_table: pd.DataFrame, known: pd.Seri
     }
     body_of = _water_bodies(graph)
     body_area = basin_area.groupby(basin_area.index.map(body_of)).sum()
-    members: dict[int, set[int]] = {}
-    for node_id, body in body_of.items():
-        members.setdefault(body, set()).add(node_id)
     drains = functions.index[functions != "supply"]
-    drained_area, minimum_area = _split_drainage(graph, body_of, basin_area, drains, known, drain_rate)
+    drained_area, minimum_area = _split_drainage(graph, body_of, body_area, drains, known, drain_rate)
 
     rows = []
     for node_id, function in zip(functions.index.astype(int), functions, strict=True):
@@ -164,27 +161,10 @@ def _water_bodies(graph: nx.DiGraph) -> dict[int, int]:
     }
 
 
-def _share(total: float, nodes: list[int], known_area: dict[int, float]) -> dict[int, float]:
-    """Share a drained area over drains: the known drains carry up to their capacity, the others share the rest equally.
-
-    If all drains are known, they carry all, in proportion to their capacity.
-    """
-    known_nodes = [n for n in nodes if n in known_area]
-    unknown_nodes = [n for n in nodes if n not in known_area]
-    known_total = sum(known_area[n] for n in known_nodes)
-    scale = 0.0 if known_total == 0 else total / known_total
-    if unknown_nodes:
-        scale = min(scale, 1.0)
-    shares = {n: known_area[n] * scale for n in known_nodes}
-    rest = max(total - known_total, 0.0)
-    shares.update({n: rest / len(unknown_nodes) for n in unknown_nodes})
-    return shares
-
-
 def _split_drainage(
     graph: nx.DiGraph,
     body_of: dict[int, int],
-    basin_area: pd.Series,
+    body_area: pd.Series,
     drains: pd.Index,
     known: pd.Series,
     drain_rate: dict[int, float],
@@ -192,14 +172,10 @@ def _split_drainage(
     """Split the drainage of each water body over the drains out of it, in m2 of drained area.
 
     A water body drains its own area and what the drains into it carry. The drains with a known capacity carry up to
-    that capacity, and the other drains share the rest equally, see `_share`. Drains that flow out of a water body
-    into a boundary take the drainage out of the model.
-
-    Water bodies that drains join in a loop count as one, so that the drainage does not go around the loop: the
-    drains out of the loop share its drainage. A drain between two water bodies of a loop gets its share of what
-    reaches its water body from outside the loop. A drain back into its own water body, past a resistance or another
-    drain, gets what reaches the part of the water body upstream of it: the area of its Basins, along the links within
-    the water body, and what the drains into these carry.
+    that capacity, and the other drains share the rest equally. Drains that flow out of a water body into a boundary
+    take the drainage out of the model. Unknown drains in a loop that no unknown drain leaves would pass the drainage
+    around forever, so in the water bodies of such a loop with known drains, these carry all. This repeats until the
+    drained areas no longer change.
 
     Returns
     -------
@@ -223,46 +199,46 @@ def _split_drainage(
     # the area that a known capacity drains at the design rate
     known_capacity = dict(zip(known.index.astype(int), known.astype(float), strict=True))
     known_area = {n: known_capacity[n] / drain_rate[n] for n in from_body if n in known_capacity}
+    own_area = {body: float(body_area.get(body, 0.0)) for body in outflows}
+    # unknown drains in a loop that no unknown drain leaves would pass the drainage around forever, so where such a
+    # loop has known drains, these carry all
+    unknown_links = nx.DiGraph((from_body[n], to_body[n]) for n in to_body if n not in known_area)
+    trapped: set[int] = set()
+    for loop in nx.strongly_connected_components(unknown_links):
+        loop_drains = [n for n, body in from_body.items() if body in loop and n not in known_area]
+        if all(to_body.get(n) in loop for n in loop_drains):
+            trapped.update(loop_drains)
 
-    body_area = basin_area.groupby(basin_area.index.map(body_of)).sum()
-    members: dict[int, set[int]] = {}
-    for node_id, body in body_of.items():
-        members.setdefault(body, set()).add(node_id)
-    # the loops of water bodies, in the order in which the drainage passes them
-    links = nx.DiGraph()
-    links.add_nodes_from(from_body.values())
-    links.add_nodes_from(to_body.values())
-    links.add_edges_from((from_body[n], to_body[n]) for n in to_body)
-    loops = nx.condensation(links)
-    loop_of = loops.graph["mapping"]
-    inflow = dict.fromkeys(links.nodes, 0.0)
     drained = dict.fromkeys(from_body, 0.0)
-    for loop in nx.topological_sort(loops):
-        bodies = loops.nodes[loop]["members"]
-        # what reaches each water body from outside the loop
-        reaching = {body: float(body_area.get(body, 0.0)) + inflow[body] for body in bodies}
-        nodes = [n for body in bodies for n in outflows.get(body, [])]
-        leaving = [n for n in nodes if n not in to_body or loop_of[to_body[n]] != loop]
-        drained.update(_share(sum(reaching.values()), leaving, known_area))
-        for body in bodies:
-            # drains to another water body of the loop
-            onward = [n for n in outflows.get(body, []) if to_body.get(n) != body]
-            shares = _share(reaching[body], onward, known_area)
-            drained.update({n: shares[n] for n in onward if n not in leaving})
-        for n in leaving:
-            if n in to_body:
-                inflow[to_body[n]] += drained[n]
-        # a drain back into its own water body carries what reaches the part of the water body upstream of it
-        for body in bodies:
-            back = [n for n in outflows.get(body, []) if to_body.get(n) == body]
-            for n in back:
-                within = graph.subgraph(members[body] | (set(back) - {n}))
-                part = {x for p in graph.predecessors(n) for x in nx.ancestors(within, p) | {p}}
-                into = {m for x in part for m in graph.predecessors(x) if m not in within and m in drained}
-                drained[n] = float(basin_area.reindex(list(part)).sum()) + sum(drained[m] for m in into)
-    minimum = {n: float(body_area.get(from_body[n], 0.0)) / len(outflows[from_body[n]]) for n in from_body}
-    minimum = {n: area for n, area in minimum.items() if n not in known_area}
-    return drained, minimum
+    for _ in range(10_000):
+        inflow = dict.fromkeys(outflows, 0.0)
+        for node_id, body in to_body.items():
+            if body in inflow:
+                inflow[body] += drained[node_id]
+        new = {}
+        for body, nodes in outflows.items():
+            total = own_area[body] + inflow[body]
+            known_nodes = [n for n in nodes if n in known_area]
+            unknown_nodes = [n for n in nodes if n not in known_area and not (known_nodes and n in trapped)]
+            known_total = sum(known_area[n] for n in known_nodes)
+            # the known drains carry up to their capacity, or all if there are no other drains
+            scale = 0.0 if known_total == 0 else total / known_total
+            if unknown_nodes:
+                scale = min(scale, 1.0)
+            for n in known_nodes:
+                new[n] = known_area[n] * scale
+            rest = max(total - known_total, 0.0)
+            for n in unknown_nodes:
+                new[n] = rest / len(unknown_nodes)
+            for n in nodes:
+                new.setdefault(n, 0.0)
+        if all(math.isclose(new[n], drained[n], rel_tol=1e-9, abs_tol=1.0) for n in drained):
+            minimum = {
+                n: own_area[from_body[n]] / len(outflows[from_body[n]]) for n in from_body if n not in known_area
+            }
+            return new, minimum
+        drained = new
+    raise AssertionError("The split of the drainage did not converge, is there a loop without a drain out of it?")
 
 
 def _limit_by_neighbours(

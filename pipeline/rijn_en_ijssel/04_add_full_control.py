@@ -112,7 +112,6 @@ outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
     n("ST80180034"): 29,  # up to 18 m3/s
     n("ST54180005"): 54,  # Voorst, up to 35 m3/s
     n("ST96230089"): 20,  # up to 13 m3/s
-    n("ST54410002"): 95.9,  # up to 53 m3/s
     n("ST96210074"): 27,  # up to 19 m3/s
 }
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
