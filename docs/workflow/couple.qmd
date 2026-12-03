@@ -83,7 +83,7 @@ For instance, LevelBoundary 1500551 of Delfland couples to Basin 4000298, the Br
 3. **Convert open connections**: `convert_outlets_to_manning_resistance` turns Outlets on open water, such as 1100600 Angstel-ARK ([#820](https://github.com/Deltares/Ribasim-NL/issues/820)), into ManningResistances.
 4. **Fix profiles**: where an Outlet has a `min_upstream_level` below the bottom of the Basin upstream of it, the bottom of the Basin moves down.
 5. **Remove invalid nodes**, with a warning: `remove_invalid_topology_nodes` removes nodes that the coupling left without a valid topology.
-6. **Route the links** between models over Top10NL, with `netwerk.gpkg` as the main route.
+6. **Route the links** between models over Top10NL, with `netwerk.gpkg` as the main route. A link stays straight if it is listed in `straight_rws_links`, such as those of the Zeesluis Muiden ([#916](https://github.com/Deltares/Ribasim-NL/issues/916)).
 7. **Add user demands** that cross models, such as the Evides drinking water of the Maasvlakte ([#857](https://github.com/Deltares/Ribasim-NL/issues/857)).
 8. **Link observations** that measure on links between models, which need the coupled network, see `ribasim_nl.observations`.
 9. **Merge the routes** of the links between models into the Junction trees of their Basins, see [Layout](layout.qmd).

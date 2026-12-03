@@ -8,6 +8,7 @@ from typing import NotRequired, TypedDict, cast
 import geopandas as gpd
 import pandas as pd
 import shapely
+from networkx import NetworkXNoPath
 from ribasim import Node
 from ribasim.input_base import TableModel
 from ribasim.nodes import manning_resistance, user_demand
@@ -186,6 +187,14 @@ forced_coupling = {
     },
 }
 
+# Connector nodes whose link with a Rijkswaterstaat Basin starts straight, to be routed over its water, see
+# `route_links_between_models`, rather than from the Rijkswaterstaat waterway nearest to them, see `get_rws_link`
+straight_rws_links = {
+    # uit het IJmeer en niet via de Muidertrekvaart en het ARK, zie #916
+    K("AmstelGooienVecht", "KGM00452"),  # Opvoergemaal Steenenbeer
+    K("AmstelGooienVecht", "loc:133336,482556"),  # Zeesluis Muiden
+}
+
 # Outlets that are open water connections, converted to ManningResistance after coupling, removing their control
 outlet_to_manning_resistance = {
     # open water Angstel - ARK, zie #820
@@ -320,6 +329,59 @@ def initialize_models(toml_file: Path) -> tuple[Model, Network, gpd.GeoDataFrame
     return model, network, basin_areas_df
 
 
+def create_link_geometry(
+    couple_authority: str,
+    boundary_node_authority: str,
+    kwargs: dict,
+    network: Network,
+    couple_with_basin_id: int,
+    straight_node_ids: set[int],
+) -> LineString:
+    """Create appropriate link geometry based on authority type.
+
+    Parameters
+    ----------
+    couple_authority : str
+        Authority to couple with
+    boundary_node_authority : str
+        Authority of the boundary node
+    kwargs : dict
+        Link parameters including from_node and to_node
+    network : Network
+        Network object for RWS links
+    couple_with_basin_id : int
+        Basin ID to couple with
+    straight_node_ids : set[int]
+        The nodes of `straight_rws_links`
+
+    Returns
+    -------
+    LineString
+        LineString geometry for the link
+    """
+    straight = {kwargs["from_node"].node_id, kwargs["to_node"].node_id} & straight_node_ids
+    if couple_authority == "Rijkswaterstaat" and not straight:
+        if kwargs["meta_to_authority"] != boundary_node_authority:  # uitlaat
+            geometry = get_rws_link(
+                network=network,
+                on_network_point=kwargs["to_node"].geometry,
+                to_be_projected_point=kwargs["from_node"].geometry,
+                reversed=False,
+            )
+        else:  # inlaat
+            geometry = get_rws_link(
+                network=network,
+                on_network_point=kwargs["from_node"].geometry,
+                to_be_projected_point=kwargs["to_node"].geometry,
+                reversed=True,
+            )
+    else:
+        # For non-RWS authorities and `straight_rws_links`, use simple line geometry
+        geometry = LineString([kwargs["from_node"].geometry, kwargs["to_node"].geometry])
+
+    return geometry
+
+
 def flows_into(model: Model, routes: Routes, from_node_id: int, to_node_id: int) -> bool:
     """Whether `from_node_id` flows into `to_node_id` already, directly or through Junctions, see `Routes`.
 
@@ -341,13 +403,15 @@ def remove_connector(model: Model, node_id: int) -> None:
     model.remove_node(node_id, remove_links=True)
 
 
-def process_boundary_nodes(model: Model, basin_areas_df: gpd.GeoDataFrame) -> list[dict]:
+def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.GeoDataFrame) -> list[dict]:
     """Process all boundary nodes to create coupling links.
 
     Parameters
     ----------
     model : Model
         Model to process
+    network : Network
+        Network for geometry creation
     basin_areas_df : gpd.GeoDataFrame
         Basin areas dataframe
 
@@ -363,6 +427,7 @@ def process_boundary_nodes(model: Model, basin_areas_df: gpd.GeoDataFrame) -> li
 
     all_link_table = []
     forced_basin_ids = resolve_keys(model, forced_coupling)
+    straight_node_ids = resolve_keys(model, straight_rws_links)
     # the links added below do not change the Junctions, so the routes only change where a node is removed
     routes = Routes(model)
 
@@ -473,9 +538,11 @@ def process_boundary_nodes(model: Model, basin_areas_df: gpd.GeoDataFrame) -> li
         # Remove boundary node from model
         model.remove_node(boundary_node_id, remove_links=True)
 
-        # Add straight links, which are routed later, see `route_links_between_models` and `merge_coupling_trees`
+        # Add links with geometry
         for kwargs in link_table:
-            geometry = LineString([kwargs["from_node"].geometry, kwargs["to_node"].geometry])
+            geometry = create_link_geometry(
+                couple_authority, boundary_node_authority, kwargs, network, couple_with_basin_id, straight_node_ids
+            )
 
             # Check for cycles: the connector already flows from or into the Basin it would be coupled to
             if flows_into(model, routes, kwargs["to_node"].node_id, kwargs["from_node"].node_id):
@@ -771,6 +838,57 @@ def apply_peilbeheer(toml_file: Path) -> None:
     model.validate_ribasim_nl()
 
 
+def get_rws_link(
+    network: Network,
+    on_network_point: Point,
+    to_be_projected_point: Point,
+    reversed: bool = True,
+) -> LineString:
+    """Get a link-geometry from a network node to another point, possibly reversed.
+
+    Args:
+        network (Network): network to get geometry from
+        on_network_point (Point): point to take closest network-node from, typically a Basin
+        to_be_projected_point (Point): point to project to closest network link, typically an Outlet
+        reversed (bool, optional): If True LineString vertices are ordered from on_network_point to to_be_projected_point
+        If false LineString will be reversed. Defaults to True.
+    """
+    # from_network_node is closest node in network
+    # TODO: Ideally we add/snap the node to the network, now we see overlaps/reversals
+    connection_nodes = network.nodes[network.nodes["type"] == "connection"]
+    to_network_node = connection_nodes.distance(on_network_point).idxmin()
+
+    # now get closest links
+    link_idx = iter(network.links.distance(to_be_projected_point).sort_values().index)
+    link_geometry = None
+    while link_geometry is None or link_geometry.is_empty:  # links can now be empty?
+        try:
+            idx = next(link_idx)
+            link_geom = cast(LineString, network.links.at[idx, "geometry"])
+            projected_point = link_geom.interpolate(link_geom.project(to_be_projected_point))
+            # If the projected point is not close to any network node, add a new node
+            if network.nodes.distance(projected_point).min() > SNAP_DISTANCE:
+                from_network_node = network.add_node(projected_point, max_distance=SNAP_DISTANCE - 1)
+            else:
+                from_network_node = network.nodes.distance(projected_point).idxmin()
+            link_geometry = network.get_line(from_network_node, to_network_node)
+        except NetworkXNoPath:
+            continue
+        except StopIteration:
+            link_geometry = LineString(tuple(to_be_projected_point.coords) + tuple(on_network_point.coords))
+
+    # If the generated link doesn't start or end with the point, add it.
+    if not link_geometry.boundary.geoms[0].equals(to_be_projected_point):
+        link_geometry = LineString(tuple(to_be_projected_point.coords) + tuple(link_geometry.coords))
+    if not link_geometry.boundary.geoms[1].equals(on_network_point):
+        link_geometry = LineString(tuple(link_geometry.coords) + tuple(on_network_point.coords))
+
+    if reversed:
+        return link_geometry.reverse()
+    else:
+        return link_geometry
+
+
 def merge_lb(model: Model, lb_neighbors: pd.DataFrame, boundary_node_id: int):
     """Merge level boundary nodes when they are close to each other.
 
@@ -850,7 +968,7 @@ def couple_model(toml_file: Path) -> None:
     """Couple the models merged in `toml_file`, and write the coupled model next to it."""
     model, network, basin_areas_df = initialize_models(toml_file)
     junctions = set(model.junction.node.df.index)
-    all_link_table = process_boundary_nodes(model, basin_areas_df)
+    all_link_table = process_boundary_nodes(model, network, basin_areas_df)
     convert_outlets_to_manning_resistance(model)
     fix_basin_profiles(model)
     remove_invalid_topology_nodes(model)
