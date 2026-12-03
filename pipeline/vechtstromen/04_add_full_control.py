@@ -611,12 +611,15 @@ manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
 protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
-# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`, and so do the Pumps
+# without a capacity in the package or by hand: in static_data.xlsx all Pumps have the placeholder of 100 m3/s
 set_drain_design_capacities(
     model,
     known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
     supply_node_ids=aanvoer_only_node_ids,
+    keep_pumps=False,
 )
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

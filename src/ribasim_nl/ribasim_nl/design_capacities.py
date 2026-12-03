@@ -397,7 +397,7 @@ def control_functions(model: Model, supply_node_ids: Iterable[int] = ()) -> pd.D
 
 
 def set_drain_design_capacities(
-    model: Model, known_node_ids: Iterable[int] = (), supply_node_ids: Iterable[int] = ()
+    model: Model, known_node_ids: Iterable[int] = (), supply_node_ids: Iterable[int] = (), keep_pumps: bool = True
 ) -> pd.DataFrame:
     """Set the capacity of the Outlets in their `afvoer` control state to their design capacity, see `design_capacities`.
 
@@ -406,6 +406,9 @@ def set_drain_design_capacities(
     their capacity, and their share of the drainage follows from it: the largest of their control states, each of
     which lets through its `flow_rate`, up to its `max_flow_rate`. The `afvoer` state of the other Outlets that drain
     gets their design capacity, if they drain any Basin. Their `flow_rate` and the `aanvoer` state stay as they are.
+
+    Without `keep_pumps` only the Pumps of `known_node_ids` keep their capacity, for a model where the others have a
+    placeholder. The others get their design capacity, also in `aanvoer`.
 
     Returns
     -------
@@ -421,7 +424,7 @@ def set_drain_design_capacities(
         static_df[["flow_rate", "max_flow_rate"]].min(axis=1).fillna(0).groupby(static_df["node_id"]).max()
         for static_df in (pump_df, outlet_df)
     )
-    known_ids = set(known_node_ids) | set(pump_df["node_id"])
+    known_ids = set(known_node_ids) | (set(pump_df["node_id"]) if keep_pumps else set())
     known = capacity[capacity.index.isin(known_ids)]
     capacities = design_capacities(model, functions, known=known)
 
@@ -432,7 +435,15 @@ def set_drain_design_capacities(
     mask = outlet_df["control_state"].eq("afvoer") & outlet_df["flow_rate"].fillna(0).gt(0)
     mask &= outlet_df["node_id"].isin(designed.index)
     outlet_df.loc[mask, "max_flow_rate"] = outlet_df.loc[mask, "node_id"].map(designed)
+
+    unknown_pumps = capacities["capacity"].drop(known.index, errors="ignore")
+    unknown_pumps = unknown_pumps[unknown_pumps.index.isin(pump_df["node_id"])]
+    unknown_pumps = unknown_pumps[unknown_pumps > 0]
+    mask = pump_df["node_id"].isin(unknown_pumps.index) & pump_df["flow_rate"].fillna(0).gt(0)
+    mask &= pump_df["max_flow_rate"].fillna(1).gt(0)
+    pump_df.loc[mask, "max_flow_rate"] = pump_df.loc[mask, "node_id"].map(unknown_pumps)
     LOG.info(
-        f"Set the drain capacity of {len(designed)} Outlets, from {designed.min():.3g} to {designed.max():.3g} m3/s"
+        f"Set the drain capacity of {len(designed)} Outlets, from {designed.min():.3g} to {designed.max():.3g} m3/s, "
+        f"and the capacity of {len(unknown_pumps)} Pumps"
     )
     return capacities

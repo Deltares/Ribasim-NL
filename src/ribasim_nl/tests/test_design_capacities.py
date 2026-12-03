@@ -239,3 +239,30 @@ def test_set_drain_design_capacities():
     set_drain_design_capacities(model, known_node_ids=[10])
     afvoer = outlet_df[outlet_df["control_state"] == "afvoer"].set_index("node_id")
     assert afvoer.at[7, "max_flow_rate"] == pytest.approx(1.1e6 * 50 * MM_PER_DAY, rel=1e-2)
+
+
+def test_set_drain_design_capacities_placeholder_pumps():
+    def pump_capacities(flow_rates: list[float], **kwargs) -> list[float]:
+        """The capacities in `aanvoer` and `afvoer` of Pump 5, with these flow rates and a placeholder of 100 m³/s."""
+        model = controlled_model()
+        model.pump.static.df = pd.DataFrame(
+            {
+                "node_id": [5, 5],
+                "control_state": ["aanvoer", "afvoer"],
+                "flow_rate": flow_rates,
+                "max_flow_rate": [20.0, 100.0],
+            }
+        )
+        set_drain_design_capacities(model, **kwargs)
+        assert model.pump.static.df is not None
+        return model.pump.static.df["max_flow_rate"].to_list()
+
+    drainage = 1e6 * 15 * MM_PER_DAY
+    # the placeholder of a draining Pump becomes the drainage of Basin 3, only in the state in which it pumps
+    assert pump_capacities([0.0, 100.0], keep_pumps=False) == pytest.approx([20.0, drainage], rel=1e-2)
+    # by default, and if it is known, it stays
+    assert pump_capacities([0.0, 100.0]) == [20.0, 100.0]
+    assert pump_capacities([0.0, 100.0], known_node_ids=[5], keep_pumps=False) == [20.0, 100.0]
+    # a Pump that only supplies gets the supply of the Basin downstream
+    supply = 1e5 * 4 * MM_PER_DAY
+    assert pump_capacities([20.0, 0.0], keep_pumps=False) == pytest.approx([supply, 100.0], rel=1e-2)
