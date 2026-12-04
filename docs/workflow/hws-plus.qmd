@@ -24,9 +24,11 @@ Each keeps its node ID and location, and becomes a boundary with the daily flow 
 |:------------|:----------------------|:---------------------------|
 | Into the HWS | A FlowBoundary | Removed |
 | Out of the HWS | A Pump | A Terminal, which the Pump reaches through the Junction tree of the Basin |
+| Both ways, as through open water | A FlowBoundary for the flow into the HWS, beside a new Pump for the flow out of it | A Terminal, as above |
 
 The flow decides, not the kind of structure, so a ManningResistance through which water only leaves the HWS becomes a Pump.
-A structure through which water flows both ways cannot be cut; there are none.
+Of a structure through which water flows both ways, one of the two boundaries has the flow of a day, and the other none.
+The new Pump gets the next free node ID, and the key of the structure after `reverse:`.
 The rest of the HWS, with its control, stays as it is in the coupled model, with the same node and link IDs, so the two can be compared node by node.
 The model has the period and solver settings of the run.
 
