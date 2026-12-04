@@ -138,6 +138,9 @@ model.update_nodes(
         n("duikersifonhevel.18955"),
         n("duikersifonhevel.18988"),
         n("duikersifonhevel.508762"),
+        # schotbalk in open water tussen de Vecht en haar uiterwaard bij Vechterweerd, zie
+        # https://github.com/Deltares/Ribasim-NL/pull/1118#issuecomment-7411287517
+        n("stuw.43620"),
     ],
     "ManningResistance",
 )
