@@ -194,13 +194,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#ribasim_nl.flow_paths.combine_nodes" id="toc-ribasim_nl.flow_paths.combine_nodes" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.combine_nodes">combine_nodes</a></li>
   <li><a href="#ribasim_nl.flow_paths.drainage_capacity" id="toc-ribasim_nl.flow_paths.drainage_capacity" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.drainage_capacity">drainage_capacity</a></li>
   <li><a href="#ribasim_nl.flow_paths.fixed_junctions" id="toc-ribasim_nl.flow_paths.fixed_junctions" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.fixed_junctions">fixed_junctions</a></li>
-  <li><a href="#ribasim_nl.flow_paths.geometry_along" id="toc-ribasim_nl.flow_paths.geometry_along" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.geometry_along">geometry_along</a></li>
   <li><a href="#ribasim_nl.flow_paths.junction_tree" id="toc-ribasim_nl.flow_paths.junction_tree" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.junction_tree">junction_tree</a></li>
   <li><a href="#ribasim_nl.flow_paths.merge_basin_trees" id="toc-ribasim_nl.flow_paths.merge_basin_trees" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.merge_basin_trees">merge_basin_trees</a></li>
-  <li><a href="#ribasim_nl.flow_paths.merge_inflows" id="toc-ribasim_nl.flow_paths.merge_inflows" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.merge_inflows">merge_inflows</a></li>
-  <li><a href="#ribasim_nl.flow_paths.merge_outflows" id="toc-ribasim_nl.flow_paths.merge_outflows" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.merge_outflows">merge_outflows</a></li>
   <li><a href="#ribasim_nl.flow_paths.open_water_basins" id="toc-ribasim_nl.flow_paths.open_water_basins" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.open_water_basins">open_water_basins</a></li>
-  <li><a href="#ribasim_nl.flow_paths.place_on_link" id="toc-ribasim_nl.flow_paths.place_on_link" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.place_on_link">place_on_link</a></li>
   <li><a href="#ribasim_nl.flow_paths.prune_junction" id="toc-ribasim_nl.flow_paths.prune_junction" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.prune_junction">prune_junction</a></li>
   <li><a href="#ribasim_nl.flow_paths.rebuild_junction_trees" id="toc-ribasim_nl.flow_paths.rebuild_junction_trees" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.rebuild_junction_trees">rebuild_junction_trees</a></li>
   <li><a href="#ribasim_nl.flow_paths.rebuild_rws_junction_trees" id="toc-ribasim_nl.flow_paths.rebuild_rws_junction_trees" class="nav-link" data-scroll-target="#ribasim_nl.flow_paths.rebuild_rws_junction_trees">rebuild_rws_junction_trees</a></li>
@@ -504,32 +500,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>The Junctions that are kept as they are when Basin trees are rebuilt.</td>
 </tr>
 <tr class="odd">
-<td><a href="#ribasim_nl.flow_paths.geometry_along">geometry_along</a></td>
-<td>The line from <code>start_id</code> along a path of links, see <code>Routes.paths</code>, to <code>distance</code> along its last link.</td>
-</tr>
-<tr class="even">
 <td><a href="#ribasim_nl.flow_paths.junction_tree">junction_tree</a></td>
 <td>The Junctions of the Basin trees of <code>basin_id</code>, see <code>Routes</code>, up to the Junctions in <code>fixed</code>, and what they reach.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.flow_paths.merge_basin_trees">merge_basin_trees</a></td>
 <td>Give each Basin one Junction tree for its inflows and outflows, along the current routes of its links.</td>
 </tr>
-<tr class="even">
-<td><a href="#ribasim_nl.flow_paths.merge_inflows">merge_inflows</a></td>
-<td>Replace the flow links from <code>basin_id</code> to <code>node_ids</code> by a link to a new Junction, with straight links on.</td>
-</tr>
 <tr class="odd">
-<td><a href="#ribasim_nl.flow_paths.merge_outflows">merge_outflows</a></td>
-<td>Connect <code>node_ids</code> with straight links to the first Junction downstream that all of their routes pass.</td>
-</tr>
-<tr class="even">
 <td><a href="#ribasim_nl.flow_paths.open_water_basins">open_water_basins</a></td>
 <td>The Basins whose area is open water: on average more than <code>OPEN_WATER_WIDTH</code> wide.</td>
-</tr>
-<tr class="odd">
-<td><a href="#ribasim_nl.flow_paths.place_on_link">place_on_link</a></td>
-<td>Move <code>node_id</code> onto the point of <code>link_id</code> nearest to it, with its link with <code>basin_id</code> along their route.</td>
 </tr>
 <tr class="even">
 <td><a href="#ribasim_nl.flow_paths.prune_junction">prune_junction</a></td>
@@ -836,15 +816,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The Junctions that are kept as they are when Basin trees are rebuilt.</p>
 <p>These are observed, or listened to, or found by their code, like the RWZI Junctions, see <code>ribasim_nl.rwzi.attach_rwzi_junctions</code>. <code>merge_basin_trees</code> merges the trees through the RWZI Junctions that are attached to a route.</p>
 </section>
-<section id="ribasim_nl.flow_paths.geometry_along" class="level3">
-<h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.geometry_along">geometry_along</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>flow_paths.geometry_along(model, start_id, path, distance)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The line from <code>start_id</code> along a path of links, see <code>Routes.paths</code>, to <code>distance</code> along its last link.</p>
-<p><code>distance</code> is measured along the last link in its own direction.</p>
-</section>
 <section id="ribasim_nl.flow_paths.junction_tree" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.junction_tree">junction_tree</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>flow_paths.junction_tree(routes, basin_id, fixed<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>flow_paths.junction_tree(routes, basin_id, fixed<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The Junctions of the Basin trees of <code>basin_id</code>, see <code>Routes</code>, up to the Junctions in <code>fixed</code>, and what they reach.</p>
 <p>Junctions in <code>fixed</code> are not part of the tree but reached by it, like the other nodes. Links of the Basin with plain Junctions of other groups are left out.</p>
 <section id="returns-4" class="level4 doc-section doc-section-returns">
@@ -874,12 +848,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.flow_paths.merge_basin_trees" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.merge_basin_trees">merge_basin_trees</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>flow_paths.merge_basin_trees(</span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    read_lines<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>    branch<span class="op">=</span>(),</span>
-<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>    max_branch_distance<span class="op">=</span>MAX_BRANCH_DISTANCE,</span>
-<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>flow_paths.merge_basin_trees(</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>    read_lines<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>    branch<span class="op">=</span>(),</span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>    max_branch_distance<span class="op">=</span>MAX_BRANCH_DISTANCE,</span>
+<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Give each Basin one Junction tree for its inflows and outflows, along the current routes of its links.</p>
 <p>The routes of the links of a Basin are followed through the Junctions of its Basin trees, see <code>Routes</code>, up to the <code>fixed_junctions</code>, and joined where they share their coordinates from the Basin node on, see <code>build_basin_tree</code>. The links to <code>branch</code> first branch off the other routes of their Basin, see <code>branch_off_routes</code>. A Basin whose tree would not change is left as it is. Each node keeps exchanging water with the same nodes, which is asserted.</p>
 <p>The routes are also followed through the RWZI Junctions that are attached to a route, see <code>rwzi_junctions</code>, which stay where they are, with their code. The routes that run along the link that such a Junction split get its location as well, so that they stay joined beyond it, instead of running side by side from there.</p>
@@ -942,48 +916,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 </section>
 </section>
-<section id="ribasim_nl.flow_paths.merge_inflows" class="level3">
-<h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.merge_inflows">merge_inflows</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>flow_paths.merge_inflows(model, basin_id, node_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Replace the flow links from <code>basin_id</code> to <code>node_ids</code> by a link to a new Junction, with straight links on.</p>
-<p>The Junction is at the centroid of <code>node_ids</code>, see <code>place_on_link</code> to move it. Returns its node id.</p>
-</section>
-<section id="ribasim_nl.flow_paths.merge_outflows" class="level3">
-<h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.merge_outflows">merge_outflows</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>flow_paths.merge_outflows(model, node_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Connect <code>node_ids</code> with straight links to the first Junction downstream that all of their routes pass.</p>
-<p>The Junctions they passed before are pruned. Returns the node id of the Junction.</p>
-</section>
 <section id="ribasim_nl.flow_paths.open_water_basins" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.open_water_basins">open_water_basins</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>flow_paths.open_water_basins(model, basin_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>flow_paths.open_water_basins(model, basin_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The Basins whose area is open water: on average more than <code>OPEN_WATER_WIDTH</code> wide.</p>
 <p>The average width of an area is twice its surface over its perimeter, which is the width of a long strip.</p>
 </section>
-<section id="ribasim_nl.flow_paths.place_on_link" class="level3">
-<h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.place_on_link">place_on_link</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>flow_paths.place_on_link(model, node_id, basin_id, link_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Move <code>node_id</code> onto the point of <code>link_id</code> nearest to it, with its link with <code>basin_id</code> along their route.</p>
-<p><code>link_id</code> is on the route of <code>basin_id</code>, see <code>Routes.paths</code>, and <code>node_id</code> has a single flow link with <code>basin_id</code>. Its other links move their ends along.</p>
-</section>
 <section id="ribasim_nl.flow_paths.prune_junction" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.prune_junction">prune_junction</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>flow_paths.prune_junction(model, junction_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>flow_paths.prune_junction(model, junction_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove a Junction without inflow or outflow, or merge the two links of a Junction that only passes flow on.</p>
 <p>A Junction of a Basin tree, see <code>Routes</code>, only needs two links, in any direction. Neighboring Junctions are pruned in turn. A Junction with other links, such as observation links, is kept.</p>
 </section>
 <section id="ribasim_nl.flow_paths.rebuild_junction_trees" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.rebuild_junction_trees">rebuild_junction_trees</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rebuild_junction_trees(</span>
-<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>    basin_ids,</span>
-<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    waterways,</span>
-<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>    tolerance<span class="op">=</span><span class="fl">10.0</span>,</span>
-<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a>    water<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a>    routing_areas<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb34-8"><a href="#cb34-8" aria-hidden="true" tabindex="-1"></a>    open_water<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb34-9"><a href="#cb34-9" aria-hidden="true" tabindex="-1"></a>    beyond<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb34-10"><a href="#cb34-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rebuild_junction_trees(</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    basin_ids,</span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>    waterways,</span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>    tolerance<span class="op">=</span><span class="fl">10.0</span>,</span>
+<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a>    water<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>    routing_areas<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>    open_water<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb30-9"><a href="#cb30-9" aria-hidden="true" tabindex="-1"></a>    beyond<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb30-10"><a href="#cb30-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Route the flow links of Basins along the waterways, with one Junction tree per Basin, split where they split.</p>
 <p>The Junctions of the Basin trees of a Basin, see <code>junction_tree</code>, are removed, except the <code>fixed_junctions</code>. The links to the nodes they reach are routed from the Basin node along the shortest paths of one network, see <code>ribasim_nl.network_snapping.route_basin</code>, such that its inflows and outflows share one tree, see <code>build_basin_tree</code>. Nodes far from the waterways are routed over the <code>water</code>, and nodes that are not reached within the area of the Basin along the waterways and the water around the straight line to them. With open <code>water</code>, such as a lake, the waterways are connected over it, and nodes far from them are routed over it, straight from the nearest point of the waterways from which that is possible. The nodes that are then not reached, such as those beyond the shore of a lake, follow these routes and the waterways <code>beyond</code> from where they leave them, if given. The nodes that are still not reached branch off straight from the nearest point of these routes, see <code>attach_to_tree</code>. Each node keeps exchanging water with the same nodes, which is asserted, and the links to the nodes reached keep their link ids. Nodes are not moved and links are not offset, see <code>ribasim_nl.layout.tidy_layout</code>.</p>
 <section id="parameters-4" class="level4 doc-section doc-section-parameters">
@@ -1082,17 +1038,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.flow_paths.rebuild_rws_junction_trees" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.rebuild_rws_junction_trees">rebuild_rws_junction_trees</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rebuild_rws_junction_trees(</span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>    basin_ids,</span>
-<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>    top10nl_path,</span>
-<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a>    fairway_path,</span>
-<span id="cb35-6"><a href="#cb35-6" aria-hidden="true" tabindex="-1"></a>    main_route,</span>
-<span id="cb35-7"><a href="#cb35-7" aria-hidden="true" tabindex="-1"></a>    tolerance<span class="op">=</span><span class="fl">250.0</span>,</span>
-<span id="cb35-8"><a href="#cb35-8" aria-hidden="true" tabindex="-1"></a>    routing_areas<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb35-9"><a href="#cb35-9" aria-hidden="true" tabindex="-1"></a>    lake_hydro_objects<span class="op">=</span>(),</span>
-<span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>    canal_path<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb35-11"><a href="#cb35-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rebuild_rws_junction_trees(</span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    basin_ids,</span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>    top10nl_path,</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>    fairway_path,</span>
+<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a>    main_route,</span>
+<span id="cb31-7"><a href="#cb31-7" aria-hidden="true" tabindex="-1"></a>    tolerance<span class="op">=</span><span class="fl">250.0</span>,</span>
+<span id="cb31-8"><a href="#cb31-8" aria-hidden="true" tabindex="-1"></a>    routing_areas<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb31-9"><a href="#cb31-9" aria-hidden="true" tabindex="-1"></a>    lake_hydro_objects<span class="op">=</span>(),</span>
+<span id="cb31-10"><a href="#cb31-10" aria-hidden="true" tabindex="-1"></a>    canal_path<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb31-11"><a href="#cb31-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Rebuild the Junctions of Rijkswaterstaat Basins along the waterways and a main route, see <code>rebuild_junction_trees</code>.</p>
 <p>This is used for the hws model and again after coupling, such that its Basins keep their routes. Its connector nodes are often outside the area of their Basin, so waterways up to <code>tolerance</code> around it are used. These are the Top10NL water lines, which cost more per metre than the main route, and nodes far from them are routed over the Top10NL water surfaces. The Basins of open water, see <code>open_water_basins</code>, such as lakes and estuaries, follow the fairways instead, and the canals within their routing areas, and cross their own water to the nodes on their shores, see <code>ribasim_nl.network_snapping.read_lake_waterways</code>. The nodes beyond their shores follow these routes, and the Top10NL from where they leave them.</p>
 <section id="parameters-5" class="level4 doc-section doc-section-parameters">
@@ -1197,39 +1153,39 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.flow_paths.remove_flow_link" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.remove_flow_link">remove_flow_link</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>flow_paths.remove_flow_link(model, link_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>flow_paths.remove_flow_link(model, link_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove a flow link, and prune the Junctions at its ends, see <code>prune_junction</code>.</p>
 </section>
 <section id="ribasim_nl.flow_paths.route_parts" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.route_parts">route_parts</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>flow_paths.route_parts(model, start_id, path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>flow_paths.route_parts(model, start_id, path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The geometries of the links of a path from <code>start_id</code>, each in the direction away from <code>start_id</code>.</p>
 </section>
 <section id="ribasim_nl.flow_paths.rwzi_junctions" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.rwzi_junctions">rwzi_junctions</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rwzi_junctions(model, attached<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>flow_paths.rwzi_junctions(model, attached<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The RWZI Junctions, see <code>ribasim_nl.rwzi.attach_rwzi_junctions</code>, only those attached to a route or not.</p>
 <p>An RWZI Junction that is attached splits a flow link, so it has more flow links than the one from its RWZI and the one to its Basin.</p>
 </section>
 <section id="ribasim_nl.flow_paths.simplified_links" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.simplified_links">simplified_links</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>flow_paths.simplified_links(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>flow_paths.simplified_links(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The flow links between nodes other than plain Junctions that Ribasim makes of the flow links, see <code>Routes</code>.</p>
 </section>
 <section id="ribasim_nl.flow_paths.split_distance" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.split_distance">split_distance</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>flow_paths.split_distance(geometry, point, margin<span class="op">=</span><span class="fl">1.0</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>flow_paths.split_distance(geometry, point, margin<span class="op">=</span><span class="fl">1.0</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The distance along <code>geometry</code> of the point nearest to <code>point</code>, at least <code>margin</code> from its ends if possible.</p>
 </section>
 <section id="ribasim_nl.flow_paths.split_link" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.split_link">split_link</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>flow_paths.split_link(model, link_id, distance, node_id<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>flow_paths.split_link(model, link_id, distance, node_id<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Split a flow link at <code>distance</code> along it with a Junction: <code>node_id</code> moved there, or else a new one.</p>
 <p>Returns the node id of the Junction. Other links of an existing <code>node_id</code> move their ends along.</p>
 </section>
 <section id="ribasim_nl.flow_paths.towards_basin" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.towards_basin">towards_basin</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb42"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>flow_paths.towards_basin(inflows, outflows, capacity, digitized_away<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>flow_paths.towards_basin(inflows, outflows, capacity, digitized_away<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Whether a link of a Basin tree points towards its Basin, given the nodes beyond it that flow in and out.</p>
 <p>The direction does not change the simulation, only the sign of the flow of the link in the results. A link that only carries inflows points towards the Basin, and one that only carries outflows away from it. A link that carries both follows the main flow: the direction in which the lines it follows are digitized, if they decide, else the side with the larger <code>drainage_capacity</code>, else the side with more nodes, else away from the Basin.</p>
 <section id="parameters-6" class="level4 doc-section doc-section-parameters">
@@ -1262,7 +1218,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.flow_paths.tree_links" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.tree_links">tree_links</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb43"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>flow_paths.tree_links(routes, join<span class="op">=</span><span class="fl">0.0</span>, keep<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>flow_paths.tree_links(routes, join<span class="op">=</span><span class="fl">0.0</span>, keep<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The links of the tree of routes that all start at the same point, with a Junction where they split.</p>
 <p>The last segment of each route is its own, so a route that is part of another one still ends in a branch.</p>
 <section id="parameters-7" class="level4 doc-section doc-section-parameters">
@@ -1331,7 +1287,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.flow_paths.tree_sides" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.flow_paths.tree_sides">tree_sides</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb44"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>flow_paths.tree_sides(routes, node_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>flow_paths.tree_sides(routes, node_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The Basin that all nodes exchange water with through one link each, directly or through its Basin tree.</p>
 <p>If the nodes have two such Basins, like structures next to each other between two Basins, it is the one downstream of the node with the lowest id.</p>
 <section id="returns-9" class="level4 doc-section doc-section-returns">

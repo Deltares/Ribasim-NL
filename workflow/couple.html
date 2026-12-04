@@ -417,7 +417,6 @@ ul.task-list li input[type="checkbox"] {
 <ol type="1">
 <li><strong>Remove the summer and winter levels</strong>, since the coupling and its level check work with fixed levels, and the nodes listed in <code>remove_nodes</code>, mostly structures that belong to the neighbouring model and boundaries without a link.</li>
 <li><strong>Replace the boundaries</strong>, as above.</li>
-<li><strong>Set names and levels</strong> of the nodes where a boundary was a placeholder.</li>
 <li><strong>Convert open connections</strong>: <code>convert_outlets_to_manning_resistance</code> turns Outlets on open water, such as 1100600 Angstel-ARK (<a href="https://github.com/Deltares/Ribasim-NL/issues/820">#820</a>), into ManningResistances.</li>
 <li><strong>Fix profiles</strong>: where an Outlet has a <code>min_upstream_level</code> below the bottom of the Basin upstream of it, the bottom of the Basin moves down.</li>
 <li><strong>Remove invalid nodes</strong>, with a warning: <code>remove_invalid_topology_nodes</code> removes nodes that the coupling left without a valid topology.</li>
