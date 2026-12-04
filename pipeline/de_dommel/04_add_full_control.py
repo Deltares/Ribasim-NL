@@ -45,33 +45,7 @@ outlet_max_flow_rate_by_node_id = {
     n("DO28-st1"): 0.16,  # Sonse Heide
     n("inlaat-keersop"): 0.25,  # Bocholt naar Herentals, max aanvoer??, niet in WATAK
 }
-outlet_max_flow_rate_from_results = {
-    n("GA1-st2"): 21,  # GA1-st2
-    n("DO80-st3"): 3,  # DO80-st3
-    n("DO80-st5"): 6,  # DO80-st5
-    n("DO80-st2"): 3,  # DO80-st2
-    n("DO80-st1"): 2,  # DO80-st1
-    n("KS50-st5"): 18,  # KS50-st5
-    n("DSH0021865"): 15,  # DSH0021865
-    n("DSH0002859"): 15,  # DSH0002859
-    n("RS304-KDU24"): 9,  # RS304-KDU24
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("KD25-dr3"): 8,  # KD25-dr3; gekoppeld max=4.58, parameterized=3.23
-    n("KD25-st3"): 9,  # KD25-st3; gekoppeld max=5.12, parameterized=3.14
-    n("DSH0001997"): 8,  # gekoppeld max=4.06, huidige max=4.00
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
+outlet_max_flow_rate_afvoer_by_node_id = dict(outlet_max_flow_rate_by_node_id)
 # Handmatige indeling control-, supply- en drain-nodes.
 # Houd deze lange data-lijsten compact; formatters klappen ze anders uit naar een node-id per regel.
 
@@ -159,21 +133,6 @@ add_controllers_to_uncontrolled_connector_nodes(
     max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-pump_max_flow_rate_from_results = {
-    n("GA53-gm1"): 7,  # 't Goor; gekoppeld max=6.24, huidige max=3.00
-    n("DL1-7-gm2"): 60,  # Oude Gracht uit; oude static flow_rate=39.8
-}
-assert model.pump.static.df is not None
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # %% Junctionfy(!)
 junctionify(model)
 
@@ -185,6 +144,7 @@ cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id},
     protected_node_ids={*EXCLUDE_NODES, n("DL1.10-st1")},
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
 # Model run

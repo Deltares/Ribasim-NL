@@ -676,7 +676,7 @@ class Model(ribasim.Model):
         # revert geometry
         self.link.df.loc[link_id, ["geometry"]] = link_data["geometry"].reverse()
 
-    def remove_link(  # ty: ignore[invalid-method-override]
+    def remove_link(  # ty: ignore[incompatible-method-override]
         self, from_node_id: int, to_node_id: int, remove_disconnected_nodes=True
     ) -> None:
         """Remove an link and disconnected nodes"""
@@ -1512,7 +1512,7 @@ class Model(ribasim.Model):
         from_node_info = self._add_source_sink_node(df_node["node_type"], from_node_info, "from")
 
         # loop over all the "from_node" and check if they have enough outneighbor
-        for _, row in from_node_info.iterrows():
+        for row in from_node_info.to_dict("records"):
             # from node's outneighbor
             min_outneighbors = link_amount[link_type][row["from_node_type"]][2]
             if row["from_node_count"] < min_outneighbors:
@@ -1539,7 +1539,7 @@ class Model(ribasim.Model):
         to_node_info = self._add_source_sink_node(df_node["node_type"], to_node_info, "to")
 
         # loop over all the "to_node" and check if they have enough inneighbor
-        for _, row in to_node_info.iterrows():
+        for row in to_node_info.to_dict("records"):
             min_inneighbors = link_amount[link_type][row["to_node_type"]][0]
             if row["to_node_count"] < min_inneighbors:
                 node_id = row["to_node_id"]

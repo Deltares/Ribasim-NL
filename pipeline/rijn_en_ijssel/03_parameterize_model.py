@@ -3,6 +3,7 @@ import time
 
 import geopandas as gpd
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     sync_min_upstream_levels_with_profile_bottoms,
 )
@@ -56,7 +57,13 @@ model.basin.area.df.loc[model.basin.area.df.node_id == n("up:ST80830014"), "meta
 
 
 # parameterize
-model.parameterize(static_data_xlsx=static_data_xlsx, precipitation_mm_per_day=5, profiles_gpkg=profiles_gpkg)
+# the capacities of the pumping stations in the GKW-HyDAMO package come before those of static_data.xlsx
+model.parameterize(
+    static_data_xlsx=static_data_xlsx,
+    precipitation_mm_per_day=5,
+    profiles_gpkg=profiles_gpkg,
+    pump_flow_rate=pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], authority),
+)
 print("Elapsed Time:", time.time() - start_time, "seconds")
 assert model.manning_resistance.static.df is not None
 model.manning_resistance.static.df.loc[:, "manning_n"] = 0.03

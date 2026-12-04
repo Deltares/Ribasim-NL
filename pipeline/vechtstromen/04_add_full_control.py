@@ -215,168 +215,18 @@ outlet_max_flow_rate_by_node_id = {
     n("ST03089"): 7.84,  # aflaat punt 31 - Grote Waterleiding (doorlaat)
     n("DK29373"): 0.3,  # niet-afsluitbare duiker naast ST04431, opening 0.5 x 0.6 m, bij 1 m/s
 }
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("ow:WL05791-16@1"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("loc:268243,491536"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("ow:WL05791-16@1"): 100,
+    n("loc:268243,491536"): 100,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("ST01164"): 51,  # Overlaat Kanaal Almelo-Nordhorn Lateraalkanaal, up to 25 m3/s
+    n("ST00120"): 22,  # Stuw Kramerswatergang, up to 11 m3/s
+    n("ST01882"): 51,  # Stuw Vleerboersweg, up to 25 m3/s
+    n("ST04817"): 23,  # Overlaat Kramerwatergang-Midden Dinkel, up to 11 m3/s
 }
-outlet_max_flow_rate_from_results = {
-    n("bnd:26"): 2,  # naam onbekend
-    n("SL00010"): 2,  # SL00010
-    n("ST04531"): 2,  # Inlaat Kleine Rietplas
-    n("ST01050"): 11,  # Stuw Rompelman Linderbeek
-    n("ST04518"): 2,  # Inlaat Nijboer
-    n("ST03490"): 2,  # Inlaatschuif Witten Noord
-    n("ST01448"): 11,  # Overlaat Assenhoek
-    n("ST00266"): 2,  # Inlaatschuif Omvloed
-    n("ST00332"): 2,  # Drempel bypass Vispassage Melodiestraat
-    n("ST02636"): 5,  # Overlaat Groot Boerman
-    n("ST03266"): 6,  # Stuw RW 34
-    n("ST03471"): 11,  # Stuw Linderdijk
-    n("ST02204"): 2,  # Overlaat Esbeek-Vinkebeek
-    n("ST01031"): 2,  # Stuw Melodiestraat
-    n("ST00167"): 2,  # Stuw Zuivering Enschede West
-    n("ST03222"): 11,  # Stuw Het Bergje
-    n("ST00579"): 2,  # Overlaat Broeierdweg
-    n("ST00106"): 12,  # Stuw Pelmolen
-    n("ST03459"): 8,  # Stuw Dalerveense straat
-    n("ST03458"): 6,  # Stuw Galgaten
-    n("ST04277"): 2,  # Inlaatschuif Havenstraat
-    n("ST02259"): 30,  # Stuw Bremmer 1 bij Russendijk
-    n("ST03983"): 5,  # Overlaat Energiefabriek Hengelo
-    n("ST02546"): 3,  # Stuw Heemafstraat
-    n("DK31294"): 2,  # DK31294
-    n("DK00646"): 2,  # naam onbekend
-    n("DK31245"): 2,  # naam onbekend
-    n("DK06419"): 15,  # naam onbekend
-    n("DK29364"): 2,  # naam onbekend
-    n("DK22337"): 2,  # naam onbekend
-    n("DK03955"): 2,  # naam onbekend
-    n("DK16430"): 2,  # naam onbekend
-    n("DK25521"): 2,  # naam onbekend
-    n("DK08342"): 2,  # naam onbekend
-    n("DK07569"): 2,  # naam onbekend
-    n("DK21919"): 2,  # naam onbekend
-    n("DK16490"): 2,  # naam onbekend
-    n("DK12866"): 2,  # naam onbekend
-    n("DK08116"): 3,  # naam onbekend
-    n("DK00667"): 2,  # naam onbekend
-    n("DK29246"): 2,  # naam onbekend
-    n("DK28807"): 2,  # naam onbekend
-    n("DK00370"): 2,  # naam onbekend
-    n("DK01810"): 3,  # naam onbekend
-    n("DK07807"): 2,  # naam onbekend
-    n("DK07969"): 2,  # naam onbekend
-    n("DK04478"): 3,  # naam onbekend
-    n("DK01985"): 2,  # naam onbekend
-    n("DK07894"): 2,  # naam onbekend
-    n("DK05763"): 2,  # naam onbekend
-    n("DK10665"): 2,  # naam onbekend
-    n("SY00175"): 2,  # naam onbekend
-    n("DK29761"): 2,  # naam onbekend
-    n("DK23608"): 2,  # naam onbekend
-    n("DK13718"): 2,  # naam onbekend
-    n("DK06546"): 2,  # naam onbekend
-    n("DK06882"): 2,  # naam onbekend
-    n("DK13721"): 2,  # naam onbekend
-    n("DK05584"): 2,  # naam onbekend
-    n("DK09749"): 2,  # naam onbekend
-    n("DK11840"): 2,  # naam onbekend
-    n("DK12885"): 2,  # naam onbekend
-    n("DK10564"): 2,  # naam onbekend
-    n("DK03448"): 2,  # naam onbekend
-    n("DK08881"): 2,  # naam onbekend
-    n("DK20566"): 2,  # naam onbekend
-    n("DK03987"): 2,  # naam onbekend
-    n("DK21938"): 2,  # naam onbekend
-    n("DK11298"): 2,  # naam onbekend
-    n("DK11424"): 2,  # naam onbekend
-    n("DK10000"): 2,  # naam onbekend
-    n("DK31895"): 2,  # naam onbekend
-    n("DK24281"): 2,  # naam onbekend
-    n("DK01495"): 2,  # naam onbekend
-    n("DK13662"): 2,  # naam onbekend
-    n("DK01290"): 2,  # naam onbekend
-    n("DK12545"): 2,  # naam onbekend
-    n("DK06526"): 2,  # naam onbekend
-    n("DK01305"): 2,  # naam onbekend
-    n("DK08441"): 2,  # naam onbekend
-    n("DK13021"): 2,  # naam onbekend
-    n("DK07090"): 2,  # naam onbekend
-    n("DK11781"): 2,  # naam onbekend
-    n("DK26292"): 2,  # naam onbekend
-    n("DK06236"): 2,  # naam onbekend
-    n("DK28416"): 3,  # naam onbekend
-    n("DK04268"): 2,  # naam onbekend
-    n("DK29245"): 2,  # naam onbekend
-    n("SY00177"): 5,  # naam onbekend
-    n("DK07883"): 11,  # naam onbekend
-    n("DK14235"): 2,  # naam onbekend
-    n("DK07712"): 2,  # naam onbekend
-    n("DK01629"): 29,  # naam onbekend
-    n("DK06557"): 2,  # naam onbekend
-    n("DK30499"): 2,  # naam onbekend
-    n("DK25702"): 3,  # naam onbekend
-    n("DK04356"): 2,  # naam onbekend
-    n("DK14315"): 3,  # naam onbekend
-    n("DK19079"): 5,  # naam onbekend
-    n("DK22716"): 5,  # naam onbekend
-    n("DK21233"): 3,  # DK21233
-    n("DK25153"): 2,  # naam onbekend
-    n("DK17873"): 6,  # naam onbekend
-    n("DK18155"): 2,  # naam onbekend
-    n("ow:WL01959-32"): 27,  # naam onbekend
-    n("ow:WL01052-8"): 3,  # naam onbekend
-    n("ow:WL00859-0"): 5,  # naam onbekend
-    n("ow:WL05820-5"): 2,  # naam onbekend
-    n("ow:WL01863-9"): 2,  # naam onbekend
-    n("ow:WL01803-3"): 2,  # naam onbekend
-    n("ow:WL01758-3"): 2,  # naam onbekend
-    n("ow:WL00840-0"): 2,  # naam onbekend
-    n("ow:WL00609-4-0-0"): 2,  # naam onbekend
-    n("ow:WL00607-1-0-0"): 2,  # naam onbekend
-    n("ow:WL06694-3"): 2,  # naam onbekend
-    n("WL02311"): 2,  # naam onbekend
-    n("WL05569___3"): 2,  # naam onbekend
-    n("WL02126-1___4"): 2,  # naam onbekend
-    n("ow:WL01052-0"): 3,  # naam onbekend
-    n("WL02926-0___1"): 81,  # naam onbekend
-    n("WL00510-1___16"): 2,  # naam onbekend
-    n("WL00510-1___6"): 2,  # naam onbekend
-    n("loc:238834,496508"): 3,  # Uitlaat Westerhaar
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("ST03059"): 6,  # Debietbegrenzer Duitslandweg; gekoppeld max=3.36, parameterized=0.91
-    n("ST01448"): 32,  # Overlaat Assenhoek; gekoppeld max=20.82, parameterized=3.27
-    n("ST03138"): 30,  # gekoppeld max=19.71, huidige max=0.00
-    n("ST03627"): 30,  # gekoppeld max=19.79, huidige max=4.05
-    n("ST03471"): 20,  # Stuw Linderdijk; gekoppeld max=12.70, parameterized=3.58
-    n("ST04446"): 12,  # gekoppeld max=7.28, huidige max=0.00
-    n("ST03459"): 11,  # Stuw Dalerveense straat; gekoppeld max=6.21, parameterized=2.01
-    n("ST03458"): 9,  # Stuw Galgaten; gekoppeld max=5.90, parameterized=1.51
-    n("ST00245"): 3,  # Inlaat Daarleschebeek; gekoppeld max=1.50, parameterized=0.40
-    n("DK20616"): 6,  # gekoppeld max=3.78, huidige max=0.00
-    n("DK20558"): 2,  # parameterized nul; gekoppeld max=0.15
-    n("DK07883"): 32,  # gekoppeld max=20.82, parameterized=0.06
-    n("DK06557"): 5,  # gekoppeld max=2.12, parameterized=0.35
-    n("DK20441"): 12,  # gekoppeld max=7.11, huidige max=0.00
-    n("DK19591"): 11,  # gekoppeld max=6.98, huidige max=0.00
-    n("DK25702"): 147,  # gekoppeld max=97.96, parameterized=0.23
-    n("DK20196_BO"): 30,  # gekoppeld max=20.00, huidige max=0.00
-    n("DK20968"): 3,  # gekoppeld max=1.81, parameterized=0.40
-    n("loc:263698,528136"): 2,  # gekoppeld max=0.58, huidige max=0.00
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 assert model.outlet.static.df is not None
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
@@ -384,24 +234,15 @@ outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.n
 outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 
 pump_max_flow_rate_by_node_id = {
-    n("GM00021"): 0.42,  # punt 53 - Stokkumerflier
     n("GM00248"): 1.2,  # punt 904 - Stieltjeskanaalsluis
-    n("GM00181"): 0.14,  # punt 54 - Herikerflier
-    n("GM00146"): 0.2,  # punt 74 - Junne (vecht)
-    n("GM00195"): 0.15,  # punt 104 - Oude Poelsebeek
     n("GM00207"): 0.0,  # punt 107 - Hedeman
     n("aanvoergemaal-westerhaar"): 0.88,  # punt 905 - Westerhaar
     n("DK29483"): 0.65,  # punt 103 - Oude Hagmolenbeek
     n("GM00033"): 10.0,  # aflaat punt 13 - Banisgemaal
     n("GM00048"): 0.33,  # aflaat punt 24 - Leidebeek
     n("GM00119"): 0.92,  # aflaat punt 35 - Afwatering vd Bierkamp
-    n("GM00003"): 0.56,  # aflaat punt 22 - Stokkumerflier (doorlaat)
     n("GM00244"): 5.8,  # Ericasluis
     n("GM00232"): 1.2,  # Orveltersluis
-    n("GM00245"): 1.2,  # Oranjesluis
-}
-pump_max_flow_rate_from_results = {
-    n("GM00150"): 20,  # gekoppeld max=19.80, huidige max=0.00
 }
 max_flow_rate_aanvoer_by_node_id = {
     **outlet_max_flow_rate_aanvoer_by_node_id,
@@ -411,15 +252,6 @@ max_flow_rate_aanvoer_by_node_id = {
 
 set_max_flow_rate(model.outlet.static.df, outlet_max_flow_rate_by_node_id)
 set_max_flow_rate(model.pump.static.df, pump_max_flow_rate_by_node_id)
-assert model.pump.static.df is not None
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
 
 # %%Duikers voor nu op 1m3/s
 node_ids = model.outlet.node.df[model.outlet.node.df["meta_object_type"] == "duikersifonhevel"].index
@@ -656,6 +488,9 @@ cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
     protected_node_ids=EXCLUDE_NODES,
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
+    # in static_data.xlsx all Pumps have the placeholder of 100 m3/s
+    keep_pumps=False,
 )
 zero_pump_node_ids = {node_id for node_id, max_flow_rate in pump_max_flow_rate_by_node_id.items() if max_flow_rate == 0}
 zero_pump_mask = model.pump.static.df.node_id.isin(zero_pump_node_ids)

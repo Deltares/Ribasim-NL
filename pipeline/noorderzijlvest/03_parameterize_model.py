@@ -2,6 +2,7 @@
 import time
 
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     sync_min_upstream_levels_with_profile_bottoms,
@@ -32,7 +33,12 @@ n = model.node_id
 start_time = time.time()
 # %%
 # parameterize
-model.parameterize(static_data_xlsx=static_data_xlsx, precipitation_mm_per_day=10)
+# the capacities of the pumping stations in the GKW-HyDAMO package come before those of static_data.xlsx
+model.parameterize(
+    static_data_xlsx=static_data_xlsx,
+    precipitation_mm_per_day=10,
+    pump_flow_rate=pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], authority),
+)
 print("Elapsed Time:", time.time() - start_time, "seconds")
 assert model.manning_resistance.static.df is not None
 model.manning_resistance.static.df.loc[:, "manning_n"] = 0.03

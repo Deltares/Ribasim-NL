@@ -4,13 +4,15 @@ import pytest
 from ribasim import Node
 from ribasim.nodes import basin, outlet, pump
 from ribasim_nl.control import (
+    AFVOER_MIN_MAX_FLOW_RATE,
     add_control_functions_to_connector_nodes,
     cap_supply_and_drain_flow_rates,
     combine_control_node_roles,
     get_control_nodes_position_from_supply_area,
     supply_area_polygon,
 )
-from shapely.geometry import LineString, Point, box
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
+from shapely.geometry import LineString, MultiPolygon, Point, box
 
 from ribasim_nl import Model
 
@@ -101,20 +103,31 @@ def test_supply_area_polygon():
     assert supply_area_polygon(areas, "a", largest_part=False).area == pytest.approx(125.0)
 
 
-def test_cap_supply_and_drain_flow_rates():
-    """Outlet 2 only supplies, Outlet 3 drains with too low a capacity, and Outlet 4 is closed in supply."""
+def capped_model(keep_pumps: bool = True) -> Model:
+    """Outlet 2 only supplies, Outlet 3 drains with too low a capacity, and Outlet 4 is closed in supply.
+
+    Pump 6 has the capacity of its pumping station in the GKW-HyDAMO package, and Pump 7 a placeholder.
+    """
     model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
     profile = basin.Profile(level=[0.0, 1.0], area=[100.0, 100.0])
-    model.basin.add(Node(1, Point(0, 0)), [profile])
-    model.basin.add(Node(5, Point(100, 0)), [profile])
+    for node_id, x in [(1, 0), (5, 100)]:
+        area = basin.Area(geometry=[MultiPolygon([box(x * 20, 0, x * 20 + 2000, 1000)])])
+        model.basin.add(Node(node_id, Point(x, 0)), [profile, area])
     states = ["aanvoer", "afvoer"]
     for node_id, y in [(2, 10), (3, 0), (4, -10)]:
         model.outlet.add(
             Node(node_id, Point(50, y)),
             [outlet.Static(control_state=states, flow_rate=[20.0, 2.0], max_flow_rate=[20.0, 2.0])],
         )
-        model.link.add(model.basin[1], model.outlet[node_id])
-        model.link.add(model.outlet[node_id], model.basin[5])
+    for node_id, y, gkw_hydamo_flow_rate, max_flow_rate in [(6, 20, 1.0, 1.0), (7, -20, None, 100.0)]:
+        model.pump.add(
+            Node(node_id, Point(50, y), **{FLOW_RATE_COLUMN: gkw_hydamo_flow_rate}),
+            [pump.Static(control_state=states, flow_rate=[0.0, max_flow_rate], max_flow_rate=[0.0, max_flow_rate])],
+        )
+    for node_id in [2, 3, 4, 6, 7]:
+        connector = model.get_node(node_id)
+        model.link.add(model.basin[1], connector)
+        model.link.add(connector, model.basin[5])
 
     cap_supply_and_drain_flow_rates(
         model,
@@ -123,13 +136,31 @@ def test_cap_supply_and_drain_flow_rates():
         flow_control_nodes=[],
         max_flow_rate_aanvoer={4: 0.0},
         max_flow_rate_by_node_type={"Outlet": {2: 0.5}},
+        keep_pumps=keep_pumps,
     )
+    return model
+
+
+def test_cap_supply_and_drain_flow_rates():
+    model = capped_model()
     static = model.outlet.static.df.set_index(["node_id", "control_state"])
     # Outlet 2 supplies its flow rate set by hand, and is closed in drainage
     assert static.loc[(2, "aanvoer"), ["flow_rate", "max_flow_rate"]].to_list() == [0.5, 0.5]
     assert static.loc[(2, "afvoer"), ["flow_rate", "max_flow_rate"]].to_list() == [0.0, 0.0]
-    # Outlet 3 supplies at most 10 m3/s, and can drain at least 10 m3/s
+    # Outlet 3 supplies at most 10 m3/s, and its design capacity in drainage is raised to at least 10 m3/s
     assert static.loc[(3, "aanvoer"), ["flow_rate", "max_flow_rate"]].to_list() == [10.0, 10.0]
     assert static.loc[(3, "afvoer"), ["flow_rate", "max_flow_rate"]].to_list() == [2.0, 10.0]
     # Outlet 4 is closed in supply
     assert static.loc[(4, "aanvoer"), ["flow_rate", "max_flow_rate"]].to_list() == [0.0, 0.0]
+    # Pump 6 keeps the capacity of the package, and Pump 7 its own
+    pump_static = model.pump.static.df.set_index(["node_id", "control_state"])
+    assert pump_static.loc[(6, "afvoer"), "max_flow_rate"] == 1.0
+    assert pump_static.loc[(7, "afvoer"), "max_flow_rate"] == 100.0
+
+
+def test_cap_supply_and_drain_flow_rates_placeholder_pumps():
+    """Without `keep_pumps`, Pump 7 gets its design capacity instead of its placeholder, and keeps it."""
+    model = capped_model(keep_pumps=False)
+    pump_static = model.pump.static.df.set_index(["node_id", "control_state"])
+    assert pump_static.loc[(6, "afvoer"), "max_flow_rate"] == 1.0
+    assert 0 < pump_static.loc[(7, "afvoer"), "max_flow_rate"] < AFVOER_MIN_MAX_FLOW_RATE

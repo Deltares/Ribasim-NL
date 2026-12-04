@@ -190,22 +190,19 @@ model = Model(starttime="2017-01-01", endtime="2020-01-01", crs="EPSG:28992")
 # Toevoegen Boundaries
 # We voegen de boundaries toe aan het netwerk
 
+# The level of the IJsselmeer over the year, at the dates of the sheet in each year, between which Ribasim interpolates
 level_ijsselmeer_df = pd.read_excel(ijsselmeer_markermeer_path, sheet_name="IJsselmeer", skiprows=4, engine="calamine")
 # onder de tabel kan nog een bron staan
 level_ijsselmeer_datum = pd.to_datetime(level_ijsselmeer_df["datum"], errors="coerce").dropna()
-level_ijsselmeer_df = level_ijsselmeer_df.loc[level_ijsselmeer_datum.index]
-level_ijsselmeer_df.index = level_ijsselmeer_datum.dt.day_of_year
-
-
-def get_level(timestamp, level_ijsselmeer_df):
-    return level_ijsselmeer_df.at[
-        level_ijsselmeer_df.index[level_ijsselmeer_df.index <= timestamp.day_of_year].max(),
-        "level",
-    ]
-
-
-time = pd.date_range(model.starttime, model.endtime).to_list()
-level = [get_level(i, level_ijsselmeer_df) for i in time]
+assert level_ijsselmeer_datum.is_monotonic_increasing, "The dates of the IJsselmeer levels are not in order"
+level_ijsselmeer = level_ijsselmeer_df.loc[level_ijsselmeer_datum.index, "level"].astype(float)
+time_level = [
+    (datum.replace(year=year), level)
+    for year in range(model.starttime.year, model.endtime.year + 1)
+    for datum, level in zip(level_ijsselmeer_datum, level_ijsselmeer, strict=True)
+    if model.starttime <= datum.replace(year=year) <= model.endtime
+]
+time, level = (list(i) for i in zip(*time_level, strict=True))
 
 for row in boundary_gdf.fillna({"naam": ""}).itertuples():
     # uitlezen dichtsbijzijnde netwerk-knoop

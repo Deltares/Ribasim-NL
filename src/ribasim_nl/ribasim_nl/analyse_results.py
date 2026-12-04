@@ -299,7 +299,7 @@ def LaadKoppeltabel(loc_koppeltabel, apply_for_water_authority: str | list[str] 
             [apply_for_water_authority] if isinstance(apply_for_water_authority, str) else apply_for_water_authority
         )
         koppeltabel = koppeltabel[koppeltabel["Waterschap"].isin(authorities)]
-        koppeltabel["link_id_parsed"] = koppeltabel.apply(  # ty: ignore[no-matching-overload]
+        koppeltabel["link_id_parsed"] = koppeltabel.apply(
             lambda row: ParseList(row["new_link_id"], waterbeheercode[row["Waterschap"]]),
             axis=1,
         )
@@ -883,7 +883,7 @@ def BerekenModelEindbeoordeling(
         n_voldoet = 0
 
         # ── Stap 2: beoordeel elke locatie ───────────────────────────────────
-        for _, rij in df_p.iterrows():
+        for rij in df_p.to_dict("records"):
             groep_beoor: dict[str, str] = {}
             for groep, cfg in criteria_groepen.items():
                 # Alleen kolommen meenemen die ook echt in de sheet aanwezig zijn
@@ -1465,7 +1465,7 @@ def CompareOutputMeasurements(
         (lnk, koppeltabel[_agv_mask & koppeltabel["link_id_parsed"].apply(lambda x, _l=lnk: x == _l)])
         for lnk in _agv_links
     ]
-    _other_groups = [(row["link_id_parsed"], koppeltabel.loc[[i]]) for i, row in koppeltabel.loc[~_agv_mask].iterrows()]
+    _other_groups = [(lnk, koppeltabel.loc[[i]]) for i, lnk in koppeltabel.loc[~_agv_mask, "link_id_parsed"].items()]
     _all_groups = _agv_groups + _other_groups
 
     for link, meetlocaties_link in tqdm.tqdm(_all_groups, total=len(_all_groups), desc="Verwerken metingen"):
@@ -3228,7 +3228,7 @@ def AnalyseLHM41Vergelijking(
         "Aan&Af": "Afvoer",
     }
 
-    for _, rij in gdf.iterrows():
+    for rij in gdf.to_dict("records"):
         meetreeks_c = rij["MeetreeksC"]
         aan_af = rij["Aan/Af"]
         waterschap = rij["Waterschap"]
@@ -3446,7 +3446,11 @@ def AnalyseLHM41Vergelijking(
 
     # ── 8. GeoPackage wegschrijven voor HTML-viewer ───────────────────────────
     print("GeoPackage wegschrijven voor HTML-viewer...")
-    geom_lookup = {row["MeetreeksC"]: row.geometry for _, row in gdf.iterrows() if row.geometry is not None}
+    geom_lookup = {
+        meetreeks: geometry
+        for meetreeks, geometry in zip(gdf["MeetreeksC"], gdf["geometry"], strict=True)
+        if geometry is not None
+    }
 
     gpkg_records = []
     for res in groep_resultaten:

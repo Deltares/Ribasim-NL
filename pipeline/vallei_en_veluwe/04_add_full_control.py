@@ -3,10 +3,8 @@
 import math
 from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
 
 import geopandas as gpd
-from ribasim import Node
 from ribasim.nodes import level_boundary
 from ribasim_nl.control import (
     add_controllers_to_supply_areas,
@@ -19,9 +17,8 @@ from ribasim_nl.control import (
     set_static_values,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.ribasim_parametrization import reassign_level_boundaries
 from ribasim_nl.run_model import write_steady_state_scenarios
-from shapely.geometry import LineString
-from shapely.ops import substring
 
 from ribasim_nl import CloudStorage, Model
 
@@ -75,84 +72,6 @@ EXCLUDE_NODES = {n("KDU-16059"), n("KDU-16060"), n("KDU-21474"), n("KDU-19264")}
 # Helpers
 
 
-def remove_basin_with_level_boundaries(
-    model: Model,
-    basin_id: int,
-    distance_from_connector: float = 30.0,
-    remove_neighbor_node_ids: set[int] | None = None,
-) -> list[int]:
-    remove_neighbor_node_ids = remove_neighbor_node_ids or set()
-    links_to_basin = model.link.df[(model.link.df.from_node_id == basin_id) | (model.link.df.to_node_id == basin_id)]
-
-    if links_to_basin.empty:
-        model.remove_node(basin_id, remove_links=True)
-        model.remove_nodes(list(remove_neighbor_node_ids), remove_links=True)
-        return []
-
-    boundary_level = None
-    area_df = model.basin.area.df
-    state_df = model.basin.state.df
-    if area_df is not None:
-        streefpeil = area_df.loc[area_df.node_id == basin_id, "meta_streefpeil"].dropna()
-        if not streefpeil.empty:
-            boundary_level = float(streefpeil.iloc[0])
-    if state_df is not None and boundary_level is None:
-        state_level = state_df.loc[state_df.node_id == basin_id, "level"].dropna()
-        if not state_level.empty:
-            boundary_level = float(state_level.iloc[0])
-    if boundary_level is None:
-        boundary_level = 0.0
-
-    boundary_data = [level_boundary.Static(level=[boundary_level])]
-    link_ids_to_remove = links_to_basin.index.to_list()
-    boundary_connector_node_ids = []
-    model.remove_links(link_ids_to_remove)
-    # the names of the new boundaries refer to nodes by their key, see docs/dev/node-keys.qmd
-    keys = model.node.df["meta_key"]
-
-    for row in links_to_basin.itertuples():
-        link_geometry = cast(LineString, row.geometry)
-        distance = min(distance_from_connector, link_geometry.length / 2)
-
-        if row.from_node_id == basin_id:
-            connector_id = cast(int, row.to_node_id)
-            if connector_id in remove_neighbor_node_ids:
-                continue
-            boundary_geometry = link_geometry.interpolate(link_geometry.length - distance)
-            boundary_link_geometry = cast(
-                LineString, substring(link_geometry, link_geometry.length - distance, link_geometry.length)
-            )
-            boundary_node = model.level_boundary.add(
-                Node(
-                    geometry=boundary_geometry,
-                    name=f"Boundary basin {keys[basin_id]} - {keys[connector_id]}",
-                ),
-                boundary_data,
-            )
-            boundary_connector_node_ids.append(connector_id)
-            model.link.add(boundary_node, model.get_node(connector_id), geometry=boundary_link_geometry)
-        else:
-            connector_id = cast(int, row.from_node_id)
-            if connector_id in remove_neighbor_node_ids:
-                continue
-            boundary_geometry = link_geometry.interpolate(distance)
-            boundary_link_geometry = cast(LineString, substring(link_geometry, 0, distance))
-            boundary_node = model.level_boundary.add(
-                Node(
-                    geometry=boundary_geometry,
-                    name=f"Boundary basin {keys[basin_id]} - {keys[connector_id]}",
-                ),
-                boundary_data,
-            )
-            boundary_connector_node_ids.append(connector_id)
-            model.link.add(model.get_node(connector_id), boundary_node, geometry=boundary_link_geometry)
-
-    model.remove_node(basin_id, remove_links=True)
-    model.remove_nodes(list(remove_neighbor_node_ids), remove_links=True)
-
-    return boundary_connector_node_ids
-
-
 def set_node_meta_values(node_df, node_values: Mapping[int, object], column: str) -> None:
     for node_id, value in node_values.items():
         if node_id in node_df.index:
@@ -179,17 +98,22 @@ for link_id in reverse_link_ids:
 
 model.redirect_link(lk("KST-1428", "up:KST-813"), to_node_id=n("up:KST-1455"))
 
-# Rijkswaterstaat Basin up:WL_14947___1 verwijderen en alle aangrenzende kunstwerken op een boundary zetten.
-assert model.level_boundary.node.df.meta_couple_authority.notna().all(), (
+# The Eem, Basin up:WL_14947___1, is water of Rijkswaterstaat: its connectors get a LevelBoundary each, at its target
+# level, which koppelen couples to the Eem of Rijkswaterstaat
+eem = n("up:WL_14947___1")
+assert model.basin.area.df is not None
+eem_level = model.basin.area.df.loc[model.basin.area.df.node_id == eem, "meta_streefpeil"].astype(float)
+assert len(eem_level) == 1 and eem_level.notna().all(), f"Expected one target level of the Eem, got {eem_level}"
+model.remove_node(n("WL_14941"), remove_links=True)
+model.update_node(eem, "LevelBoundary", [level_boundary.Static(level=eem_level.to_list())])
+flow_links = model.link.df[model.link.df.link_type == "flow"]
+eem_connector_node_ids = {*flow_links.loc[flow_links.from_node_id == eem, "to_node_id"]} | {
+    *flow_links.loc[flow_links.to_node_id == eem, "from_node_id"]
+}
+assert model.level_boundary.node.df.meta_couple_authority.drop(eem).notna().all(), (
     "Zorg dat eerst je LevelBoundaries overal meta_couple_authority hebben"
 )
-basin_1134_boundary_connector_node_ids = remove_basin_with_level_boundaries(
-    model,
-    basin_id=n("up:WL_14947___1"),
-    distance_from_connector=30.0,
-    remove_neighbor_node_ids={n("WL_14941")},
-)
-
+reassign_level_boundaries(model, [eem])
 model.node.df.loc[
     model.node.df.meta_couple_authority.isna() & (model.node.df.node_type == "LevelBoundary"),
     "meta_couple_authority",
@@ -238,30 +162,14 @@ outlet_max_flow_rate_by_node_id = {
     n("KST-1828"): 0.1,  # Schele Duiker
     n("ow:WL_15541"): 0.1,  # Kleine duiker naar groot basin
 }
-outlet_max_flow_rate_from_results = {
-    n("KDU-8110"): 2,  # KDU-8110
-    n("KST-4425"): 2,  # KST-4425
-    n("KSL-23"): 2,  # Sluis de Laak ( Laakse Duiker )
-    n("Inlaat de Wenden"): 2,  # Inlaat de Wenden
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("KDU-4285"): 150,  # gekoppeld max=100.00, huidige max=0.00
-    n("KDU-5871"): 77,  # gekoppeld max=50.37, huidige max=25.10
-    n("ow:WL_1790"): 3,  # gekoppeld max=1.73, huidige max=0.00
-}
 
 pump_max_flow_rate_by_node_id = {
-    n("KGM-78"): 1.167,  # Kleine Melm (70 m3/min)
-    n("KGM-79"): 2.0,  # Zeldert (120 m3/min)
     n("KGM-23"): 3.267,  # J.G.W. Baron van Sytzama / Leuvenheim (196 m3/min)
     n("KGM-21"): 4.933,  # Mr. L.A.S.J Baron van der Feltz, Middelbeek-Voorsterbeek (296 m3/min)
     n("KGM-19"): 14.167,  # Mr. A.C. Baron van der Feltz (850 m3/min)
-    n("KGM-92"): 2.9,  # Tydeman (174 m3/min)
-    n("KGM-111"): 3.0,  # Putten / Puttergemaal (180 m3/min)
     n("KGM-91"): 2.5,  # Westdijk (150 m3/min)
     n("KGM-14"): 0.333,  # Avervoordseweg (20 m3/min)
     n("KGM-18"): 27.667,  # Veluwe (1660 m3/min)
-    n("KGM-75"): 3.35,  # Malesluis / Coelhorst (201 m3/min)
     n("KGM-93"): 4.0,  # Eemnes (240 m3/min)
     n("KGM-135"): 4.933,  # Mr. L.A.S.J Baron van der Feltz, Middelbeek-Lage Leiding (296 m3/min)
     n("KGM-113"): 5.4,  # Nijkerk (324 m3/min)
@@ -269,7 +177,6 @@ pump_max_flow_rate_by_node_id = {
     n("KGM-139"): 0.5,  # Oranje Nassau's Oord (30 m3/min)
     n("KGM-16"): 5.833,  # Antlia (350 m3/min)
     n("KGM-22"): 3.0,  # F.C. Colenbrander (180 m3/min)
-    n("KGM-81"): 1.733,  # De Haar (104 m3/min)
     n("KGM-3"): 8.0,  # De Wenden (480 m3/min)
     n("KGM-134"): 3.35,  # Malesluis / Coelhorst (201 m3/min)
     n("KGM-8"): 0.1,  # Inlaat Goorpomp
@@ -452,23 +359,13 @@ model.outlet.static.df.loc[supply_outlet_mask, ["flow_rate", "max_flow_rate"]] =
 outlet_max_flow_rate_by_node_id.update(
     dict.fromkeys(model.outlet.static.df.loc[supply_outlet_mask, "node_id"].astype(int), 1.0)
 )
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
+outlet_max_flow_rate_afvoer_by_node_id = dict(outlet_max_flow_rate_by_node_id)
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
 # Handmatige inlaatcapaciteiten gelden ook in aanvoer; niet terugvallen op de default van 10 m3/s.
 outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 
-boundary_supply_node_ids = set(basin_1134_boundary_connector_node_ids) & set(supply_nodes)
+boundary_supply_node_ids = eem_connector_node_ids & set(supply_nodes)
 for static_df in [model.outlet.static.df, model.pump.static.df]:
     assert static_df is not None
     mask = static_df.node_id.isin(boundary_supply_node_ids)
@@ -556,7 +453,6 @@ model.outlet.static.df.loc[mask, ["flow_rate", "min_flow_rate", "max_flow_rate"]
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 # Bestaande handmatige pompwaarden blijven leidend.
 pump_max_flow_rate_from_results = {
-    n("KGM-127"): 1,  # Gemaal Bestevaer; oude static flow_rate=0.049
     n("KGM-25"): 50,  # gekoppeld max=50.00, huidige max=0.0562
     n("KGM-4"): 1,  # Dieren; oude static flow_rate=0
     n("KGM-24"): 50,  # gekoppeld max=50.00, huidige max=0.0562
@@ -586,6 +482,7 @@ cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
     protected_node_ids=EXCLUDE_NODES,
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
 # %%

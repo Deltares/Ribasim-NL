@@ -30,6 +30,7 @@ from ribasim_nl.coupling_level_common import (
     truthy,
 )
 from ribasim_nl.downstream import downstream_nodes
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 
 LOG = logging.getLogger(__name__)
 
@@ -1841,6 +1842,8 @@ def cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer: Mapping[int, float],
     max_flow_rate_by_node_type: Mapping[str, Mapping[int, float]] | None = None,
     protected_node_ids: Collection[int] = (),
+    known_node_ids: Collection[int] = (),
+    keep_pumps: bool = True,
 ) -> None:
     """Cap the flow rates of the control states `aanvoer` (supply) and `afvoer` (drainage) of Outlets and Pumps.
 
@@ -1848,10 +1851,15 @@ def cap_supply_and_drain_flow_rates(
        `max_flow_rate_aanvoer` is 0.
     2. The nodes that only supply, which are no drain or flow control nodes, get their flow rate of
        `max_flow_rate_by_node_type` in supply.
-    3. In drainage, Outlets and Pumps with a flow rate can pass at least `AFVOER_MIN_MAX_FLOW_RATE`, so that a low
-       `max_flow_rate` does not block the drainage. This leaves alone the `protected_node_ids`, the nodes that a
-       FlowDemand controls and the nodes of `max_flow_rate_by_node_type`.
-    4. The nodes that only supply are closed in drainage.
+    3. The Outlets that drain get the capacity of the area they drain, see
+       `ribasim_nl.design_capacities.set_drain_design_capacities`. The protected nodes, see 4, the Outlets of
+       `known_node_ids` and the Pumps keep their capacity. Without `keep_pumps`, for a model where the Pumps have a
+       placeholder, the Pumps that are not protected get their design capacity too, and keep it in 4.
+    4. In drainage, Outlets and Pumps with a flow rate can pass at least `AFVOER_MIN_MAX_FLOW_RATE`, so that a low
+       `max_flow_rate` does not block the drainage. This leaves alone the protected nodes: the `protected_node_ids`,
+       the nodes that a FlowDemand controls, the nodes of `max_flow_rate_by_node_type` and the Pumps with the capacity
+       of their pumping station in the GKW-HyDAMO package, see `ribasim_nl.lumping.gkw_hydamo`.
+    5. The nodes that only supply are closed in drainage.
 
     :param supply_nodes: the supply nodes (inlaten)
     :param drain_nodes: the drain nodes (uitlaten)
@@ -1859,7 +1867,12 @@ def cap_supply_and_drain_flow_rates(
     :param max_flow_rate_aanvoer: the maximum flow rate in supply by Outlet node ID, of which only 0 is used here
     :param max_flow_rate_by_node_type: per node type, `Outlet` or `Pump`, the flow rates of nodes set by hand
     :param protected_node_ids: other nodes of which the maximum flow rate in drainage is kept
+    :param known_node_ids: Outlets with a drainage capacity set by hand, which keep it in 3, but not in 4
+    :param keep_pumps: whether the Pumps keep their capacity in 3
     """
+    # design_capacities imports this module
+    from ribasim_nl.design_capacities import set_drain_design_capacities
+
     max_flow_rate_by_node_type = max_flow_rate_by_node_type or {}
     tables = {"Outlet": model.outlet.static.df, "Pump": model.pump.static.df}
     assert set(max_flow_rate_by_node_type) <= set(tables), f"Unknown node types {set(max_flow_rate_by_node_type)}"
@@ -1884,6 +1897,16 @@ def cap_supply_and_drain_flow_rates(
     protected = set(protected_node_ids) | flow_demand_controlled_node_ids(model)
     for max_flow_rate_by_node_id in max_flow_rate_by_node_type.values():
         protected.update(max_flow_rate_by_node_id)
+    pump_node_df = model.pump.node.df
+    if pump_node_df is not None and not pump_node_df.empty:
+        assert FLOW_RATE_COLUMN in pump_node_df, f"The Pumps have no {FLOW_RATE_COLUMN}, see 03_parameterize_model.py"
+        protected.update(pump_node_df.index[pump_node_df[FLOW_RATE_COLUMN].notna()])
+    set_drain_design_capacities(
+        model, known_node_ids=protected | set(known_node_ids), supply_node_ids=supply_only, keep_pumps=keep_pumps
+    )
+    if not keep_pumps and (pump_df := static_dfs.get("Pump")) is not None:
+        protected.update(pump_df["node_id"])
+
     for static_df in static_dfs.values():
         mask = (
             static_df["control_state"].eq("afvoer")

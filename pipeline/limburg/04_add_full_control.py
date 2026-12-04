@@ -48,40 +48,19 @@ lk = model.link_id
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
 # S_98575, Millnermolen gaat nauwelijks water door alles via AR (Millen), S_96147
 EXCLUDE_NODES = {n("S_98575"), n("S_212268")}
-outlet_max_flow_rate_from_results = {
-    n("S_98125"): 5,  # S_98125
-    n("inlaat_haelensebeek_uffelsebeek"): 2,  # inlaat_haelensebeek_uffelsebeek
-    n("inlaat_tungelroysebeek"): 2,  # inlaat_tungelroysebeek
-    n("S_96267"): 150,  # S_96267
-    n("S_97911"): 5,  # S_97911
-    n("S_96126"): 150,  # S_96126
-    n("ow:W_242161_0"): 32,  # naam onbekend
-    n("W_261427_0___0"): 150,  # W_261427_0___0
-    n("loc:176772,317353"): 17,  # naam onbekend
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("loc:190139,382403"): 100,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("S_96167"): 29,  # Roermond Looskade Sluisdeuren Noord, up to 14 m3/s
+    n("S_96267"): 130,  # up to 65 m3/s
+    n("S_96126"): 130,  # up to 65 m3/s
+    n("ow:W_242161_0"): 32,  # up to 21 m3/s
+    n("W_261427_0___0"): 130,  # up to 65 m3/s
+    n("loc:176772,317353"): 17,  # up to 11 m3/s
 }
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("D_16911"): 6,  # Onderbeek; gekoppeld max=3.82, parameterized=1.54
-    n("D_16548"): 144,  # Rijksweg A2,75; gekoppeld max=95.65, parameterized=13.10
-    n("D_25316"): 5,  # Wellse Molenbeek; gekoppeld max=2.35, parameterized=0.94
-    n("D_13922"): 150,  # Rijksweg; gekoppeld max=99.82, parameterized=7.62
-    n("S_96308"): 150,  # S_96308; gekoppeld max=99.64, parameterized=7.63
-    n("W_244840_0"): 144,  # W_244840_0; gekoppeld max=95.65, parameterized=13.10
-    n("D_24227"): 10,  # Peelkanaal was te laag
-}
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("loc:190139,382403"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
 flushing_nodes: dict[int, float] = {}
 drain_nodes = [
     n("S_281999"),
@@ -628,6 +607,7 @@ cap_supply_and_drain_flow_rates(
     flow_control_nodes,
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     protected_node_ids={*EXCLUDE_NODES, n("S_224635"), n("S_96719"), n("S_96782"), n("S_97911")},
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
 # Model run

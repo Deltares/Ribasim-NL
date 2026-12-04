@@ -7,7 +7,13 @@ import pyogrio
 import pytest
 from ribasim_nl.lumping.connect import connect_lines, join_parts, snap_ends, split_at_junctions
 from ribasim_nl.lumping.dhydro import read_ini_sections
-from ribasim_nl.lumping.gkw_hydamo import prepare_hydroobjects, pump_capacities, read_authority, select_hydroobjects
+from ribasim_nl.lumping.gkw_hydamo import (
+    prepare_hydroobjects,
+    pump_capacities,
+    pump_flow_rates,
+    read_authority,
+    select_hydroobjects,
+)
 from ribasim_nl.lumping.hydamo import (
     apply_hydamo_changes,
     read_areas,
@@ -455,6 +461,25 @@ def test_pump_capacities(tmp_path: Path):
     gemaal.to_file(package, layer="gemaal")
     with pytest.raises(AssertionError, match="pumping stations of BrabantseDelta with the same code: \\['G1'\\]"):
         pump_capacities("BrabantseDelta", package)
+
+
+def test_pump_flow_rates(tmp_path: Path):
+    """Pumps get the capacity of the pumping station with their code, or with their nen3610id as code."""
+    package = tmp_path / "package.gpkg"
+    gpd.GeoDataFrame(
+        {
+            "code": ["G1", "G2", None, "G4"],
+            "maximalecapaciteit": [30.0, 6.0, 120.0, 0.0],
+            "nen3610id": [f"NL.WBHCODE.25.Gemaal.{i}" for i in range(1, 5)],
+        },
+        geometry=[Point(0, 0)] * 4,
+        crs=CRS,
+    ).to_file(package, layer="gemaal")
+    codes = pd.Series({11: "GEM_G1", 12: "G2", 13: "gemaal.3", 14: "G4", 15: "G5", 16: None, 17: "G_G2"})
+    flow_rate = pump_flow_rates(codes, "BrabantseDelta", package)
+    assert flow_rate.name == "flow_rate"
+    # G4 has no positive capacity, G5 is not in the package, and Pumps 12 and 17 are of the same pumping station
+    assert flow_rate.to_dict() == {11: 0.5, 12: 0.1, 13: 2.0, 17: 0.1}
 
 
 @pytest.fixture

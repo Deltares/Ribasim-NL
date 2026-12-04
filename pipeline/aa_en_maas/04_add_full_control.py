@@ -65,65 +65,14 @@ EXCLUDE_NODES = {
 outlet_max_flow_rate_by_node_id = {
     n("257IA"): 12.0,  # Schabbert
 }
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("217BKK"): 5,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("2341029"): 5,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("1130018"): 5,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("2030225___3"): 50,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("loc:148512,410583"): 300.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    **outlet_max_flow_rate_by_node_id,
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("2030225___3"): 50,
+    n("loc:148512,410583"): 300,
+    n("1160440___4"): 23,
 }
-outlet_max_flow_rate_from_results = {
-    n("114P17"): 9,  # 114P17
-    n("203KDZ"): 2,  # 203KDZ
-    n("294EC"): 2,  # 294EC
-    n("201JSL"): 9,  # 201JSL
-    n("253M"): 60,  # 253M
-    n("248KA"): 18,  # 248KA
-    n("201BGS"): 2,  # 201BGS
-    n("2530328"): 8,  # 2530328
-    n("2510112"): 62,  # 2510112
-    n("3200005"): 10,  # 3200005
-    n("2110137"): 21,  # 2110137
-    n("201JAA@1"): 6,  # 201JAA
-    n("2480021"): 21,  # 2480021
-    n("203K"): 5,  # 203K
-    n("248K"): 36,  # 248K
-    n("253R"): 15,  # 253R
-    n("253LD"): 36,  # 253LD
-    n("253J"): 41,  # 253J
-    n("107P12"): 35,  # 107P12
-    n("107P13"): 29,  # 107P13
-    n("107P14"): 30,  # 107P14
-    n("2530128"): 15,  # 2530128
-    n("1047240___3"): 8,  # 1047240___3
-    n("loc:192486,378114"): 27,  # Zijtak Helenavaart Limburg
-    n("loc:190367,375169"): 5,  # Helenavaart Limburg
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("104CU"): 8,  # 104CU; gekoppeld max=4.21, parameterized=3.76
-    n("116HDW"): 15,  # 116HDW; gekoppeld max=9.90, huidige max=6.00
-    n("2940006"): 12,  # parameterized nul; gekoppeld max=7.65
-    n("113SBW"): 5,  # 113SBW; gekoppeld max=2.59, parameterized=1.21
-    n("2041790___1"): 3,  # parameterized nul; gekoppeld max=1.23
-    n("ow:1160120"): 14,  # gekoppeld max=8.74, huidige max=2.00
-    n("1160440___4"): 23,  # parameterized nul; gekoppeld max=14.83
-    n("ow:3200030"): 3,  # gekoppeld max=1.27, parameterized=0.39
-    n("loc:148450,410398"): 2,  # parameterized nul; gekoppeld max=0.67
-    n("202DBR"): 9,  # gekoppeld max=5.66, huidige max=0.664
-    n("104FTW"): 3,  # gekoppeld max=1.17, huidige max=0.00
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 pump_max_flow_rate_by_node_id = {
     n("211VEL"): 5.0,  # Gemaal Veluwe
 }
@@ -942,20 +891,6 @@ mask = (model.outlet.static.df.node_id == n("201JSL")) & (model.outlet.static.df
 model.outlet.static.df.loc[mask, "flow_rate"] = 0
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 0
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-pump_max_flow_rate_from_results = {
-    n("205BEU"): 2,  # naam onbekend; oude static flow_rate=0.333
-    n("108FOW"): 1,  # Fortunaweg; oude static flow_rate=0.05
-}
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # %% Junctionfy(!)
 junctionify(model)
 
@@ -967,6 +902,7 @@ cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
     protected_node_ids={*EXCLUDE_NODES, n("201JSL")},
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
 # Model run

@@ -39,13 +39,14 @@ def split_line_at_point(line: LineString, point: Point) -> MultiLineString:
 def split_lines_at_intersections(gdf_object: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Split each line at its first point intersection with another line, if that is a point."""
     split_lines = []
-    for idx, row in gdf_object.iterrows():
+    for position, idx in enumerate(gdf_object.index):
+        row = gdf_object.iloc[position]
         was_split = False
         possible_matches = gdf_object.iloc[gdf_object.sindex.intersection(row.geometry.bounds)].drop(idx)
         precise_matches = possible_matches[possible_matches.intersects(row.geometry)]
-        for _, match in precise_matches.iterrows():
-            if row.geometry.intersects(match.geometry):
-                intersection = row.geometry.intersection(match.geometry)
+        for match_geometry in precise_matches["geometry"]:
+            if row.geometry.intersects(match_geometry):
+                intersection = row.geometry.intersection(match_geometry)
                 if isinstance(intersection, Point):
                     try:
                         for geom in split_line_at_point(row.geometry, intersection).geoms:
@@ -74,8 +75,8 @@ def cut_linestring_at_interval(line: LineString, interval: float) -> list[LineSt
 def explode_linestrings(gdf: gpd.GeoDataFrame, interval: float) -> gpd.GeoDataFrame:
     """Cut all lines into segments, see `cut_linestring_at_interval`."""
     segments = []
-    for _, row in gdf.iterrows():
-        segments.extend(cut_linestring_at_interval(row.geometry, interval))
+    for geometry in gdf["geometry"]:
+        segments.extend(cut_linestring_at_interval(geometry, interval))
     return gpd.GeoDataFrame(geometry=segments, crs=gdf.crs)
 
 
@@ -87,7 +88,7 @@ def connect_linestrings_within_distance(gdf: gpd.GeoDataFrame, max_distance: flo
     gdf = gdf[~gdf.is_empty].copy()
 
     change_idx, change_geom = [], []
-    for index, line in zip(gdf.index, typing.cast(list[LineString], list(gdf.geometry)), strict=True):
+    for index, line in zip(gdf.index, list(gdf.geometry), strict=True):
         ps = shapely.get_parts(line.boundary)
         if len(ps) != 2:
             continue
@@ -248,7 +249,8 @@ def shortest_paths(crossings_path: Path, distance_interval: float = 50.0) -> gpd
     crossings = crossings.loc[crossings["agg_links_in_use"].astype(bool)].copy()
 
     out = []
-    for index, rhws in gdf_rhws.iterrows():
+    for index in range(len(gdf_rhws)):
+        rhws = gdf_rhws.iloc[index]
         try:
             out.append(boezem_shortest_paths(rhws, crossings, data["hydroobject"], gdf_rhws.crs, distance_interval))
         except Exception as e:

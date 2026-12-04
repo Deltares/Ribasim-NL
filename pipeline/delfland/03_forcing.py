@@ -40,7 +40,7 @@ n = ribasim_model.node_id
 ribasim_model = set_boundary_conditions(ribasim_model, paths, level_boundary_levels=(-0.42, -0.4))
 
 # add control, based on the meta_categorie
-ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor, aanvoer_enabled=True)
+ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor)
 categorize_nodes(ribasim_model)
 from_to_node_function_table = node_function_table(ribasim_model)
 # manual adjustments to control settings

@@ -131,7 +131,6 @@ def add_demand(
 cloud = CloudStorage()
 
 MAX_DISTANCE = 50
-TOLERANCE = 0.1
 
 
 ribasim_toml = cloud.joinpath("Rijkswaterstaat/modellen/hws_sturing/hws.toml")
@@ -141,16 +140,6 @@ hydamo = cloud.joinpath("Rijkswaterstaat/verwerkt/hydamo.gpkg")
 onttrekkingen_gpkg = cloud.joinpath("Basisgegevens/Onttrekkingen/onttrekkingen.gpkg")
 
 network = Network.from_network_gpkg(cloud.joinpath("Rijkswaterstaat/verwerkt/netwerk.gpkg"))
-
-# %% The Amsterdam-Rijnkanaal north of the Lek is split in three in 6_model_sturing, so the demands and the couplings
-# connect to the section they are at
-ARK_BASINS = ["Amsterdam-Rijnkanaal Utrecht", "Amsterdam-Rijnkanaal Breukelen", "Amsterdam-Rijnkanaal Weesp"]
-ark_basin_ids = [model.find_node_id(node_type="Basin", name=name) for name in ARK_BASINS]
-# The links of demands start from a network node at their Basin node, see `add_demand`
-for basin_id in ark_basin_ids:
-    if network.nodes.distance(model.basin[basin_id].geometry).min() > TOLERANCE:
-        network_node_id = network.add_node(model.basin[basin_id].geometry, max_distance=TOLERANCE)
-        assert network_node_id is not None, f"Basin {basin_id} is not on the network"
 
 # %% add basin_node_ids to network
 assert model.basin.area.df is not None

@@ -160,63 +160,19 @@ outlet_max_flow_rate_by_node_id = {
     n("stuw.112457"): 43.3,  # Rogatsluis
     n("duikersifonhevel.24669"): 0.01,  # kleine duiker
 }
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("duikersifonhevel.20133"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("duikersifonhevel.1017472"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-    n("ow:hydroobject.542376"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    **outlet_max_flow_rate_by_node_id,
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("duikersifonhevel.20133"): 100,
+    n("duikersifonhevel.1017472"): 100,
+    n("ow:hydroobject.542376"): 100,
+    n("loc:222297,503293"): 45,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("stuw.50968"): 170,  # Vilsteren, up to 136 m3/s
+    n("ow:hydroobject.367639"): 80,  # up to 64 m3/s
 }
-outlet_max_flow_rate_from_results = {
-    n("duikersifonhevel.286070"): 2,  # duikersifonhevel.286070
-    n("duikersifonhevel.281013"): 2,  # duikersifonhevel.281013
-    n("duikersifonhevel.279722"): 2,  # duikersifonhevel.279722
-    n("duikersifonhevel.11883"): 2,  # duikersifonhevel.11883
-    n("duikersifonhevel.499162"): 2,  # duikersifonhevel.499162
-    n("duikersifonhevel.624652"): 2,  # duikersifonhevel.624652
-    n("duikersifonhevel.134543"): 2,  # duikersifonhevel.134543
-    n("duikersifonhevel.748812"): 2,  # duikersifonhevel.748812
-    n("duikersifonhevel.287091"): 2,  # duikersifonhevel.287091
-    n("duikersifonhevel.168460"): 2,  # duikersifonhevel.168460
-    n("duikersifonhevel.12121"): 2,  # duikersifonhevel.12121
-    n("sluis.2281"): 3,  # sluis.2281
-    n("Wyberbuurseweg"): 2,  # Wyberbuurseweg
-    n("Snelweg"): 2,  # Snelweg
-    n("loc:229756,516188"): 2,  # naam onbekend
-    n("loc:233438,522718"): 2,  # naam onbekend
-    n("loc:222297,503293"): 2,  # naam onbekend
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("stuw.50968"): 170,  # gekoppeld max=112.50, huidige max=83.20
-    n("duikersifonhevel.599665"): 5,  # duikersifonhevel.599665; gekoppeld max=2.21, parameterized=0.10
-    n("sluis.1656"): 8,  # gekoppeld max=4.73, huidige max=0.00
-    n("duikersifonhevel.285812"): 3,  # duikersifonhevel.285812; gekoppeld max=1.74, parameterized=0.10
-    n("duikersifonhevel.281304"): 2,  # gekoppeld max=0.77, huidige max=0.10
-    n("duikersifonhevel.134864"): 8,  # duikersifonhevel.134864; gekoppeld max=4.90, parameterized=0.10
-    n("duikersifonhevel.20131"): 2,  # gekoppeld max=0.66, huidige max=0.00
-    n("duikersifonhevel.24598"): 2,  # gekoppeld max=0.66, huidige max=0.00
-    n("duikersifonhevel.286046"): 3,  # gekoppeld max=1.27, huidige max=0.10
-    n("duikersifonhevel.586543"): 3,  # duikersifonhevel.586543; gekoppeld max=1.88, parameterized=0.10
-    n("duikersifonhevel.586544"): 3,  # duikersifonhevel.586544; gekoppeld max=1.88, parameterized=0.10
-    n("duikersifonhevel.284492"): 2,  # gekoppeld max=0.54, huidige max=0.10
-    n("ow:hydroobject.367639"): 80,  # parameterized nul; gekoppeld max=52.24
-    n("sluis.2281"): 5,  # parameterized nul; gekoppeld max=2.75
-    n("Westeinde_1"): 3,  # gekoppeld max=1.60, huidige max=0.00
-    n("loc:236149,526264"): 2,  # parameterized nul; gekoppeld max=0.15
-    n("loc:236707,526926"): 3,  # parameterized nul; gekoppeld max=1.36
-    n("loc:222297,503293"): 45,  # parameterized nul; gekoppeld max=29.20, huidige max=20.00
-    n("loc:240732,541530"): 2,  # parameterized nul; gekoppeld max=0.77
-}
-outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
 # Handmatige inlaatcapaciteiten gelden ook in aanvoer; niet terugvallen op de default van 10 m3/s.
@@ -224,72 +180,38 @@ outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 
 pump_max_flow_rate_by_node_id = {
     n("gemaal.21188"): 6.7,  # Paradijssluis
-    n("gemaal.21189"): 6.6,  # Haveltersluis
     n("gemaal.21190"): 6.3,  # Uffeltersluis
     n("gemaal.21191"): 6.3,  # Dieversluis
     n("gemaal.21193"): 5.8,  # Haarsluis
     n("gemaal.21192"): 5.9,  # Veenesluis
     n("stuw.112138"): 6.8,  # Noordscheschutsluis
     n("gemaal.9451"): 7.1,  # Nieuwebrugsluis
-    n("gemaal.21195"): 7.5,  # Ossesluis
     n("gemaal.21196"): 8.2,  # Rogatsluis
-    n("gemaal.11494"): 1.0,  # Emsland 1
     n("gemaal.11493"): 0.16,  # Emsland 2
-    n("gemaal.11495"): 1.06,  # Langewijk
-    n("gemaal.11496"): 1.0,  # De Stouwe
     n("gemaal.11424"): 0.58,  # 't Raasje -> Raasje
     n("gemaal.11430"): 0.24,  # Regterveld -> Rechterveld
     n("gemaal.11443"): 0.12,  # Willem Meijerpolder
-    n("gemaal.11434"): 0.21,  # Stikkenpolder
-    n("gemaal.11445"): 0.06,  # Zwartemeerpolder
-    n("gemaal.11550"): 0.83,  # Mandjeswaard
     n("gemaal.11404"): 0.32,  # de Pieper
-    n("gemaal.11442"): 0.62,  # Zuiderzeepolder
     n("gemaal.11440"): 5.50,  # Veneriete
-    n("gemaal.11413"): 0.35,  # Biesvelden
-    n("gemaal.11398"): 0.27,  # Groot - Cellemuiden -> Groot Cellemuiden
-    n("gemaal.11433"): 0.13,  # Stikkeldrecht
     n("gemaal.11399"): 0.83,  # Cellemuiden
-    n("gemaal.11548"): 4.83,  # Nieuw Lutterzijl I -> Lutterzijl Mastenbroek
     n("gemaal.11552"): 3.75,  # Nieuw Lutterzijl II: Lutterzijl Koekoek
     n("Gemaal 't Gansje"): 2.23,  # 't Gansje; Node.name is leeg, gevonden via meta_code_waterbeheerder
-    n("gemaal.11551"): 0.11,  # Noorderwaard
-    n("gemaal.11416"): 1.08,  # Benoorden de Willemsvaart -> Ben de Willemsvaart
-    n("gemaal.11421"): 0.08,  # 't Katje -> Katje
     n("gemaal.11438"): 0.58,  # 't Vosje -> Vosje
     n("gemaal.11444"): 0.11,  # Zalkerbos -> Zalkerbos en Erfgenamen
-    n("gemaal.11411@1"): 1.83,  # Adsum; gemaal.11411@2 heeft ook Node.name = Adsum, zie controlelijst
     n("gemaal.20228"): 3.00,  # Kamperveen
-    n("gemaal.11428"): 3.00,  # Roggebot
-    n("gemaal.11540"): 0.03,  # Kardoezenpolder -> Kardoezen
-    n("gemaal.11541"): 0.09,  # Ketelpolder
     n("gemaal.19590"): 0.30,  # Inlaat Broekhuizen -> De Broekhuizen
     n("stuw.43459"): 1.00,  # De Stouwe
     n("gemaal.11491"): 0.16,  # De Doorn -> de Doorn
-    n("gemaal.11488"): 5.75,  # Galgerak -> Galgenrak
     n("Galgenrak (KIN)"): 5.75,  # Galgerak -> Galgenrak
-    n("gemaal.11492"): 20.0,  # Streukelerzijl
     n("gemaal.11483"): 5.0,  # Kloosterzijl
-    n("gemaal.11406"): 11.17,  # Kostverlorenzijl
     n("gemaal.11403"): 2.50,  # Spoortipp -> Spoortippe
     n("gemaal.11450"): 1.16,  # Westerveld
-    n("gemaal.11499"): 3.66,  # Herfte
-    n("gemaal.11461"): 0.66,  # Sekdoorn
-    n("gemaal.11464"): 2.33,  # Lierder&Molenbroek -> Lierder en Molenbroek
-    n("gemaal.11466"): 0.90,  # Bremmelerstraat
     n("gemaal.11452"): 0.01,  # Linterzijl
-    n("gemaal.11453"): 4.00,  # Langeslag (gemaal) -> Langeslag
-    n("gemaal.11506"): 0.40,  # Vechterweerd
     n("stuw.47752"): 0.33,  # Marswetering -> Voorbezinkplas Marswetering
     n("gemaal.11472"): 8.5,  # Ankersmit
     n("gemaal.11472_aanvoer"): 8.5,  # Ankersmit
-    n("gemaal.101"): 1.17,  # Blijdenstein
-    n("gemaal.100"): 0.97,  # Trijzen
-    n("gemaal.19"): 53.3,  # Afvoergemaal Stroink
-    n("gemaal.76"): 3.0,  # Holthe
     n("gemaal.91"): 1.5,  # Smildersluis
     n("gemaal.92"): 1.3,  # Zwiggeltersluis
-    n("gemaal.145"): 127.5,  # Zedemuden
     # Todo: Capaciteiten nog navragen van Sultansmeer (gemaal.99), Weerwille (gemaal.98) en Oldenhave (gemaal.108)
 }
 pump_max_flow_rate_parameterized_zero_by_node_id = {
@@ -621,24 +543,6 @@ junctionify(model)
 # %%
 # Laatste handmatige correcties
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-# Bestaande handmatige pompwaarden blijven leidend.
-pump_max_flow_rate_from_results = {
-    n("gemaal.11511"): 2,  # Haverslag; oude static flow_rate=0.764
-    n("gemaal.11529"): 1,  # Holstweg; oude static flow_rate=0.157
-    n("gemaal.11418"): 1,  # Zwaantje; oude static flow_rate=0
-    n("gemaal.11411@2"): 2,  # Adsum; gekoppeld max=1.78, huidige max=1.00
-    n("gemaal.57"): 1,  # Oosterbroek Mallegat; oude static flow_rate=0
-}
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # Nieuwe aanvoerpomp: alleen debiet in aanvoer, afvoer blijft 0.
 mask = model.pump.static.df.node_id == dod_extra_supply_pump.node_id
 model.pump.static.df.loc[mask, "min_upstream_level"] = 14.86
@@ -672,6 +576,7 @@ cap_supply_and_drain_flow_rates(
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
     protected_node_ids={*EXCLUDE_NODES, dod_extra_supply_pump.node_id},
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 
 # Vechterweerd moet in beide richtingen de volledige capaciteit behouden.

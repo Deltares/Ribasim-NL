@@ -93,7 +93,7 @@ def create_rwzi_basin_coupling(rwzi_coupled_model: Model, max_distance=100):
         max_distance=max_distance,
         distance_col="distance",
     )
-    for _, row in joined_nearest.dropna(subset="couple_to_basin_id").iterrows():
+    for row in joined_nearest.dropna(subset="couple_to_basin_id").to_dict("records"):
         logger.info(
             f"RWZI {row['meta_rwzi_code']} is outside the Basin areas, "
             f"coupled to Basin {int(row['couple_to_basin_id'])} at {row['distance']:.0f} m"
