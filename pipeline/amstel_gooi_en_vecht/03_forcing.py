@@ -75,7 +75,6 @@ ribasim_param.set_aanvoer_flags(
         n("Bethunepolder_dummy_id_41"),
     ),
     outlet_aanvoer_on=n("ow:KDU20603"),
-    aanvoer_enabled=True,
 )
 categorize_nodes(ribasim_model)
 from_to_node_function_table = node_function_table(ribasim_model)
