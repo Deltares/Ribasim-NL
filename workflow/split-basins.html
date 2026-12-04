@@ -343,7 +343,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </ul></li>
   <li><a href="#important-assumptions" id="toc-important-assumptions" class="nav-link" data-scroll-target="#important-assumptions">Important assumptions</a></li>
   <li><a href="#output" id="toc-output" class="nav-link" data-scroll-target="#output">Output</a></li>
-  <li><a href="#splitting-along-a-route" id="toc-splitting-along-a-route" class="nav-link" data-scroll-target="#splitting-along-a-route">Splitting along a route</a></li>
   </ul>
 </nav>
     </div>
@@ -520,10 +519,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>ManningResistance nodes and links between adjacent split basin parts.</li>
 </ul>
 <p>The scripts wrap the split in <code>NodeMetaCache</code>, so <code>meta_categorie</code> is kept, and the new basins get <code>hoofdwater</code>.</p>
-</section>
-<section id="splitting-along-a-route" class="level2">
-<h2 class="anchored" data-anchor-id="splitting-along-a-route">Splitting along a route</h2>
-<p><code>split_basin_along_route</code> in the same module is another method, which <code>pipeline/rijkswaterstaat/7_model_onttrekkingen.py</code> uses in the main water system. It cuts a basin across a route, scales the profiles by the length of the route, and sets the ManningResistance from the geometry.</p>
 
 
 </section>
