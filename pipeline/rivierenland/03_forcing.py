@@ -74,7 +74,6 @@ ribasim_param.set_aanvoer_flags(
     ribasim_model,
     str(aanvoer_path),
     processor,
-    aanvoer_enabled=True,
     basin_aanvoer_off=(n("Culemborg-West_dummy_id_45")),
 )
 # change the control of the outlet at Kinderdijk
@@ -84,9 +83,6 @@ ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df.node_id == n("GML_
 )
 
 categorize_nodes(ribasim_model)
-# # ribasim_param.add_discrete_control(ribasim_model, waterschap, default_level)
-# ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50)
 
 from_to_node_function_table = node_function_table(ribasim_model)
 

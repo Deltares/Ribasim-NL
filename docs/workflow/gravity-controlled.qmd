@@ -49,6 +49,7 @@ It is the same step as in [Lumping](lumping.qmd#correct-the-model-in-the-fix-scr
 
 `02_prepare_model.py` reads `{authority}_fix_model`, adds `levels` and `flow_rate`, and writes the model as `{authority}_prepare_model`, and a template for the parameters to review, `verwerkt/parameters/static_data_template.xlsx`.
 `03_parameterize_model.py` reads `{authority}_prepare_model` and the reviewed `static_data.xlsx`, and writes `{authority}_parameterized_model`.
+The Pumps get the capacity of their pumping station in the [GKW-HyDAMO package](../dev/gkw-hydamo.qmd) rather than that of `static_data.xlsx`.
 
 ManningResistances get the DAMO profile of their link if it lies across one of their links.
 Without a profile of their own watercourse, they get a trapezoid with the width of the BGT water along their links, see `ribasim_nl.parametrization.manning_resistance_table`; the source is in `meta_profile_source`.

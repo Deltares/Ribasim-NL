@@ -156,7 +156,13 @@ def update_pump_outlet_static(
     node_type: Literal["Pump", "Outlet"],
     static_data_xlsx: Path | None = None,
     code_column: str = "meta_code_waterbeheerder",
+    flow_rate: pd.Series | None = None,
 ) -> None:
+    """Fill the static table of `node_type` from `static_data_xlsx` and its defaults.
+
+    `flow_rate` gives flow rates by node_id that take precedence over those of `static_data_xlsx`, such as the
+    capacities of pumping stations in the GKW-HyDAMO package, see `ribasim_nl.lumping.gkw_hydamo.pump_flow_rates`.
+    """
     # init static_table with static_data_xlsx
     static_df = create_static_df(
         model=model,
@@ -164,6 +170,11 @@ def update_pump_outlet_static(
         static_data_xlsx=static_data_xlsx,
         code_column=code_column,
     )
+    if flow_rate is not None:
+        assert flow_rate.index.is_unique, "flow rates with the same node_id"
+        assert flow_rate.gt(0).all(), f"flow rates that are not positive: {flow_rate[~flow_rate.gt(0)]}"
+        known = static_df["node_id"].map(flow_rate.map(round_to_significant_digits))
+        static_df["flow_rate"] = known.where(known.notna(), static_df["flow_rate"])
     # fill with defaults
     assert static_data_xlsx is not None
     static_df = defaults_to_static_df(model=model, static_df=static_df, static_data_xlsx=static_data_xlsx)

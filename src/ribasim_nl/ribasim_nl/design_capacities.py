@@ -9,6 +9,7 @@ out of the water bodies around it.
 
 import logging
 import math
+from collections.abc import Iterable
 
 import networkx as nx
 import pandas as pd
@@ -20,7 +21,13 @@ from ribasim_nl.parametrization.conversions import round_to_significant_digits
 from ribasim_nl.parametrization.static_data_xlsx import defaults
 from ribasim_nl.upstream import upstream_nodes
 
-__all__ = ["design_capacities", "known_capacities", "set_design_capacities"]
+__all__ = [
+    "control_functions",
+    "design_capacities",
+    "known_capacities",
+    "set_design_capacities",
+    "set_drain_design_capacities",
+]
 
 LOG = logging.getLogger(__name__)
 
@@ -54,7 +61,7 @@ def _flow_graph(model: Model, functions: pd.Series) -> nx.DiGraph:
     return graph
 
 
-def design_capacities(model: Model, function_table: pd.DataFrame) -> pd.DataFrame:
+def design_capacities(model: Model, function_table: pd.DataFrame, known: pd.Series | None = None) -> pd.DataFrame:
     """Compute the design capacity of each Pump and Outlet in `function_table` from the area it drains or supplies.
 
     A drain node gets its share of the drainage of the water body it comes from, see `_split_drainage`, and a supply
@@ -70,6 +77,9 @@ def design_capacities(model: Model, function_table: pd.DataFrame) -> pd.DataFram
     function_table : pd.DataFrame
         The function of the Pumps and Outlets by node_id: drain, supply or flow_control, see
         `ribasim_nl.control.add_function_to_peilbeheerst_node_table`.
+    known : pd.Series, optional
+        The known capacities in m3/s by node_id, by default those with `meta_known_flow_rate`, see
+        `known_capacities`.
 
     Returns
     -------
@@ -95,7 +105,7 @@ def design_capacities(model: Model, function_table: pd.DataFrame) -> pd.DataFram
     def area(node_ids: set[int]) -> float:
         return float(basin_area.reindex(list(node_ids)).sum())
 
-    known = known_capacities(model)
+    known = known_capacities(model) if known is None else known
     unknown = functions.index.difference(known.index)
     # mm/day to m/s
     drain_rate = {int(n): DRAIN_MM_PER_DAY[t] / 1000 / 86400 for n, t in zip(node_types.index, node_types, strict=True)}
@@ -359,5 +369,81 @@ def set_design_capacities(model: Model, function_table: pd.DataFrame) -> pd.Data
     LOG.info(
         f"Set {len(unknown)} design capacities, from {unknown['capacity'].min():.3g} to "
         f"{unknown['capacity'].max():.3g} m3/s, total {unknown['capacity'].sum():.3g} m3/s"
+    )
+    return capacities
+
+
+def control_functions(model: Model, supply_node_ids: Iterable[int] = ()) -> pd.DataFrame:
+    """Get the function of each Pump and Outlet from its control states `afvoer` and `aanvoer`, as a function table.
+
+    A node that lets water through in both states is flow_control, one that only does in `aanvoer` supplies, and any
+    other node drains. The Pumps and Outlets of `supply_node_ids` supply, whatever their states.
+    """
+    functions = {}
+    for static_df in (model.pump.static.df, model.outlet.static.df):
+        if static_df is None:
+            continue
+        open_rows = static_df["flow_rate"].fillna(0).gt(0)
+        states = static_df.get("control_state", pd.Series(index=static_df.index, dtype=object))
+        afvoer = set(static_df.loc[open_rows & states.eq("afvoer"), "node_id"])
+        aanvoer = set(static_df.loc[open_rows & states.eq("aanvoer"), "node_id"])
+        for node_id in static_df["node_id"].unique():
+            if node_id in aanvoer:
+                functions[int(node_id)] = "flow_control" if node_id in afvoer else "supply"
+            else:
+                functions[int(node_id)] = "drain"
+    functions.update(dict.fromkeys(set(supply_node_ids) & set(functions), "supply"))
+    return pd.DataFrame({"function": pd.Series(functions, dtype=str)}).rename_axis("node_id")
+
+
+def set_drain_design_capacities(
+    model: Model, known_node_ids: Iterable[int] = (), supply_node_ids: Iterable[int] = (), keep_pumps: bool = True
+) -> pd.DataFrame:
+    """Set the capacity of the Outlets in their `afvoer` control state to their design capacity, see `design_capacities`.
+
+    For the gravity controlled models, after their control is added, with the control states `afvoer` and `aanvoer`,
+    from which `control_functions` gets the function of each node. The Pumps, and the Outlets of `known_node_ids`, keep
+    their capacity, and their share of the drainage follows from it: the largest of their control states, each of
+    which lets through its `flow_rate`, up to its `max_flow_rate`. The `afvoer` state of the other Outlets that drain
+    gets their design capacity, if they drain any Basin. Their `flow_rate` and the `aanvoer` state stay as they are.
+
+    Without `keep_pumps` only the Pumps of `known_node_ids` keep their capacity, for a model where the others have a
+    placeholder. The others get their design capacity, also in `aanvoer`.
+
+    Returns
+    -------
+    pd.DataFrame
+        The design capacities, see `design_capacities`.
+    """
+    pump_df, outlet_df = model.pump.static.df, model.outlet.static.df
+    assert pump_df is not None and outlet_df is not None
+    assert "control_state" in outlet_df, "The Outlets have no control states"
+    functions = control_functions(model, supply_node_ids)
+    # a node lets through its flow_rate, up to its max_flow_rate
+    capacity = pd.concat(
+        static_df[["flow_rate", "max_flow_rate"]].min(axis=1).fillna(0).groupby(static_df["node_id"]).max()
+        for static_df in (pump_df, outlet_df)
+    )
+    known_ids = set(known_node_ids) | (set(pump_df["node_id"]) if keep_pumps else set())
+    known = capacity[capacity.index.isin(known_ids)]
+    capacities = design_capacities(model, functions, known=known)
+
+    outlets = capacities.index.intersection(pd.Index(outlet_df["node_id"].unique()))
+    drains = functions.loc[outlets, "function"].ne("supply")
+    designed = capacities.loc[outlets[drains.to_numpy()], "capacity"].drop(known.index, errors="ignore")
+    designed = designed[designed > 0]
+    mask = outlet_df["control_state"].eq("afvoer") & outlet_df["flow_rate"].fillna(0).gt(0)
+    mask &= outlet_df["node_id"].isin(designed.index)
+    outlet_df.loc[mask, "max_flow_rate"] = outlet_df.loc[mask, "node_id"].map(designed)
+
+    unknown_pumps = capacities["capacity"].drop(known.index, errors="ignore")
+    unknown_pumps = unknown_pumps[unknown_pumps.index.isin(pump_df["node_id"])]
+    unknown_pumps = unknown_pumps[unknown_pumps > 0]
+    mask = pump_df["node_id"].isin(unknown_pumps.index) & pump_df["flow_rate"].fillna(0).gt(0)
+    mask &= pump_df["max_flow_rate"].fillna(1).gt(0)
+    pump_df.loc[mask, "max_flow_rate"] = pump_df.loc[mask, "node_id"].map(unknown_pumps)
+    LOG.info(
+        f"Set the drain capacity of {len(designed)} Outlets, from {designed.min():.3g} to {designed.max():.3g} m3/s, "
+        f"and the capacity of {len(unknown_pumps)} Pumps"
     )
     return capacities

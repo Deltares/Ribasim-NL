@@ -14,7 +14,9 @@ from ribasim_nl.control import (
     get_node_table_with_from_to_node_ids,
 )
 from ribasim_nl.coupling_level_apply import sync_static_controller_thresholds
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely.geometry import MultiPolygon, Point
 
@@ -50,40 +52,19 @@ lk = model.link_id
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
 # S_98575, Millnermolen gaat nauwelijks water door alles via AR (Millen), S_96147
 EXCLUDE_NODES = {n("S_98575"), n("S_212268")}
-outlet_max_flow_rate_from_results = {
-    n("S_98125"): 5,  # S_98125
-    n("inlaat_haelensebeek_uffelsebeek"): 2,  # inlaat_haelensebeek_uffelsebeek
-    n("inlaat_tungelroysebeek"): 2,  # inlaat_tungelroysebeek
-    n("S_96267"): 150,  # S_96267
-    n("S_97911"): 5,  # S_97911
-    n("S_96126"): 150,  # S_96126
-    n("ow:W_242161_0"): 32,  # naam onbekend
-    n("W_261427_0___0"): 150,  # W_261427_0___0
-    n("loc:176772,317353"): 17,  # naam onbekend
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("loc:190139,382403"): 100,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("S_96167"): 29,  # Roermond Looskade Sluisdeuren Noord, up to 14 m3/s
+    n("S_96267"): 130,  # up to 65 m3/s
+    n("S_96126"): 130,  # up to 65 m3/s
+    n("ow:W_242161_0"): 32,  # up to 21 m3/s
+    n("W_261427_0___0"): 130,  # up to 65 m3/s
+    n("loc:176772,317353"): 17,  # up to 11 m3/s
 }
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("D_16911"): 6,  # Onderbeek; gekoppeld max=3.82, parameterized=1.54
-    n("D_16548"): 144,  # Rijksweg A2,75; gekoppeld max=95.65, parameterized=13.10
-    n("D_25316"): 5,  # Wellse Molenbeek; gekoppeld max=2.35, parameterized=0.94
-    n("D_13922"): 150,  # Rijksweg; gekoppeld max=99.82, parameterized=7.62
-    n("S_96308"): 150,  # S_96308; gekoppeld max=99.64, parameterized=7.63
-    n("W_244840_0"): 144,  # W_244840_0; gekoppeld max=95.65, parameterized=13.10
-    n("D_24227"): 10,  # Peelkanaal was te laag
-}
-outlet_max_flow_rate_parameterized_zero_by_node_id = {
-    n("loc:190139,382403"): 100.0,  # xlsx max_flow_rate nul; voorkom afvoerblokkade
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-    outlet_max_flow_rate_parameterized_zero_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
 flushing_nodes: dict[int, float] = {}
 drain_nodes = [
     n("S_281999"),
@@ -998,6 +979,14 @@ flow_demand_controlled_node_ids = set(
 )
 manual_max_flow_rate_node_ids = {n("S_224635"), n("S_96719"), n("S_96782"), n("S_97911")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

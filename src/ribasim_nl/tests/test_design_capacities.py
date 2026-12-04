@@ -2,7 +2,12 @@ import pandas as pd
 import pytest
 from ribasim import Node
 from ribasim.nodes import basin, level_boundary, manning_resistance, outlet, pump
-from ribasim_nl.design_capacities import design_capacities, set_design_capacities
+from ribasim_nl.design_capacities import (
+    control_functions,
+    design_capacities,
+    set_design_capacities,
+    set_drain_design_capacities,
+)
 from shapely.geometry import MultiPolygon, Point, box
 
 from ribasim_nl import Model
@@ -163,3 +168,101 @@ def test_set_design_capacities_between_boundaries():
     assert model.outlet.static.df is not None
     outlet_df = model.outlet.static.df.set_index("node_id")
     assert outlet_df.at[11, "max_flow_rate"] == outlet_df.at[11, "flow_rate"] == 2.5
+
+
+def controlled_model() -> Model:
+    """`polder_model` with the control states of a gravity controlled model, and a second drain parallel to Outlet 7.
+
+    Outlet 2 supplies in `aanvoer`, Outlets 7 and 10 drain Basin 6 into a boundary in `afvoer`, with a capacity of 400.
+    """
+    model = polder_model()
+    model.level_boundary.add(Node(11, Point(400, 100)), [level_boundary.Static(level=[0.0])])
+    model.outlet.add(Node(10, Point(350, 100)), [outlet.Static(flow_rate=[1.0])])
+    model.link.add(model.basin[6], model.outlet[10])
+    model.link.add(model.outlet[10], model.level_boundary[11])
+    model.outlet.static.df = pd.DataFrame(
+        {
+            "node_id": [2, 2, 7, 7, 10, 10],
+            "control_state": ["aanvoer", "afvoer"] * 3,
+            "flow_rate": [20.0, 0.0, 0.0, 100.0, 0.0, 100.0],
+            "max_flow_rate": [10.0, 0.0, 0.0, 400.0, 0.0, 400.0],
+        }
+    )
+    return model
+
+
+def test_control_functions():
+    model = controlled_model()
+    functions = control_functions(model)["function"]
+    assert functions.to_dict() == {5: "drain", 2: "supply", 7: "drain", 10: "drain"}
+    # a node that lets water through in both states is flow_control, unless it is a supply node
+    outlet_df = model.outlet.static.df
+    assert outlet_df is not None
+    outlet_df.loc[(outlet_df["node_id"] == 7) & (outlet_df["control_state"] == "aanvoer"), "flow_rate"] = 5.0
+    assert control_functions(model)["function"][7] == "flow_control"
+    assert control_functions(model, supply_node_ids=[7])["function"][7] == "supply"
+    # other nodes have no function
+    assert 3 not in control_functions(model, supply_node_ids=[3]).index
+
+
+def test_set_drain_design_capacities():
+    model = controlled_model()
+    set_drain_design_capacities(model)
+    outlet_df = model.outlet.static.df
+    assert outlet_df is not None
+    afvoer = outlet_df[outlet_df["control_state"] == "afvoer"].set_index("node_id")
+    # the known Pump 5 carries the drainage of Basin 3, and both drains share it with that of Basin 6
+    share = round(0.55e6 * 50 * MM_PER_DAY, 3)
+    assert afvoer.at[7, "max_flow_rate"] == afvoer.at[10, "max_flow_rate"] == pytest.approx(share, rel=1e-2)
+    # the flow rates, the supply Outlet and the aanvoer states stay
+    assert afvoer["flow_rate"].to_list() == [0.0, 100.0, 100.0]
+    assert afvoer.at[2, "max_flow_rate"] == 0.0
+    aanvoer = outlet_df[outlet_df["control_state"] == "aanvoer"].set_index("node_id")
+    assert aanvoer["max_flow_rate"].to_list() == [10.0, 0.0, 0.0]
+    assert model.pump.static.df is not None
+    assert model.pump.static.df["max_flow_rate"].eq(3.0).all()
+
+    # a known drain keeps its capacity and carries the drainage, the other keeps its share of the area of Basin 6
+    model = controlled_model()
+    set_drain_design_capacities(model, known_node_ids=[10])
+    outlet_df = model.outlet.static.df
+    assert outlet_df is not None
+    afvoer = outlet_df[outlet_df["control_state"] == "afvoer"].set_index("node_id")
+    assert afvoer.at[10, "max_flow_rate"] == 400.0
+    assert afvoer.at[7, "max_flow_rate"] == pytest.approx(0.5e5 * 50 * MM_PER_DAY, rel=1e-2)
+
+    # a known drain lets through its flow_rate, up to its max_flow_rate, so a closed one carries nothing
+    model = controlled_model()
+    outlet_df = model.outlet.static.df
+    assert outlet_df is not None
+    outlet_df.loc[outlet_df["node_id"] == 10, "flow_rate"] = 0.0
+    set_drain_design_capacities(model, known_node_ids=[10])
+    afvoer = outlet_df[outlet_df["control_state"] == "afvoer"].set_index("node_id")
+    assert afvoer.at[7, "max_flow_rate"] == pytest.approx(1.1e6 * 50 * MM_PER_DAY, rel=1e-2)
+
+
+def test_set_drain_design_capacities_placeholder_pumps():
+    def pump_capacities(flow_rates: list[float], **kwargs) -> list[float]:
+        """The capacities in `aanvoer` and `afvoer` of Pump 5, with these flow rates and a placeholder of 100 m³/s."""
+        model = controlled_model()
+        model.pump.static.df = pd.DataFrame(
+            {
+                "node_id": [5, 5],
+                "control_state": ["aanvoer", "afvoer"],
+                "flow_rate": flow_rates,
+                "max_flow_rate": [20.0, 100.0],
+            }
+        )
+        set_drain_design_capacities(model, **kwargs)
+        assert model.pump.static.df is not None
+        return model.pump.static.df["max_flow_rate"].to_list()
+
+    drainage = 1e6 * 15 * MM_PER_DAY
+    # the placeholder of a draining Pump becomes the drainage of Basin 3, only in the state in which it pumps
+    assert pump_capacities([0.0, 100.0], keep_pumps=False) == pytest.approx([20.0, drainage], rel=1e-2)
+    # by default, and if it is known, it stays
+    assert pump_capacities([0.0, 100.0]) == [20.0, 100.0]
+    assert pump_capacities([0.0, 100.0], known_node_ids=[5], keep_pumps=False) == [20.0, 100.0]
+    # a Pump that only supplies gets the supply of the Basin downstream
+    supply = 1e5 * 4 * MM_PER_DAY
+    assert pump_capacities([20.0, 0.0], keep_pumps=False) == pytest.approx([supply, 100.0], rel=1e-2)

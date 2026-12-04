@@ -3,6 +3,10 @@ title: "Design capacities of outlets and pumps"
 ---
 
 The polder models set the unknown capacities (`max_flow_rate`) of Outlets and Pumps from the area they drain or supply, with the same design flow rates as the parametrization of the vrij afwaterend models.
+The gravity controlled models set the capacity of their Outlets that drain the same way, once their control is added, with `set_drain_design_capacities`: it takes the function of each node from its control states `afvoer` and `aanvoer`.
+It keeps the capacities of the Pumps, and of the Outlets that the control script of the authority gives one, with which each lets through its `flow_rate`, up to its `max_flow_rate`.
+In Vechtstromen, the Pumps without a capacity in the GKW-HyDAMO package or by hand get their design capacity too, since the `static_data.xlsx` has a placeholder of 100 m³/s for all of them.
+An Outlet fed from a boundary drains no area of the model, and keeps its capacity too.
 The implementation lives in [`src/ribasim_nl/ribasim_nl/design_capacities.py`](https://github.com/Deltares/Ribasim-NL/tree/main/src/ribasim_nl/ribasim_nl/design_capacities.py), and the design flow rates in the defaults of [`ribasim_nl.parametrization.static_data_xlsx`](https://github.com/Deltares/Ribasim-NL/tree/main/src/ribasim_nl/ribasim_nl/parametrization/static_data_xlsx.py).
 
 ## Design flow rates

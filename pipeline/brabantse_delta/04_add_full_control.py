@@ -5,7 +5,9 @@ from ribasim_nl.control import (
     add_controllers_to_uncontrolled_connector_nodes,
     supply_area_polygon,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -40,139 +42,14 @@ lk = model.link_id
 EXCLUDE_NODES = {n("KSL00217")}
 EXCLUDE_SUPPLY_NODES = []
 MANUAL_BASIN_LEVEL_NODE_IDS = [n("up:KST02510")]
-outlet_max_flow_rate_from_results = {
-    n("KST00407"): 2,  # Dalum/Spoorbaan
-    n("KST00406"): 2,  # Dalum/Reuverlaan
-    n("KST00207"): 3,  # stuw Galder
-    n("KST00559"): 14,  # stuw Wernhout
-    n("KST00213"): 12,  # stuw Watermolen
-    n("KST00209"): 3,  # Het Laag
-    n("KDU01724"): 2,  # KDU01724
-    n("KDU18314"): 2,  # KDU18314
-    n("KST01827"): 6,  # Molenbeek verdeelwerk
-    n("KST02872"): 2,  # Haven van Zevenbergen
-    n("KDU01655"): 2,  # KDU01655
-    n("KST00558"): 12,  # stuw Wielhoef
-    n("KST01802"): 9,  # stuw Oude Turfvaartsestaat
-    n("KDU04571"): 2,  # dynamic max=0.70
-    n("KST02376"): 3,  # Harmonie /vlotterinlaat 1; dynamic max=1.39
-    n("KST01068"): 2,  # Stuw Ruigenhil/Oostdijk
-    n("KDU10783"): 2,  # KDU10783
-    n("KST01119"): 2,  # KST01119
-    n("KDU10780"): 2,  # KDU10780
-    n("KDU14589"): 2,  # KDU14589
-    n("KST00330"): 6,  # Weststadweg Houtsesteeg
-    n("KDU32322"): 2,  # KDU32322
-    n("KDU24022"): 2,  # KDU24022
-    n("KST00441"): 2,  # Groenvenseweg
-    n("KST00513"): 17,  # Het Vaartje/Waspik
-    n("KDU03763"): 9,  # KDU03763
-    n("KDU02582"): 2,  # KDU02582
-    n("KSL00215"): 2,  # Marksluis
-    n("KDU28116"): 5,  # KDU28116
-    n("ow:OVK12040"): 1,  # naam onbekend
-    n("ow:OVK12037"): 2,  # naam onbekend
-    n("ow:OVK00692"): 11,  # naam onbekend
-    n("inlaat-donge"): 2,  # naam onbekend
-    # Hoge source-capaciteiten vervangen door 1.5x de maximale flow uit het dynamic resultaat.
-    n("KST00393"): 1,  # naam onbekend; dynamic max=0.01, oude max=148
-    n("KST02717"): 1,  # naam onbekend; dynamic max=0.03, oude max=148
-    n("KST00531"): 1,  # naam onbekend; dynamic max=0.00, oude max=172
-    n("KST02766"): 1,  # naam onbekend; dynamic max=0.00, oude max=218
-    n("KST01414"): 1,  # naam onbekend; dynamic max=0.30, oude max=400
-    n("KDU06955"): 1,  # naam onbekend; dynamic max=0.43, oude max=400
-    n("KDU44883"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU30201"): 1,  # naam onbekend; dynamic max=0.37, oude max=400
-    n("KDU03347"): 1,  # naam onbekend; dynamic max=0.43, oude max=133
-    n("KDU03125"): 1,  # naam onbekend; dynamic max=0.00, oude max=580
-    n("KST01213"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU10709"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU02911"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KSL00223"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU14177"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU08736"): 1,  # naam onbekend; dynamic max=0.03, oude max=400
-    n("KDU02918"): 2,  # naam onbekend; dynamic max=0.87, oude max=400
-    n("KST02725"): 2,  # naam onbekend; dynamic max=0.87, oude max=405
-    n("KDU26403"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KST02139"): 1,  # naam onbekend; dynamic max=0.07, oude max=133
-    n("KST02972"): 1,  # naam onbekend; dynamic max=0.27, oude max=133
-    n("KST01763"): 1,  # naam onbekend; dynamic max=0.10, oude max=133
-    n("KST02353"): 3,  # naam onbekend; dynamic max=1.82, oude max=133
-    n("KST01306"): 1,  # naam onbekend; dynamic max=0.05, oude max=147
-    n("KST01258"): 1,  # naam onbekend; dynamic max=0.03, oude max=580
-    n("KST02518"): 1,  # naam onbekend; dynamic max=0.22, oude max=400
-    n("KST01197"): 1,  # naam onbekend; dynamic max=0.61, oude max=400
-    n("KST01077"): 1,  # naam onbekend; dynamic max=0.16, oude max=580
-    n("KDU22318"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KST02973"): 1,  # naam onbekend; dynamic max=0.10, oude max=400
-    n("KST01156"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU32595"): 1,  # naam onbekend; dynamic max=0.10, oude max=400
-    n("KST01133"): 1,  # naam onbekend; dynamic max=0.10, oude max=400
-    n("KDU00308"): 8,  # naam onbekend; dynamic max=4.73, oude max=423
-    n("KDU09972"): 2,  # naam onbekend; dynamic max=0.80, oude max=400
-    n("KST00340"): 1,  # naam onbekend; dynamic max=0.24, oude max=400
-    n("KST00372"): 1,  # naam onbekend; dynamic max=0.08, oude max=402
-    n("KST00941"): 1,  # naam onbekend; dynamic max=0.01, oude max=401
-    n("KST00327"): 1,  # naam onbekend; dynamic max=0.09, oude max=403
-    n("KST00828"): 1,  # naam onbekend; dynamic max=0.50, oude max=404
-    n("KST00303"): 2,  # naam onbekend; dynamic max=0.71, oude max=408
-    n("KST00852"): 1,  # naam onbekend; dynamic max=0.08, oude max=412
-    n("KST00322"): 2,  # naam onbekend; dynamic max=0.95, oude max=401
-    n("KST00853"): 1,  # naam onbekend; dynamic max=0.01, oude max=401
-    n("KST00334"): 1,  # naam onbekend; dynamic max=0.08, oude max=401
-    n("KST00335"): 1,  # naam onbekend; dynamic max=0.08, oude max=401
-    n("KST00302"): 1,  # naam onbekend; dynamic max=0.50, oude max=404
-    n("KDU19798"): 1,  # naam onbekend; dynamic max=0.08, oude max=402
-    n("KST00912"): 1,  # naam onbekend; dynamic max=0.08, oude max=402
-    n("KDU02900"): 1,  # naam onbekend; dynamic max=0.01, oude max=401
-    n("KST02155"): 1,  # naam onbekend; dynamic max=0.01, oude max=401
-    n("KST00308"): 1,  # naam onbekend; dynamic max=0.01, oude max=401
-    n("KST00839"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU08892"): 2,  # naam onbekend; dynamic max=1.23, oude max=400
-    n("KST01034"): 1,  # naam onbekend; dynamic max=0.37, oude max=400
-    n("KDU06613"): 1,  # naam onbekend; dynamic max=0.37, oude max=400
-    n("KDU44303"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KST01054"): 1,  # naam onbekend; dynamic max=0.05, oude max=400
-    n("KST00937"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KST02538"): 1,  # naam onbekend; dynamic max=0.00, oude max=218
-    n("KDU24121"): 1,  # naam onbekend; dynamic max=0.00, oude max=218
-    n("KST02708"): 1,  # naam onbekend; dynamic max=0.00, oude max=218
-    n("KDU17373"): 1,  # naam onbekend; dynamic max=0.08, oude max=218
-    n("KST02715"): 1,  # naam onbekend; dynamic max=0.02, oude max=218
-    n("KST02707"): 1,  # naam onbekend; dynamic max=0.09, oude max=218
-    n("KDU17272"): 1,  # naam onbekend; dynamic max=0.08, oude max=218
-    n("KST02712"): 1,  # naam onbekend; dynamic max=0.08, oude max=218
-    n("KST02709"): 1,  # naam onbekend; dynamic max=0.12, oude max=218
-    n("KDU16810"): 1,  # naam onbekend; dynamic max=0.12, oude max=218
-    n("KST00323"): 1,  # naam onbekend; dynamic max=0.33, oude max=423
-    n("KST00324"): 1,  # naam onbekend; dynamic max=0.11, oude max=423
-    n("KST00832"): 1,  # naam onbekend; dynamic max=0.33, oude max=423
-    n("KST00371"): 1,  # naam onbekend; dynamic max=0.24, oude max=423
-    n("KST00856"): 1,  # naam onbekend; dynamic max=0.21, oude max=423
-    n("KST00740"): 1,  # naam onbekend; dynamic max=0.05, oude max=148
-    n("KST00309"): 1,  # naam onbekend; dynamic max=0.24, oude max=400
-    n("KDU07017"): 1,  # naam onbekend; dynamic max=0.22, oude max=400
-    n("KDU02450"): 1,  # naam onbekend; dynamic max=0.02, oude max=133
-    n("KDU22027"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KDU04105"): 6,  # naam onbekend; dynamic max=3.96, oude max=133
-    n("KST01784"): 2,  # naam onbekend; dynamic max=0.85, oude max=133
-    n("KDU04190"): 2,  # naam onbekend; dynamic max=0.85, oude max=133
-    n("KDU45824"): 1,  # naam onbekend; dynamic max=0.00, oude max=133
-    n("KDU04504"): 1,  # naam onbekend; dynamic max=0.37, oude max=133
-    n("KDU32069"): 2,  # naam onbekend; dynamic max=0.78, oude max=580
-    n("KDU03256"): 2,  # naam onbekend; dynamic max=0.96, oude max=400
-    n("KDU06019"): 1,  # naam onbekend; dynamic max=0.00, oude max=400
-    n("KST00917"): 1,  # naam onbekend; dynamic max=0.24, oude max=400
-    n("KST01310"): 1,  # naam onbekend; dynamic max=0.03, oude max=133
-    n("ow:OVK04500"): 1,  # naam onbekend; dynamic max=0.00, oude max=100
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    # fed from a boundary, they drain no area of the model: the capacity they had
+    n("ow:OVK12040"): 10,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("KST02985"): 21.6,  # Herinrichting Markdal-Zuid, up to 12 m3/s
 }
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (outlet_max_flow_rate_from_results,):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
 # Handmatige indeling control-, supply- en drain-nodes.
 # Houd deze lange data-lijsten compact; formatters klappen ze anders uit naar een node-id per regel.
 
@@ -382,22 +259,7 @@ condition.loc[condition.node_id == overflow_control, ["threshold_high", "thresho
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 # Bestaande handmatige pompwaarden, zoals GEM_KGM00399 en GEM_KGM00073, blijven leidend.
 pump_max_flow_rate_from_results = {
-    n("GEM_KGM00345"): 1,  # naam onbekend; oude static flow_rate=0.13
-    n("GEM_KGM00051"): 1,  # naam onbekend; oude static flow_rate=0.13
-    n("GEM_KGM00311"): 3,  # naam onbekend; oude static flow_rate=1.58
-    n("GEM_KGM00215"): 1,  # naam onbekend; oude static flow_rate=0.62
-    n("GEM_KGM00025"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00022"): 3,  # naam onbekend; oude static flow_rate=1.9
-    n("GEM_KGM00107"): 1,  # naam onbekend; oude static flow_rate=0.21
-    n("GEM_KGM00111"): 4,  # naam onbekend; oude static flow_rate=0.75
-    n("GEM_KGM00350"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00309"): 2,  # naam onbekend; dynamic max=0.77, oude static flow_rate=0.5
-    n("KGM00105"): 1,  # Canada; oude static flow_rate=0.05
-    n("GEM_KGM00003"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00355"): 2,  # naam onbekend; oude static flow_rate=1.58
     n("GEM_KGM00426"): 3,  # naam onbekend; oude static flow_rate=1.58
-    n("GEM_KGM00038"): 2,  # naam onbekend; oude static flow_rate=0.08
-    n("GEM_KGM00206"): 1,  # naam onbekend; oude static flow_rate=0.04
     n("KGM00425"): 5,  # Roode Vaart naar Hollandsch Diep; 15 mm/dag over de 28.6 km2 die erop afwatert
     n("KGM00421"): 1,  # Gemaal bij Keersluis Leursche Haven; dynamic max=0.54, oude max=120
     n("KGM00420"): 1,  # Gemaal bii Keersluis Laaksche Vaart; dynamic max=0.46, oude max=120
@@ -439,6 +301,14 @@ flow_demand_controlled_node_ids = set(
 )
 manual_max_flow_rate_node_ids = {n("GEM_KGM00399"), n("GEM_KGM00073"), n("KDU45738"), n("ow:OVK12034")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

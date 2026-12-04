@@ -14,10 +14,11 @@ from ribasim_nl.control import (
     mark_level_update_protected,
     supply_area_polygon,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.layout import move_nodes
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
-from shapely.geometry import LineString, Point
+from shapely.geometry import Point
 
 from ribasim_nl import CloudStorage, Model
 
@@ -55,54 +56,7 @@ lk = model.link_id
 # SL0007: Montfoort Sluis
 EXCLUDE_NODES = {n("ST0236"), n("SL0010"), n("SL0008"), n("SL0014"), n("SL0006")}
 EXCLUDE_SUPPLY_NODES = []
-outlet_max_flow_rate_from_results = {
-    n("ST0225"): 48,  # ST0225
-    n("SL0016"): 2,  # Zuidersluis
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("I6145"): 2,  # gekoppeld max=0.91, huidige max=0.00
-    n("I6038"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("AF0090"): 3,  # gekoppeld max=1.17, huidige max=0.00
-    n("I6098"): 2,  # gekoppeld max=0.94, huidige max=0.00
-    n("I1574"): 3,  # gekoppeld max=1.37, huidige max=0.00
-    n("I6053"): 11,  # gekoppeld max=6.70, huidige max=0.00
-    n("I1247"): 2,  # gekoppeld max=0.51, huidige max=0.00
-    n("I6188"): 15,  # gekoppeld max=9.99, huidige max=0.00
-    n("I0021"): 17,  # gekoppeld max=10.51, huidige max=0.00
-    n("I0551"): 8,  # gekoppeld max=4.23, huidige max=0.00
-    n("I0550"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("I0553"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("I0186"): 8,  # gekoppeld max=4.23, huidige max=0.00
-    n("I6102"): 2,  # gekoppeld max=0.59, huidige max=0.00
-    n("I6116"): 5,  # gekoppeld max=2.74, huidige max=0.00
-    n("I1096"): 5,  # gekoppeld max=2.57, huidige max=0.00
-    n("I1151"): 6,  # gekoppeld max=3.85, huidige max=0.00
-    n("I1435"): 2,  # gekoppeld max=0.52, huidige max=0.00
-    n("I6088"): 3,  # gekoppeld max=1.01, huidige max=0.00
-    n("I2328"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("SY0070"): 3,  # gekoppeld max=1.70, huidige max=0.00
-    n("AF0093"): 14,  # gekoppeld max=8.82, huidige max=0.00
-    n("I6036"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("I6037"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("SL0501"): 3,  # gekoppeld max=1.06, huidige max=0.00
-    n("SL0030"): 3,  # gekoppeld max=1.64, huidige max=0.00
-    n("ST3003"): 9,  # gekoppeld max=5.18, huidige max=0.00
-    n("ST6113"): 18,  # gekoppeld max=11.53, huidige max=0.00
-    n("ST4148"): 101,  # ST4148; gekoppeld max=66.29, parameterized=20.00
-    n("ST1919"): 62,  # Kockengen Stuw; gekoppeld max=40.92, parameterized=20.00
-    n("ST0069"): 3,  # gekoppeld max=1.45, huidige max=0.00
-    n("ST4146"): 59,  # ST4146; gekoppeld max=38.65, parameterized=20.00
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {}
 #
 # Handmatige indeling control-, supply- en drain-nodes.
 # Houd deze lange data-lijsten compact; formatters klappen ze anders uit naar een node-id per regel.
@@ -325,52 +279,8 @@ mark_level_update_protected(model.pump.static.df, mask, model=model)
 
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 pump_max_flow_rate_from_results = {
-    n("G0039"): 1,  # Papekopperdijk; oude static flow_rate=0.0667
-    n("G0038"): 50,  # Terwijde; oude static flow_rate=0.45
-    n("G4028"): 2,  # Fort Overeind; gekoppeld max=1.26, huidige max=1.00
-    n("G5001"): 1,  # Zwaan, De; oude static flow_rate=0.4
-    n("G8013"): 1,  # Wijkersloot; oude static flow_rate=0.25
-    n("G4031"): 1,  # gekoppeld max=0.75, huidige max=0.00
     n("G3001"): 2,  # Ossenwaard; oude static flow_rate=0.333
-    n("G4022"): 1,  # Biester; oude static flow_rate=0.0617
-    n("G4025"): 21,  # Vuylcop-West; oude static flow_rate=1.17
-    n("G4029"): 1,  # Hoon - West, De; oude static flow_rate=0.0667
-    n("G1003"): 1,  # Gemaal Rijnwijck; oude static flow_rate=0.5
-    n("G0088"): 1,  # Waalseweg; oude static flow_rate=0.0833
-    n("G4056"): 9,  # gekoppeld max=8.09, huidige max=0.70
-    n("G1004"): 1,  # gekoppeld max=0.67, huidige max=0.00
-    n("G3002"): 3,  # Smidsdijk; oude static flow_rate=1.37
-    n("G8002"): 4,  # Blokhoven; oude static flow_rate=1.25
-    n("G4059"): 8,  # Snel En Polanen; oude static flow_rate=0.5
-    n("G8014"): 1,  # naam onbekend; oude static flow_rate=0.025
-    n("G0068"): 25,  # Vleuterweide; oude static flow_rate=0.892
-    n("G1002"): 3,  # Beerschoten; oude static flow_rate=0.5
-    n("G0009"): 2,  # Fortuin; oude static flow_rate=0.217
-    n("G6004"): 3,  # Westraven; oude static flow_rate=0.167
-    n("G0089"): 3,  # gekoppeld max=2.36, huidige max=0.238
-    n("G4039"): 15,  # Gerverscop; oude static flow_rate=1.58
-    n("G4041"): 15,  # Kockengen; oude static flow_rate=1.95
-    n("G3025"): 10,  # Keulevaart, De; oude static flow_rate=5.34
-    n("G4481"): 2,  # Pelikaan; oude static flow_rate=0.1
-    n("G2005"): 2,  # Strijp, De; oude static flow_rate=0.0333
-    n("G4015"): 1,  # Overeind; oude static flow_rate=0.25
-    n("G4050"): 1,  # Oude Meije; oude static flow_rate=0.533
-    n("G0029"): 1,  # Toegang, De; oude static flow_rate=0.267
-    n("G1010"): 2,  # Voordorp; oude static flow_rate=0.833
-    n("G3024"): 3,  # Hazepad 'T; oude static flow_rate=1.37
-    n("G6025"): 1,  # Tappersheul; oude static flow_rate=0.0417
-    n("G0040"): 1,  # Hwvz Diemerbroek 56; oude static flow_rate=0.0667
-    n("G0085"): 20,  # Schoonhoven; oude static flow_rate=0.167
-    n("G0043"): 15,  # Hwvz Teckop; oude static flow_rate=0.0333
-    n("G3022"): 5,  # gekoppeld max=4.20, huidige max=0.45
-    n("G4020"): 1,  # Heul, De (Zuurhout); oude static flow_rate=0.0583
-    n("G0006"): 1,  # Tureluur; oude static flow_rate=0.383
     n("G1006"): 20,  # Rembrandtkade/Minstroom; oude static flow_rate=0.167
-    n("G4371"): 5,  # Leesloot; gekoppeld max=4.14, huidige max=1.00
-    n("G3012"): 1,  # gekoppeld max=0.67, huidige max=0.00
-    n("G4023"): 3,  # Pothoek; oude static flow_rate=0.2
-    n("G0046"): 20,  # Moersbergen; oude static flow_rate=0.0833
-    n("G4311"): 3,  # Weerdenburg; oude static flow_rate=0.133
 }
 mask = (
     model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
@@ -384,57 +294,6 @@ model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask,
 # %% Junctionfy(!)
 junctionify(model)
 
-
-def straight_link(model: Model, from_node_id: int, to_node_id: int) -> None:
-    """Make the only flow link from `from_node_id` to `to_node_id` straight.
-
-    It gets a vertex halfway, as straight links of two points are routed along the waterways later, see
-    07_add_dynamic_forcing.py.
-    """
-    links = model.link.df
-    (link_id,) = links.index[
-        (links.link_type == "flow") & (links.from_node_id == from_node_id) & (links.to_node_id == to_node_id)
-    ]
-    start, end = model.get_node(from_node_id).geometry, model.get_node(to_node_id).geometry
-    middle = LineString([start, end]).interpolate(0.5, normalized=True)
-    model.link.df.loc[[link_id], "geometry"] = gpd.GeoSeries(
-        [LineString([start, middle, end])], index=[link_id], crs=links.crs
-    )
-
-
-# Caspergouw without crossing links, see #913: the drains of Basin up:G3004 branch off a Junction on the straight line
-# to Caspargouw Stuw (ST3003), and its supplies join on a Junction on the straight line from Caspargauw Zemelen. The
-# connectors are moved apart at least the minimum distance of `tidy_layout`, so it leaves them in place.
-CASPARGOUW_STUW, CASPERGOUW_INLAAT = n("ST3003"), n("ow:H078553")
-(caspergouw_drain_junction,) = {model.upstream_node_id(CASPARGAUW), model.upstream_node_id(CASPARGOUW_STUW)}
-caspergouw_supply_junction = model.downstream_node_id(CASPARGAUW_ZEMELEN)
-assert caspergouw_supply_junction == model.downstream_node_id(CASPERGOUW_INLAAT)
-assert model.get_node_type(caspergouw_drain_junction) == model.get_node_type(caspergouw_supply_junction) == "Junction"
-assert model.upstream_node_id(caspergouw_drain_junction) == CASPERGOUW_BASIN
-assert model.downstream_node_id(caspergouw_supply_junction) == CASPERGOUW_BASIN
-caspergouw_locations = {
-    CASPARGOUW_STUW: Point(146254, 444077),
-    CASPARGAUW: Point(146262, 444089),
-    CASPARGAUW_ZEMELEN: Point(146240, 444103),
-    CASPERGOUW_INLAAT: Point(146238, 444121),
-}
-basin_point = model.get_node(CASPERGOUW_BASIN).geometry
-caspergouw_locations[caspergouw_drain_junction] = LineString(
-    [basin_point, caspergouw_locations[CASPARGOUW_STUW]]
-).interpolate(17.0)
-caspergouw_locations[caspergouw_supply_junction] = LineString(
-    [caspergouw_locations[CASPARGAUW_ZEMELEN], basin_point]
-).interpolate(0.5, normalized=True)
-move_nodes(model, caspergouw_locations)
-for from_node_id, to_node_id in (
-    (CASPERGOUW_BASIN, caspergouw_drain_junction),
-    (caspergouw_drain_junction, CASPARGOUW_STUW),
-    (caspergouw_drain_junction, CASPARGAUW),
-    (CASPARGAUW_ZEMELEN, caspergouw_supply_junction),
-    (CASPERGOUW_INLAAT, caspergouw_supply_junction),
-    (caspergouw_supply_junction, CASPERGOUW_BASIN),
-):
-    straight_link(model, from_node_id, to_node_id)
 
 aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
 
@@ -461,6 +320,14 @@ flow_demand_controlled_node_ids = set(
 )
 manual_max_flow_rate_node_ids = {n("SL0016")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (
