@@ -24,6 +24,7 @@ from shapely.geometry import LineString, Point
 
 from ribasim_nl import Model, supply
 from ribasim_nl.case_conversions import pascal_to_snake_case
+from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.ribasim_feedback_processor import RibasimFeedbackProcessor
 
 logger = logging.getLogger(__name__)
@@ -1407,7 +1408,7 @@ def reassign_level_boundaries(
 
     In this function, local copies of the multi-connected LevelBoundary-nodes are created and linked to the connector
     nodes after which the multi-connected LevelBoundary-nodes are removed, including their links with the connector
-    nodes.
+    nodes. The copies are named after the LevelBoundary they replace and their connector, by their keys.
 
     :param ribasim_model: Ribasim model
     :param lb_node_ids: node-IDs of LevelBoundary-nodes that are 'multi-connected', replaced in this order
@@ -1417,18 +1418,29 @@ def reassign_level_boundaries(
     :return: updated Ribasim model
     """
 
-    def new_lb_node(c_id: int, level: float) -> tuple[ribasim.geometry.node.NodeData, ribasim.geometry.node.NodeData]:
+    def label(node_id: int) -> str:
+        """The key of a node, or its ID if it has none."""
+        key = ribasim_model.node.df[KEY_COLUMN].get(node_id) if KEY_COLUMN in ribasim_model.node.df else None
+        return str(node_id) if pd.isna(key) else str(key)
+
+    def new_lb_node(
+        c_id: int, level: float, lb_label: str
+    ) -> tuple[ribasim.geometry.node.NodeData, ribasim.geometry.node.NodeData]:
         """Add new LevelBoundary-node near the existing connector node.
 
         :param c_id: node-ID of connector node
         :param level: water level at LevelBoundary
+        :param lb_label: key of the LevelBoundary that it replaces
 
         :return: connector- and (created) LevelBoundary-nodes
         """
         (_c_type,) = ribasim_model.node.df.loc[ribasim_model.node.df.index == c_id, "node_type"]
         _c_node = getattr(ribasim_model, pascal_to_snake_case(_c_type))[c_id]
         _lb_node = ribasim_model.level_boundary.add(
-            ribasim.Node(geometry=Point(_c_node.geometry.x + dx, _c_node.geometry.y + dy)),
+            ribasim.Node(
+                geometry=Point(_c_node.geometry.x + dx, _c_node.geometry.y + dy),
+                name=f"Boundary {lb_label} - {label(c_id)}",
+            ),
             [level_boundary.Static(level=[level])],
         )
         return _c_node, _lb_node
@@ -1447,6 +1459,7 @@ def reassign_level_boundaries(
             "to_lb": flow_table.loc[flow_table["to_node_id"] == i, "from_node_id"],
             "from_lb": flow_table.loc[flow_table["from_node_id"] == i, "to_node_id"],
         }
+        i_label = label(i)
         n_to_add = sum(len(v) for v in c_node_ids.values())
         logger.info(
             f"Replacing 'multi-connected' LevelBoundary {i} by {n_to_add} 'single-connected' LevelBoundary-nodes"
@@ -1455,11 +1468,11 @@ def reassign_level_boundaries(
         ribasim_model.remove_node(i, True)
         # > towards LevelBoundary
         for ci in c_node_ids["to_lb"]:
-            c_node, lb_node = new_lb_node(ci, i_level)
+            c_node, lb_node = new_lb_node(ci, i_level, i_label)
             ribasim_model.link.add(c_node, lb_node)
         # > from LevelBoundary
         for ci in c_node_ids["from_lb"]:
-            c_node, lb_node = new_lb_node(ci, i_level)
+            c_node, lb_node = new_lb_node(ci, i_level, i_label)
             ribasim_model.link.add(lb_node, c_node)
 
     # return the updated model

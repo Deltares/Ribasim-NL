@@ -65,7 +65,7 @@ KEY_LEVELS = (
     KeyLevel("Veluwemeer", "Veluwemeer", -0.4, 0.2),  # -0.05
     KeyLevel("Noordzeekanaal", "Noordzeekanaal", -0.6, -0.2),  # -0.40
     # -0.40, the same section as the Noordzeekanaal
-    KeyLevel("Amsterdam-Rijnkanaal@1", "Amsterdam-Rijnkanaal Breukelen", -0.6, -0.2),
+    KeyLevel("Amsterdam-Rijnkanaal Breukelen", "Amsterdam-Rijnkanaal Breukelen", -0.6, -0.2),
     KeyLevel("Volkerak", "Volkerak", -0.3, 0.3),  # 0.00
     KeyLevel("Haringvliet", "Haringvliet", -0.3, 0.6),
     # 10.00 between Eefde and Delden
