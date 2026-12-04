@@ -405,8 +405,8 @@ class SupplyWork(abc.ABC):
             basin_sub: dict[object, list[object]] = {bi: [] for bi in basin_sel}
             # if 'meta_from_node_id' is labelled as part of the 'hoofdwatersysteem', add the 'kunstwerk'-ID to the basin
             # the water is going to, i.e., 'meta_to_node_id'
-            for _, *row in works_sel.iterrows():
-                i, f, t = row[0]  # i: 'kunstwerk' node-ID, f: from node-ID, t: to node-ID
+            # i: 'kunstwerk' node-ID, f: from node-ID, t: to node-ID
+            for i, f, t in works_sel.itertuples(index=False):
                 if f in main_water_system_node_ids and t not in main_water_system_node_ids:
                     basin_main[t].append(i)
                 else:

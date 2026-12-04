@@ -755,14 +755,14 @@ def remove_invalid_topology_nodes(model: Model) -> None:
     for link_type in ["flow", "control"]:
         invalid_topology = model.invalid_topology_at_node(link_type=link_type)
         while not invalid_topology.empty:
-            for node_id, row in invalid_topology.iterrows():
-                node_id = cast(int, node_id)
+            for row in invalid_topology.itertuples():
+                node_id = cast(int, row.Index)
                 logger.warning(
                     "Invalid %s topology at node %d (%s): %s — removing node.",
                     link_type,
                     node_id,
-                    row["node_type"],
-                    row["exception"],
+                    row.node_type,
+                    row.exception,
                 )
                 replace_listen_node_id(model, node_id, None)
                 model.remove_node(node_id, remove_links=True)

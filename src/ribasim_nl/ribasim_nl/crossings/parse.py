@@ -1463,12 +1463,12 @@ class ParseCrossings:
         dfs = dfc.copy()
         dfs_filter = dfs[dfs[filter_col]].copy()
 
-        for _, row in tqdm.tqdm(
-            dfs_filter.iterrows(),
-            total=len(dfs_filter),
+        for position in tqdm.tqdm(
+            range(len(dfs_filter)),
             desc="Add double links for crossings with 'stuw' and 'gemaal'",
             disable=self.disable_progress,
         ):
+            row = dfs_filter.iloc[position]
             if not pd.isna(row.stuw) and not pd.isna(row.gemaal):
                 pfrom = row.peilgebied_to
                 pto = row.peilgebied_from

@@ -170,8 +170,7 @@ nis_points_gdf = nis_points_gdf[nis_points_gdf["kw_soort"].isin(desired_kw_soort
 
 # Remove all nis_points that are far from baseline
 nis_points_gdf.loc[:, ["nearest_distance"]] = [
-    filtered_point["geometry"].distance(baseline_in_model.union_all())
-    for _, filtered_point in nis_points_gdf.iterrows()
+    point.distance(baseline_in_model.union_all()) for point in nis_points_gdf["geometry"]
 ]
 nis_points_gdf = nis_points_gdf[nis_points_gdf["nearest_distance"] < 500]
 
