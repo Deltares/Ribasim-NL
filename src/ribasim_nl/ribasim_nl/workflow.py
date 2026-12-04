@@ -255,7 +255,7 @@ def categorize_nodes(model: Model, *, supply_outlets: bool = True) -> None:
     """
     if supply_outlets:
         supply.SupplyOutlet(model).exec(overruling_enabled=True)
-    ribasim_param.identify_node_meta_categorie(model, aanvoer_enabled=True)
+    ribasim_param.identify_node_meta_categorie(model)
 
 
 def node_function_table(model: Model) -> gpd.GeoDataFrame:

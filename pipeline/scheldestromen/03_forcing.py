@@ -66,10 +66,8 @@ ribasim_model.level_boundary.time.df.loc[
 
 keep_model_supply_basins(processor, ribasim_model)
 
-ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor, aanvoer_enabled=True)
+ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor)
 categorize_nodes(ribasim_model)
-# ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50)
 
 from_to_node_function_table = node_function_table(ribasim_model)
 

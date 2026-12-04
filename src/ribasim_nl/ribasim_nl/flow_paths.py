@@ -323,20 +323,6 @@ def route_parts(model: Model, start_id: int, path: list[int]) -> list[LineString
     return parts
 
 
-def geometry_along(model: Model, start_id: int, path: list[int], distance: float) -> LineString:
-    """The line from `start_id` along a path of links, see `Routes.paths`, to `distance` along its last link.
-
-    `distance` is measured along the last link in its own direction.
-    """
-    parts = route_parts(model, start_id, path)
-    last = _line(model, path[-1])
-    if parts[-1].equals_exact(last, 0.0):
-        parts[-1] = _substring(last, 0.0, distance)
-    else:
-        parts[-1] = _substring(last, distance, last.length).reverse()
-    return LineString(_dedupe([c for part in parts for c in _coords(part)]))
-
-
 def split_link(model: Model, link_id: int, distance: float, node_id: int | None = None) -> int:
     """Split a flow link at `distance` along it with a Junction: `node_id` moved there, or else a new one.
 
@@ -450,88 +436,6 @@ def branch_from_route(model: Model, node_id: int, basin_id: int, towards_id: int
         junction_id = split_link(model, link_id, split_distance(geometry, point, margin))
     model.link.add(model.get_node(junction_id), model.get_node(node_id))
     return junction_id
-
-
-def merge_outflows(model: Model, node_ids: list[int]) -> int:
-    """Connect `node_ids` with straight links to the first Junction downstream that all of their routes pass.
-
-    The Junctions they passed before are pruned. Returns the node id of the Junction.
-    """
-    routes = Routes(model)
-
-    def downstream_junctions(node_id: int) -> list[int]:
-        links = routes.links_at(node_id, upstream=False)
-        assert len(links) == 1, f"Node {node_id} should have one outflow link"
-        junctions = []
-        next_node = routes.next_node(links[0], upstream=False)
-        while next_node in routes.plain and next_node not in junctions:
-            junctions.append(next_node)
-            parent_link = routes.parent_link(next_node)
-            if parent_link is not None:
-                # a Junction of a Basin tree, towards its Basin
-                next_node = routes.other_node(parent_link, next_node)
-                continue
-            links = routes.links_at(next_node, upstream=False)
-            if len(links) != 1:
-                break
-            next_node = routes.next_node(links[0], upstream=False)
-        return junctions
-
-    sequences = [downstream_junctions(i) for i in node_ids]
-    common = [j for j in sequences[0] if all(j in s for s in sequences[1:])]
-    if not common:
-        raise ValueError(f"The routes of nodes {node_ids} do not pass a common Junction.")
-    junction_id = common[0]
-    for node_id in node_ids:
-        (link_id,) = routes.links_at(node_id, upstream=False)
-        if routes.next_node(link_id, upstream=False) == junction_id:
-            continue
-        name = _name(model, link_id)
-        model.remove_links([link_id])
-        model.link.add(model.get_node(node_id), model.get_node(junction_id), name=name)
-        prune_junction(model, routes.next_node(link_id, upstream=False))
-    return junction_id
-
-
-def merge_inflows(model: Model, basin_id: int, node_ids: list[int]) -> int:
-    """Replace the flow links from `basin_id` to `node_ids` by a link to a new Junction, with straight links on.
-
-    The Junction is at the centroid of `node_ids`, see `place_on_link` to move it. Returns its node id.
-    """
-    flow = model.link.df[model.link.df["link_type"] == "flow"]
-    links = flow[(flow["from_node_id"] == basin_id) & flow["to_node_id"].isin(node_ids)]
-    if sorted(links["to_node_id"]) != sorted(node_ids):
-        raise ValueError(f"Nodes {node_ids} should each have one flow link from Basin {basin_id}.")
-    location = model.node.df.geometry[node_ids].union_all().centroid
-    junction = model.junction.add(Node(geometry=location))
-    model.remove_links(links.index.tolist())
-    model.link.add(model.get_node(basin_id), junction)
-    for node_id in node_ids:
-        model.link.add(junction, model.get_node(node_id))
-    return junction.node_id
-
-
-def place_on_link(model: Model, node_id: int, basin_id: int, link_id: int) -> None:
-    """Move `node_id` onto the point of `link_id` nearest to it, with its link with `basin_id` along their route.
-
-    `link_id` is on the route of `basin_id`, see `Routes.paths`, and `node_id` has a single flow link with `basin_id`. Its other links move their ends along.
-    """
-    flow = model.link.df[model.link.df["link_type"] == "flow"]
-    from_basin = flow[(flow["from_node_id"] == basin_id) & (flow["to_node_id"] == node_id)]
-    to_basin = flow[(flow["from_node_id"] == node_id) & (flow["to_node_id"] == basin_id)]
-    if len(from_basin) + len(to_basin) != 1:
-        raise ValueError(f"Node {node_id} should have one flow link with Basin {basin_id}.")
-
-    path = Routes(model).paths(basin_id).get(link_id)
-    if path is None:
-        raise ValueError(f"Link {link_id} is not on the route of Basin {basin_id}.")
-    distance = split_distance(_line(model, link_id), _point(model, node_id))
-    along = geometry_along(model, basin_id, path, distance)
-    move_nodes(model, {node_id: Point(along.coords[-1])})
-    if from_basin.empty:
-        along = along.reverse()
-    basin_link = (from_basin if to_basin.empty else to_basin).index
-    model.link.df.loc[basin_link, "geometry"] = gpd.GeoSeries([along], index=basin_link, crs=model.link.df.crs)
 
 
 # Maximum distance between the nodes of `combine_nodes` and their Junction [m]: the nodes of one structure, such as

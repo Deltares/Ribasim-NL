@@ -5,7 +5,9 @@ from ribasim_nl.control import (
     add_controllers_to_uncontrolled_connector_nodes,
     mark_level_update_protected,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -61,84 +63,6 @@ flushing_nodes = {
 }
 flow_control_nodes = [n("ST96410003")]
 
-outlet_max_flow_rate_by_node_id = {
-    n("ST80740031"): 1.3,  # Lochem
-    n("ST84620011"): 0.6,  # Herkel
-}
-outlet_max_flow_rate_from_results = {
-    n("ST80210003"): 56,  # Stokkersbrug
-    n("ST96310009"): 29,  # Buurserbeek Gaathuizenweg 52
-    n("ST54250001"): 96,  # Het Klooster
-    n("ST80160035"): 29,  # ST80160035
-    n("ST80110036"): 26,  # Kuipersbrug
-    n("DR09180001"): 17,  # DR09180001
-    n("DR80740011"): 2,  # DR80740011
-    n("AF80740003"): 2,  # AF80740003
-    n("DR84620035"): 2,  # DR84620035
-    n("St96110095"): 26,  # St96110095
-    n("ST80160105"): 26,  # ST80160105
-    n("ST80180034"): 29,  # ST80180034
-    n("ST54180005"): 54,  # Voorst
-    n("ST96230089"): 20,  # ST96230089
-    n("ST96210074"): 27,  # ST96210074
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00
-    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00
-    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00
-    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00
-}
-pump_max_flow_rate_by_node_id = {
-    n("GM96370013"): 1.4,  # Schipbeek
-}
-drain_nodes = [n("ST96410001")]
-supply_nodes = [
-    n("GM96370013"),
-    n("AF96440002"),
-    n("AF54670001"),
-    n("AF54440002"),
-    n("LV80320076___1"),
-    n("DR80220104"),
-    n("DR84460109"),
-    n("AF84250001"),
-    n("DR80810021"),
-]
-flushing_nodes = {
-    n("ST80620025"): 3,
-    n("ST80830001"): 0.9,
-    n("ST80810015"): 0.1,
-    n("ST74510001"): 0.2,  # 0.1-0.3 m3/s volgens waterschap
-}
-flow_control_nodes = [n("ST96410003")]
-
-outlet_max_flow_rate_by_node_id = {
-    n("ST80740031"): 1.3,  # Lochem
-    n("ST84620011"): 0.6,  # Herkel
-}
-outlet_max_flow_rate_from_results = {
-    n("ST80210003"): 56,  # Stokkersbrug
-    n("ST96310009"): 29,  # Buurserbeek Gaathuizenweg 52
-    n("ST54250001"): 96,  # Het Klooster
-    n("ST80160035"): 29,  # ST80160035
-    n("ST80110036"): 26,  # Kuipersbrug
-    n("DR09180001"): 17,  # DR09180001
-    n("DR80740011"): 2,  # DR80740011
-    n("AF80740003"): 2,  # AF80740003
-    n("DR84620035"): 2,  # DR84620035
-    n("St96110095"): 26,  # St96110095
-    n("ST80160105"): 26,  # ST80160105
-    n("ST80180034"): 29,  # ST80180034
-    n("ST54180005"): 54,  # Voorst
-    n("ST96230089"): 20,  # ST96230089
-    n("ST96210074"): 27,  # ST96210074
-    n("AF54330002"): 0,  # Bredevoort richting Keizersbeek (doet niets in normale situaties)
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("AF84250001"): 2,  # gekoppeld max=0.96, huidige max=0.00
-    n("DR80220104"): 11,  # gekoppeld max=6.45, huidige max=0.00
-    n("DR80810021"): 3,  # gekoppeld max=1.48, huidige max=0.00
-    n("DR84460109"): 12,  # gekoppeld max=7.13, huidige max=0.00
-}
 pump_max_flow_rate_by_node_id = {
     n("GM96370013"): 1.4,  # Schipbeek
 }
@@ -174,17 +98,22 @@ outlet_max_flow_rate_by_node_id = {
     n("GM54990016"): 1.0,  # Capaciteit volgens DM rapportage
     n("LV80320076___1"): 0.05,  # Verdeelwerk Koppelleiding
 }
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    **outlet_max_flow_rate_by_node_id,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("SL54530005"): 114,  # Sluis De Pol, up to 57 m3/s
+    n("ST80210003"): 56,  # Stokkersbrug, up to 35 m3/s
+    n("ST80160035"): 29,  # up to 18 m3/s
+    n("ST80110036"): 26,  # Kuipersbrug, up to 16 m3/s
+    n("St96110095"): 26,  # up to 16 m3/s
+    n("ST80160105"): 26,  # up to 16 m3/s
+    n("ST80180034"): 29,  # up to 18 m3/s
+    n("ST54180005"): 54,  # Voorst, up to 35 m3/s
+    n("ST96230089"): 20,  # up to 13 m3/s
+    n("ST96210074"): 27,  # up to 19 m3/s
+}
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
 # Handmatige inlaatcapaciteiten gelden ook in aanvoer; niet terugvallen op de default van 10 m3/s.
@@ -380,6 +309,14 @@ flow_demand_controlled_node_ids = set(
 manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

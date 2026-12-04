@@ -13,7 +13,6 @@ from ribasim.nodes import (
     pid_control,
     pump,
 )
-from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.rws_kunstwerken import (
     FLOW_DEMAND_TABLE,
     PARALLEL_KWK,
@@ -32,7 +31,6 @@ from ribasim_nl.rws_kunstwerken import (
     read_rating_curve,
     read_static,
 )
-from ribasim_nl.split_basins import split_basin_along_route
 from shapely.geometry import LineString, Point
 
 from ribasim_nl import CloudStorage, Model, Network
@@ -261,18 +259,9 @@ def update_kwk(kwk, kwk_df: pd.DataFrame) -> None:
         add_flow_demand(model, node_id, tables, name=f"minimum debiet {kwk.naam}: {demand} [m3/s]")
 
 
-def listens_to_missing_node(kwk_properties: pd.Series) -> bool:
-    """Whether the DiscreteControl of a structure listens to a node that is not in the model yet."""
-    if not has_discrete_control(kwk_properties) or "Meetlocatiecode" not in kwk_properties:
-        return False
-    return str(kwk_properties["Meetlocatiecode"]) not in set(model.node.df[KEY_COLUMN])
-
-
 assert set(VERDEELSLEUTEL_KWK_FROM_SHEET) <= set(all_kwk_df.loc[~all_kwk_df.in_model, "code"])
 all_kwk_df = all_kwk_df[all_kwk_df.in_model | all_kwk_df.code.isin(VERDEELSLEUTEL_KWK_FROM_SHEET)]
 assert set(PARALLEL_KWK) <= set(all_kwk_df.code), "Expected the structures next to another one in kunstwerken.xlsx"
-# the structures that listen to a section of the Amsterdam-Rijnkanaal, which is split below
-after_split = []
 for gebied, kwks_df in all_kwk_df.groupby(by="gebied"):
     # get sheet-names
     file_name = kwk_dir / f"{gebied}.xlsx"
@@ -299,47 +288,7 @@ for gebied, kwks_df in all_kwk_df.groupby(by="gebied"):
         assert has_demand_table == has_flow_demand(kwk_properties), (
             f"FlowDemand table and property of {kwk.naam} differ"
         )
-        if listens_to_missing_node(kwk_properties):
-            after_split.append((kwk, kwk_df))
-        else:
-            update_kwk(kwk, kwk_df)
-
-# %% Split the Amsterdam-Rijnkanaal north of the Lek in three, see https://github.com/Deltares/Ribasim-NL/issues/916
-# It runs about 59 km from the Prinses Irenesluis to the ManningResistance at the Noordzeekanaal. It is split after
-# the control of the other structures, so the IDs of their nodes stay the same, and before the demands are added in
-# 7_model_onttrekkingen, so they and the couplings connect to the section they are at.
-ARK, IRENESLUIS, ARK_END = n("Amsterdam-Rijnkanaal@1"), n("39B-002-02"), n("Amsterdam-Rijnkanaal@1>Het IJ")
-flow_df = model.link.df[model.link.df.link_type == "flow"]
-(upstream_link_id,) = flow_df.index[(flow_df.from_node_id == IRENESLUIS) & (flow_df.to_node_id == ARK)]
-(downstream_link_id,) = flow_df.index[(flow_df.from_node_id == ARK) & (flow_df.to_node_id == ARK_END)]
-upstream_line = cast(LineString, flow_df.at[upstream_link_id, "geometry"])
-downstream_line = cast(LineString, flow_df.at[downstream_link_id, "geometry"])
-ark_route = LineString([*upstream_line.coords, *downstream_line.coords[1:]])
-ark_basin_ids, _ = split_basin_along_route(
-    model,
-    ARK,
-    ark_route,
-    # ARK-Zuilen after gemaal De Aanvoerder, and ARK-Nigtevecht before Nigtevecht
-    split_points=[Point(133742, 457096), Point(129815, 475689)],
-    basin_names=["Amsterdam-Rijnkanaal Utrecht", "Amsterdam-Rijnkanaal Breukelen", "Amsterdam-Rijnkanaal Weesp"],
-    manning_names=["ARK-Zuilen", "ARK-Nigtevecht"],
-    manning_n=0.04,  # like the ManningResistance at the end
-    profile_slope=1.0,
-)
-assert ark_basin_ids[1] == ARK, "The Basin node of the ARK lies in Breukelen"
-# Like the other ManningResistances, see 5_model_netwerk.py, the one at the end has the length of its links
-assert model.manning_resistance.static.df is not None
-end_links = model.link.df[(model.link.df.from_node_id == ARK_END) | (model.link.df.to_node_id == ARK_END)]
-assert len(end_links) == 2, f"Expected two links of ManningResistance {ARK_END}"
-model.manning_resistance.static.df.loc[model.manning_resistance.static.df.node_id == ARK_END, "length"] = (
-    end_links.length.sum()
-)
-
-# %% The structures that listen to a section of the Amsterdam-Rijnkanaal, such as the Prinses Irenesluis, see #973
-for kwk, kwk_df in after_split:
-    print(f"updating {kwk.naam}")
-    assert not listens_to_missing_node(read_kwk_properties(kwk_df)), f"{kwk.naam} listens to a node not in the model"
-    update_kwk(kwk, kwk_df)
+        update_kwk(kwk, kwk_df)
 
 # %% The Goereese sluis drains to the sea along its channel and the fairway, which are not in the network
 goereese_sluis = model.find_node_id(meta_code_waterbeheerder="37C-001-01")

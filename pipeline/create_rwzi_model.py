@@ -111,7 +111,7 @@ def plot_rwzi_locations(rwzi_gdf):
 
     _, ax = plt.subplots(figsize=(5, 6))
     rwzi_gdf.plot(ax=ax, color="dodgerblue", edgecolor="black", alpha=0.8, markersize=20)
-    ctx.add_basemap(ax, source=ctx.providers.CartoDB.Positron)  # ty: ignore[unresolved-attribute]
+    ctx.add_basemap(ax, source=ctx.providers.CartoDB.Positron)  # ty: ignore[missing-attribute]
     ax.set_title("RWZI locaties in Nederland", fontsize=8)
     ax.axis("off")
 
@@ -221,8 +221,8 @@ def process_rws_quantity_data(db_belasting, gdf_excluded):
     logger.info("Distributing annual values evenly across daily time series...")
     daily_dataframes = []
 
-    for _idx, row in df_afvoeren_pivot.iterrows():
-        year = row["time"].year
+    for start, *yearly_vals in df_afvoeren_pivot.itertuples(index=False):
+        year = start.year
         start_of_year = pd.Timestamp(f"{year}-01-01")
         end_of_year = pd.Timestamp(f"{year}-12-31")
         num_days = (end_of_year - start_of_year).days + 1
@@ -230,8 +230,7 @@ def process_rws_quantity_data(db_belasting, gdf_excluded):
 
         daily_row_data: dict[str, Any] = {"time": date_range}
 
-        for col in row.index[1:]:
-            yearly_val = row[col]
+        for col, yearly_val in zip(df_afvoeren_pivot.columns[1:], yearly_vals, strict=True):
             if pd.notna(yearly_val):
                 daily_row_data[col] = [yearly_val / num_days] * num_days
             else:

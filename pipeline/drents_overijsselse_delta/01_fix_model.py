@@ -648,6 +648,12 @@ model.node.df.loc[basin_node_ids, "meta_gestuwd"] = True
 downstream_node_ids = pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode().to_numpy()
 model.node.df.loc[model.outlet.node.df.index.intersection(downstream_node_ids), "meta_gestuwd"] = True
 
+# until sanitize_node_table, the name of a structure is its code: its nen3610id, as in `names` above
+# gemaal.11411@2 is Zalk, gemaal.11410 at 22 m, not Adsum
+model.node.df.loc[n("gemaal.11411@2"), "name"] = "gemaal.11410"
+# the edits add gemaal.27 as the outlet of the boezem on the location of PO-03, a pumping station of 1.5 m3/min: it is
+# not that pumping station, so it gets no code
+model.node.df.loc[n("gemaal.27"), "name"] = None
 
 sanitize_node_table(
     model,

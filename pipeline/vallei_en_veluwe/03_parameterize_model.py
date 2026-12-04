@@ -2,6 +2,7 @@
 import time
 
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     sync_min_upstream_levels_with_profile_bottoms,
@@ -38,7 +39,13 @@ if len(uncategorized_basins) > 0:
     print(f"uncategorized basins: {uncategorized_basins}, will be set to doorgaand")
     model.node.df.loc[uncategorized_basins, "meta_categorie"] = "doorgaand"
 
-model.parameterize(static_data_xlsx=static_data_xlsx, precipitation_mm_per_day=5, profiles_gpkg=profiles_gpkg)
+# the capacities of the pumping stations in the GKW-HyDAMO package come before those of static_data.xlsx
+model.parameterize(
+    static_data_xlsx=static_data_xlsx,
+    precipitation_mm_per_day=5,
+    profiles_gpkg=profiles_gpkg,
+    pump_flow_rate=pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], authority),
+)
 print("Elapsed Time:", time.time() - start_time, "seconds")
 
 

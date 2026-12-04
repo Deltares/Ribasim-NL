@@ -59,12 +59,9 @@ ribasim_param.set_aanvoer_flags(
     aanvoergebieden,
     processor,
     basin_aanvoer_off=n("GPG-1283_98"),
-    aanvoer_enabled=True,
 )
 
 categorize_nodes(ribasim_model)
-# ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50)
 
 
 from_to_node_function_table = node_function_table(ribasim_model)

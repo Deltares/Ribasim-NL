@@ -465,7 +465,7 @@ def apply_seasonal_levels(
     calendar = transitions.groupby(TRANSITION_COLUMNS, sort=False).ngroup()
     seasons = {
         calendar_id: season_switch(list(map(str, row)), year)
-        for calendar_id, row in transitions.groupby(calendar).first().iterrows()
+        for calendar_id, *row in transitions.groupby(calendar).first().itertuples()
     }
     differences = seasonal_differences(regimes)
 

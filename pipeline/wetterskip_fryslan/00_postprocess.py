@@ -101,9 +101,9 @@ others = gdf[~gdf["polder"].isin(["Boezem", "Boezem_to_merge"])].copy()
 merged_boezems = []
 
 # For each boezem_to_merge, find ONE boezem it touches
-for _idx, row in to_merge.iterrows():
+for row in to_merge.to_dict("records"):
     # Create a temporary buffer to enlarge geometry slightly
-    buffered_geom = row.geometry.buffer(1)
+    buffered_geom = row["geometry"].buffer(1)
 
     # Find boezem polygons that touch within the buffer tolerance
     touching = boezem[boezem.geometry.intersects(buffered_geom)]
@@ -111,7 +111,7 @@ for _idx, row in to_merge.iterrows():
     if not touching.empty:
         # Merge with the first touching boezem only
         boezem_geom = touching.iloc[0].geometry
-        merged_geom = boezem_geom.union(row.geometry)
+        merged_geom = boezem_geom.union(row["geometry"])
 
         # Replace old boezem geometry
         boezem_idx = touching.index[0]

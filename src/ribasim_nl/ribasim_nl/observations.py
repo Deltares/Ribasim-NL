@@ -140,7 +140,7 @@ def read_coupling(authority: str) -> gpd.GeoDataFrame:
     assert specifics.index.is_unique, f"Duplicate specific operations for {authority}"
 
     rows = []
-    for _, row in coupling.iterrows():
+    for row in coupling.to_dict("records"):
         from_types, to_types = _strings(row["new_from_node_types"]), _strings(row["new_to_node_types"])
         from_points, to_points = _points(row["new_from_node_geometry"]), _points(row["new_to_node_geometry"])
         assert len(from_types) == len(to_types) == len(from_points) == len(to_points), row["MeetreeksC"]
@@ -401,7 +401,8 @@ def add_observation_nodes(
 
     graph = _Graph(model)
     times: list[pd.DataFrame] = [] if model.observation.time.df is None else [model.observation.time.df]
-    for _, row in coupling.iterrows():
+    for position in range(len(coupling)):
+        row = coupling.iloc[position]
         node_id, sign, koppeling = _observed_node(model, row, graph, tolerance, tolerance, own=own)
         observation = model.observation.add(
             Node(geometry=row["geometry"], name=row["MeetreeksC"], meta_aan_af=row["Aan/Af"], meta_koppeling=koppeling)
@@ -467,9 +468,9 @@ def link_observations(
             continue
         coupling = read_coupling(str(group_authority)).set_index(["MeetreeksC", "Aan/Af"])
         assert coupling.index.is_unique, f"Duplicate series in the koppeltabel of {group_authority}"
-        for observation_id, observation in group.iterrows():
+        for observation_id, name, aan_af in zip(group.index, group["name"], group["meta_aan_af"], strict=True):
             observation_id = int(typing.cast(int, observation_id))
-            row = coupling.loc[(observation["name"], observation["meta_aan_af"])]
+            row = coupling.loc[(name, aan_af)]
             node_id, sign, koppeling = _observed_node(model, row, graph, tolerance, moved_tolerance, combine, authority)
             if node_id is not None:
                 _link(model, observation_id, node_id, graph)
