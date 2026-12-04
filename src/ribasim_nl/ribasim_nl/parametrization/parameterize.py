@@ -1,9 +1,11 @@
 from pathlib import Path
 
-from pydantic import BaseModel
+import pandas as pd
+from pydantic import BaseModel, ConfigDict
 
 from ribasim_nl.berging import update_primary_basin_profiles
 from ribasim_nl.bgt_water import BGT_WATER
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.model import Model
 from ribasim_nl.parametrization.basin_tables import update_basin_state, update_basin_static
 from ribasim_nl.parametrization.level_boundary_table import update_level_boundary_static
@@ -15,6 +17,9 @@ from ribasim_nl.parametrization.pump_and_outlet_tables import update_pump_outlet
 class Parameterize(BaseModel):
     model: Model
     static_data_xlsx: Path | None = None
+    # the capacities of Pumps by node_id, before those of static_data_xlsx, see
+    # `ribasim_nl.lumping.gkw_hydamo.pump_flow_rates`; they are kept in the node column `FLOW_RATE_COLUMN`
+    pump_flow_rate: pd.Series | None = None
     profiles_gpkg: Path | None = None
     precipitation_mm_per_day: int | None = None
     evaporation_mm_per_day: int | None = None
@@ -22,6 +27,8 @@ class Parameterize(BaseModel):
     canal_width: float = 10.0
     # BGT water, for the width of ManningResistances without a DAMO profile of their own
     water_area_path: Path | None = BGT_WATER
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def run(self, **kwargs) -> None:
         print("Start Parameterize.run()")
@@ -59,10 +66,14 @@ class Parameterize(BaseModel):
                     node_type=node_type,
                     static_data_xlsx=self.static_data_xlsx,
                     code_column="meta_code_waterbeheerder",
+                    flow_rate=self.pump_flow_rate if node_type == "Pump" else None,
                 )
                 print(f"  {node_type} succesvol geparametriseerd.")
             except Exception as e:
                 raise Exception(f"Fout bij {node_type}: {type(e).__name__}: {e}") from e
+        if self.pump_flow_rate is not None:
+            # the control keeps the capacity of these Pumps, see 04_add_full_control.py
+            self.model.node.df[FLOW_RATE_COLUMN] = self.pump_flow_rate
 
         if self.max_pump_flow_rate is not None:
             print(f"max_pump_flow_rate: {self.max_pump_flow_rate}")

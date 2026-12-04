@@ -9,6 +9,7 @@ from ribasim_nl.control import (
     print_node_list_diff,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely import Point
 
@@ -269,72 +270,38 @@ outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 
 pump_max_flow_rate_by_node_id = {
     n("gemaal.21188"): 6.7,  # Paradijssluis
-    n("gemaal.21189"): 6.6,  # Haveltersluis
     n("gemaal.21190"): 6.3,  # Uffeltersluis
     n("gemaal.21191"): 6.3,  # Dieversluis
     n("gemaal.21193"): 5.8,  # Haarsluis
     n("gemaal.21192"): 5.9,  # Veenesluis
     n("stuw.112138"): 6.8,  # Noordscheschutsluis
     n("gemaal.9451"): 7.1,  # Nieuwebrugsluis
-    n("gemaal.21195"): 7.5,  # Ossesluis
     n("gemaal.21196"): 8.2,  # Rogatsluis
-    n("gemaal.11494"): 1.0,  # Emsland 1
     n("gemaal.11493"): 0.16,  # Emsland 2
-    n("gemaal.11495"): 1.06,  # Langewijk
-    n("gemaal.11496"): 1.0,  # De Stouwe
     n("gemaal.11424"): 0.58,  # 't Raasje -> Raasje
     n("gemaal.11430"): 0.24,  # Regterveld -> Rechterveld
     n("gemaal.11443"): 0.12,  # Willem Meijerpolder
-    n("gemaal.11434"): 0.21,  # Stikkenpolder
-    n("gemaal.11445"): 0.06,  # Zwartemeerpolder
-    n("gemaal.11550"): 0.83,  # Mandjeswaard
     n("gemaal.11404"): 0.32,  # de Pieper
-    n("gemaal.11442"): 0.62,  # Zuiderzeepolder
     n("gemaal.11440"): 5.50,  # Veneriete
-    n("gemaal.11413"): 0.35,  # Biesvelden
-    n("gemaal.11398"): 0.27,  # Groot - Cellemuiden -> Groot Cellemuiden
-    n("gemaal.11433"): 0.13,  # Stikkeldrecht
     n("gemaal.11399"): 0.83,  # Cellemuiden
-    n("gemaal.11548"): 4.83,  # Nieuw Lutterzijl I -> Lutterzijl Mastenbroek
     n("gemaal.11552"): 3.75,  # Nieuw Lutterzijl II: Lutterzijl Koekoek
     n("Gemaal 't Gansje"): 2.23,  # 't Gansje; Node.name is leeg, gevonden via meta_code_waterbeheerder
-    n("gemaal.11551"): 0.11,  # Noorderwaard
-    n("gemaal.11416"): 1.08,  # Benoorden de Willemsvaart -> Ben de Willemsvaart
-    n("gemaal.11421"): 0.08,  # 't Katje -> Katje
     n("gemaal.11438"): 0.58,  # 't Vosje -> Vosje
     n("gemaal.11444"): 0.11,  # Zalkerbos -> Zalkerbos en Erfgenamen
-    n("gemaal.11411@1"): 1.83,  # Adsum; gemaal.11411@2 heeft ook Node.name = Adsum, zie controlelijst
     n("gemaal.20228"): 3.00,  # Kamperveen
-    n("gemaal.11428"): 3.00,  # Roggebot
-    n("gemaal.11540"): 0.03,  # Kardoezenpolder -> Kardoezen
-    n("gemaal.11541"): 0.09,  # Ketelpolder
     n("gemaal.19590"): 0.30,  # Inlaat Broekhuizen -> De Broekhuizen
     n("stuw.43459"): 1.00,  # De Stouwe
     n("gemaal.11491"): 0.16,  # De Doorn -> de Doorn
-    n("gemaal.11488"): 5.75,  # Galgerak -> Galgenrak
     n("Galgenrak (KIN)"): 5.75,  # Galgerak -> Galgenrak
-    n("gemaal.11492"): 20.0,  # Streukelerzijl
     n("gemaal.11483"): 5.0,  # Kloosterzijl
-    n("gemaal.11406"): 11.17,  # Kostverlorenzijl
     n("gemaal.11403"): 2.50,  # Spoortipp -> Spoortippe
     n("gemaal.11450"): 1.16,  # Westerveld
-    n("gemaal.11499"): 3.66,  # Herfte
-    n("gemaal.11461"): 0.66,  # Sekdoorn
-    n("gemaal.11464"): 2.33,  # Lierder&Molenbroek -> Lierder en Molenbroek
-    n("gemaal.11466"): 0.90,  # Bremmelerstraat
     n("gemaal.11452"): 0.01,  # Linterzijl
-    n("gemaal.11453"): 4.00,  # Langeslag (gemaal) -> Langeslag
-    n("gemaal.11506"): 0.40,  # Vechterweerd
     n("stuw.47752"): 0.33,  # Marswetering -> Voorbezinkplas Marswetering
     n("gemaal.11472"): 8.5,  # Ankersmit
     n("gemaal.11472_aanvoer"): 8.5,  # Ankersmit
-    n("gemaal.101"): 1.17,  # Blijdenstein
-    n("gemaal.100"): 0.97,  # Trijzen
-    n("gemaal.19"): 53.3,  # Afvoergemaal Stroink
-    n("gemaal.76"): 3.0,  # Holthe
     n("gemaal.91"): 1.5,  # Smildersluis
     n("gemaal.92"): 1.3,  # Zwiggeltersluis
-    n("gemaal.145"): 127.5,  # Zedemuden
     # Todo: Capaciteiten nog navragen van Sultansmeer (gemaal.99), Weerwille (gemaal.98) en Oldenhave (gemaal.108)
 }
 pump_max_flow_rate_parameterized_zero_by_node_id = {
@@ -727,24 +694,6 @@ junctionify(model)
 # %%
 # Laatste handmatige correcties
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-# Bestaande handmatige pompwaarden blijven leidend.
-pump_max_flow_rate_from_results = {
-    n("gemaal.11511"): 2,  # Haverslag; oude static flow_rate=0.764
-    n("gemaal.11529"): 1,  # Holstweg; oude static flow_rate=0.157
-    n("gemaal.11418"): 1,  # Zwaantje; oude static flow_rate=0
-    n("gemaal.11411@2"): 2,  # Adsum; gekoppeld max=1.78, huidige max=1.00
-    n("gemaal.57"): 1,  # Oosterbroek Mallegat; oude static flow_rate=0
-}
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # Nieuwe aanvoerpomp: alleen debiet in aanvoer, afvoer blijft 0.
 mask = model.pump.static.df.node_id == dod_extra_supply_pump.node_id
 model.pump.static.df.loc[mask, "min_upstream_level"] = 14.86
@@ -810,6 +759,8 @@ manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.add(dod_extra_supply_pump.node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     afvoer_mask = (
         static_df["control_state"].eq("afvoer")

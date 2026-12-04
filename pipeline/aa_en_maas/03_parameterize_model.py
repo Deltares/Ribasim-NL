@@ -6,6 +6,7 @@ from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 
 # voeg deze imports toe
+from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     apply_level_boundary_overrides,
@@ -42,10 +43,12 @@ start_time = time.time()
 # %%
 # parameterize
 assert model.basin.area.df is not None
+# the capacities of the pumping stations in the GKW-HyDAMO package come before those of static_data.xlsx
 model.parameterize(
     static_data_xlsx=static_data_xlsx,
     evaporation_mm_per_day=1,
     profiles_gpkg=profiles_gpkg,
+    pump_flow_rate=pump_flow_rates(model.pump.node.df["meta_code_waterbeheerder"], authority),
 )
 print("Elapsed Time:", time.time() - start_time, "seconds")
 

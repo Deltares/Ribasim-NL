@@ -17,6 +17,7 @@ from ribasim_nl.control import (
     mark_level_update_protected,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely.geometry import MultiPolygon
 
@@ -1429,20 +1430,6 @@ mask = (model.outlet.static.df.node_id == n("201JSL")) & (model.outlet.static.df
 model.outlet.static.df.loc[mask, "flow_rate"] = 0
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 0
 
-# Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
-pump_max_flow_rate_from_results = {
-    n("205BEU"): 2,  # naam onbekend; oude static flow_rate=0.333
-    n("108FOW"): 1,  # Fortunaweg; oude static flow_rate=0.05
-}
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
-
 # %% Junctionfy(!)
 junctionify(model)
 
@@ -1487,6 +1474,8 @@ manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.add(n("201JSL"))
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     afvoer_mask = (
         static_df["control_state"].eq("afvoer")

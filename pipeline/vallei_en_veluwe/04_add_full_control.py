@@ -13,6 +13,7 @@ from ribasim_nl.control import (
     print_node_list_diff,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.ribasim_parametrization import reassign_level_boundaries
 from ribasim_nl.run_model import write_steady_state_scenarios
 
@@ -213,17 +214,12 @@ outlet_max_flow_rate_coupled_by_node_id = {
 }
 
 pump_max_flow_rate_by_node_id = {
-    n("KGM-78"): 1.167,  # Kleine Melm (70 m3/min)
-    n("KGM-79"): 2.0,  # Zeldert (120 m3/min)
     n("KGM-23"): 3.267,  # J.G.W. Baron van Sytzama / Leuvenheim (196 m3/min)
     n("KGM-21"): 4.933,  # Mr. L.A.S.J Baron van der Feltz, Middelbeek-Voorsterbeek (296 m3/min)
     n("KGM-19"): 14.167,  # Mr. A.C. Baron van der Feltz (850 m3/min)
-    n("KGM-92"): 2.9,  # Tydeman (174 m3/min)
-    n("KGM-111"): 3.0,  # Putten / Puttergemaal (180 m3/min)
     n("KGM-91"): 2.5,  # Westdijk (150 m3/min)
     n("KGM-14"): 0.333,  # Avervoordseweg (20 m3/min)
     n("KGM-18"): 27.667,  # Veluwe (1660 m3/min)
-    n("KGM-75"): 3.35,  # Malesluis / Coelhorst (201 m3/min)
     n("KGM-93"): 4.0,  # Eemnes (240 m3/min)
     n("KGM-135"): 4.933,  # Mr. L.A.S.J Baron van der Feltz, Middelbeek-Lage Leiding (296 m3/min)
     n("KGM-113"): 5.4,  # Nijkerk (324 m3/min)
@@ -231,7 +227,6 @@ pump_max_flow_rate_by_node_id = {
     n("KGM-139"): 0.5,  # Oranje Nassau's Oord (30 m3/min)
     n("KGM-16"): 5.833,  # Antlia (350 m3/min)
     n("KGM-22"): 3.0,  # F.C. Colenbrander (180 m3/min)
-    n("KGM-81"): 1.733,  # De Haar (104 m3/min)
     n("KGM-3"): 8.0,  # De Wenden (480 m3/min)
     n("KGM-134"): 3.35,  # Malesluis / Coelhorst (201 m3/min)
     n("KGM-8"): 0.1,  # Inlaat Goorpomp
@@ -562,7 +557,6 @@ model.outlet.static.df.loc[mask, ["flow_rate", "min_flow_rate", "max_flow_rate"]
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 # Bestaande handmatige pompwaarden blijven leidend.
 pump_max_flow_rate_from_results = {
-    n("KGM-127"): 1,  # Gemaal Bestevaer; oude static flow_rate=0.049
     n("KGM-25"): 50,  # gekoppeld max=50.00, huidige max=0.0562
     n("KGM-4"): 1,  # Dieren; oude static flow_rate=0
     n("KGM-24"): 50,  # gekoppeld max=50.00, huidige max=0.0562
@@ -625,6 +619,8 @@ flow_demand_controlled_node_ids = set(
 manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

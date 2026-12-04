@@ -13,6 +13,7 @@ from ribasim_nl.control import (
 )
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.keys import KEY_COLUMN
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -421,24 +422,15 @@ outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.n
 outlet_max_flow_rate_aanvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 
 pump_max_flow_rate_by_node_id = {
-    n("GM00021"): 0.42,  # punt 53 - Stokkumerflier
     n("GM00248"): 1.2,  # punt 904 - Stieltjeskanaalsluis
-    n("GM00181"): 0.14,  # punt 54 - Herikerflier
-    n("GM00146"): 0.2,  # punt 74 - Junne (vecht)
-    n("GM00195"): 0.15,  # punt 104 - Oude Poelsebeek
     n("GM00207"): 0.0,  # punt 107 - Hedeman
     n("aanvoergemaal-westerhaar"): 0.88,  # punt 905 - Westerhaar
     n("DK29483"): 0.65,  # punt 103 - Oude Hagmolenbeek
     n("GM00033"): 10.0,  # aflaat punt 13 - Banisgemaal
     n("GM00048"): 0.33,  # aflaat punt 24 - Leidebeek
     n("GM00119"): 0.92,  # aflaat punt 35 - Afwatering vd Bierkamp
-    n("GM00003"): 0.56,  # aflaat punt 22 - Stokkumerflier (doorlaat)
     n("GM00244"): 5.8,  # Ericasluis
     n("GM00232"): 1.2,  # Orveltersluis
-    n("GM00245"): 1.2,  # Oranjesluis
-}
-pump_max_flow_rate_from_results = {
-    n("GM00150"): 20,  # gekoppeld max=19.80, huidige max=0.00
 }
 max_flow_rate_aanvoer_by_node_id = {
     **outlet_max_flow_rate_aanvoer_by_node_id,
@@ -448,15 +440,6 @@ max_flow_rate_aanvoer_by_node_id = {
 
 set_max_flow_rate(model.outlet.static.df, outlet_max_flow_rate_by_node_id)
 set_max_flow_rate(model.pump.static.df, pump_max_flow_rate_by_node_id)
-assert model.pump.static.df is not None
-mask = (
-    model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
-    & model.pump.static.df.flow_rate.notna()
-    & (model.pump.static.df.flow_rate > 0)
-)
-model.pump.static.df.loc[mask, "max_flow_rate"] = model.pump.static.df.loc[mask, "node_id"].map(
-    pump_max_flow_rate_from_results
-)
 
 # %%Duikers voor nu op 1m3/s
 node_ids = model.outlet.node.df[model.outlet.node.df["meta_object_type"] == "duikersifonhevel"].index
@@ -775,6 +758,8 @@ flow_demand_controlled_node_ids = set(
 manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

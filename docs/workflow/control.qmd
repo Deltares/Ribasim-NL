@@ -63,5 +63,6 @@ Some systems need more than a DiscreteControl node per connector:
 ## Capacities
 
 The capacity of a node is its `max_flow_rate`.
-In the gravity controlled models it comes from the reviewed `static_data.xlsx`, with `flow_rate_mm_per_day` as the default by node type and function, and `flow_rate` is often higher, so `max_flow_rate` decides.
+In the gravity controlled models, a Pump has the capacity of its pumping station in the [GKW-HyDAMO package](../dev/gkw-hydamo.qmd).
+The other capacities come from the reviewed `static_data.xlsx`, with `flow_rate_mm_per_day` as the default by node type and function, and `flow_rate` is often higher, so `max_flow_rate` decides.
 The level controlled models set the unknown capacities from the area they drain or supply, and their `flow_rate` to the same value, see [design capacities](design-capacities.qmd).

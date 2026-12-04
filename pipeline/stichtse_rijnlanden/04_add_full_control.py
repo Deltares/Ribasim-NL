@@ -15,6 +15,7 @@ from ribasim_nl.control import (
     supply_area_polygon,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely.geometry import Point
 
@@ -324,52 +325,8 @@ mark_level_update_protected(model.pump.static.df, mask, model=model)
 
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 pump_max_flow_rate_from_results = {
-    n("G0039"): 1,  # Papekopperdijk; oude static flow_rate=0.0667
-    n("G0038"): 50,  # Terwijde; oude static flow_rate=0.45
-    n("G4028"): 2,  # Fort Overeind; gekoppeld max=1.26, huidige max=1.00
-    n("G5001"): 1,  # Zwaan, De; oude static flow_rate=0.4
-    n("G8013"): 1,  # Wijkersloot; oude static flow_rate=0.25
-    n("G4031"): 1,  # gekoppeld max=0.75, huidige max=0.00
     n("G3001"): 2,  # Ossenwaard; oude static flow_rate=0.333
-    n("G4022"): 1,  # Biester; oude static flow_rate=0.0617
-    n("G4025"): 21,  # Vuylcop-West; oude static flow_rate=1.17
-    n("G4029"): 1,  # Hoon - West, De; oude static flow_rate=0.0667
-    n("G1003"): 1,  # Gemaal Rijnwijck; oude static flow_rate=0.5
-    n("G0088"): 1,  # Waalseweg; oude static flow_rate=0.0833
-    n("G4056"): 9,  # gekoppeld max=8.09, huidige max=0.70
-    n("G1004"): 1,  # gekoppeld max=0.67, huidige max=0.00
-    n("G3002"): 3,  # Smidsdijk; oude static flow_rate=1.37
-    n("G8002"): 4,  # Blokhoven; oude static flow_rate=1.25
-    n("G4059"): 8,  # Snel En Polanen; oude static flow_rate=0.5
-    n("G8014"): 1,  # naam onbekend; oude static flow_rate=0.025
-    n("G0068"): 25,  # Vleuterweide; oude static flow_rate=0.892
-    n("G1002"): 3,  # Beerschoten; oude static flow_rate=0.5
-    n("G0009"): 2,  # Fortuin; oude static flow_rate=0.217
-    n("G6004"): 3,  # Westraven; oude static flow_rate=0.167
-    n("G0089"): 3,  # gekoppeld max=2.36, huidige max=0.238
-    n("G4039"): 15,  # Gerverscop; oude static flow_rate=1.58
-    n("G4041"): 15,  # Kockengen; oude static flow_rate=1.95
-    n("G3025"): 10,  # Keulevaart, De; oude static flow_rate=5.34
-    n("G4481"): 2,  # Pelikaan; oude static flow_rate=0.1
-    n("G2005"): 2,  # Strijp, De; oude static flow_rate=0.0333
-    n("G4015"): 1,  # Overeind; oude static flow_rate=0.25
-    n("G4050"): 1,  # Oude Meije; oude static flow_rate=0.533
-    n("G0029"): 1,  # Toegang, De; oude static flow_rate=0.267
-    n("G1010"): 2,  # Voordorp; oude static flow_rate=0.833
-    n("G3024"): 3,  # Hazepad 'T; oude static flow_rate=1.37
-    n("G6025"): 1,  # Tappersheul; oude static flow_rate=0.0417
-    n("G0040"): 1,  # Hwvz Diemerbroek 56; oude static flow_rate=0.0667
-    n("G0085"): 20,  # Schoonhoven; oude static flow_rate=0.167
-    n("G0043"): 15,  # Hwvz Teckop; oude static flow_rate=0.0333
-    n("G3022"): 5,  # gekoppeld max=4.20, huidige max=0.45
-    n("G4020"): 1,  # Heul, De (Zuurhout); oude static flow_rate=0.0583
-    n("G0006"): 1,  # Tureluur; oude static flow_rate=0.383
     n("G1006"): 20,  # Rembrandtkade/Minstroom; oude static flow_rate=0.167
-    n("G4371"): 5,  # Leesloot; gekoppeld max=4.14, huidige max=1.00
-    n("G3012"): 1,  # gekoppeld max=0.67, huidige max=0.00
-    n("G4023"): 3,  # Pothoek; oude static flow_rate=0.2
-    n("G0046"): 20,  # Moersbergen; oude static flow_rate=0.0833
-    n("G4311"): 3,  # Weerdenburg; oude static flow_rate=0.133
 }
 mask = (
     model.pump.static.df.node_id.isin(pump_max_flow_rate_from_results)
@@ -409,6 +366,8 @@ flow_demand_controlled_node_ids = set(
 )
 manual_max_flow_rate_node_ids = {n("SL0016")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

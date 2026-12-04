@@ -6,6 +6,7 @@ from ribasim_nl.control import (
     supply_area_polygon,
 )
 from ribasim_nl.junctions import junctionify
+from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
@@ -382,22 +383,7 @@ condition.loc[condition.node_id == overflow_control, ["threshold_high", "thresho
 # Pomp-capaciteiten op basis van hoogste berekende dynamic debiet, afgerond naar boven.
 # Bestaande handmatige pompwaarden, zoals GEM_KGM00399 en GEM_KGM00073, blijven leidend.
 pump_max_flow_rate_from_results = {
-    n("GEM_KGM00345"): 1,  # naam onbekend; oude static flow_rate=0.13
-    n("GEM_KGM00051"): 1,  # naam onbekend; oude static flow_rate=0.13
-    n("GEM_KGM00311"): 3,  # naam onbekend; oude static flow_rate=1.58
-    n("GEM_KGM00215"): 1,  # naam onbekend; oude static flow_rate=0.62
-    n("GEM_KGM00025"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00022"): 3,  # naam onbekend; oude static flow_rate=1.9
-    n("GEM_KGM00107"): 1,  # naam onbekend; oude static flow_rate=0.21
-    n("GEM_KGM00111"): 4,  # naam onbekend; oude static flow_rate=0.75
-    n("GEM_KGM00350"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00309"): 2,  # naam onbekend; dynamic max=0.77, oude static flow_rate=0.5
-    n("KGM00105"): 1,  # Canada; oude static flow_rate=0.05
-    n("GEM_KGM00003"): 1,  # naam onbekend; oude static flow_rate=0.2
-    n("GEM_KGM00355"): 2,  # naam onbekend; oude static flow_rate=1.58
     n("GEM_KGM00426"): 3,  # naam onbekend; oude static flow_rate=1.58
-    n("GEM_KGM00038"): 2,  # naam onbekend; oude static flow_rate=0.08
-    n("GEM_KGM00206"): 1,  # naam onbekend; oude static flow_rate=0.04
     n("KGM00425"): 5,  # Roode Vaart naar Hollandsch Diep; 15 mm/dag over de 28.6 km2 die erop afwatert
     n("KGM00421"): 1,  # Gemaal bij Keersluis Leursche Haven; dynamic max=0.54, oude max=120
     n("KGM00420"): 1,  # Gemaal bii Keersluis Laaksche Vaart; dynamic max=0.46, oude max=120
@@ -439,6 +425,8 @@ flow_demand_controlled_node_ids = set(
 )
 manual_max_flow_rate_node_ids = {n("GEM_KGM00399"), n("GEM_KGM00073"), n("KDU45738"), n("ow:OVK12034")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
+# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
+protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

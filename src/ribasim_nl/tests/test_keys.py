@@ -14,6 +14,7 @@ from ribasim_nl.keys import (
     resolve_keys,
     validate_keys,
 )
+from ribasim_nl.parametrization.pump_and_outlet_tables import update_pump_outlet_static
 from ribasim_nl.parametrization.static_data_xlsx import StaticData, read_node_sheet
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
@@ -390,6 +391,27 @@ def test_read_node_sheet(model, tmp_path):
     outlets = read_node_sheet(model, xlsx, "Outlet")
     assert outlets.columns.tolist() == ["node_id", "flow_rate"]
     assert outlets.set_index("node_id")["flow_rate"].to_dict() == {4: 2.0, 3: 1.0}
+
+
+def test_update_pump_outlet_static_flow_rate(model, tmp_path):
+    """Given flow rates, such as those of the GKW-HyDAMO package, come before those of `static_data.xlsx`."""
+    xlsx = tmp_path / "static_data.xlsx"
+    with pd.ExcelWriter(xlsx) as writer:
+        pd.DataFrame(
+            {
+                "key": ["st1", "st2"],
+                "flow_rate": [100.0, 2.0],
+                "min_upstream_level": [0.5, 0.4],
+                "max_downstream_level": [0.4, 0.3],
+                "categorie": ["Uitlaat"] * 2,
+            }
+        ).to_excel(writer, sheet_name="Outlet", index=False)
+        StaticData(model=model, xlsx_path=xlsx).defaults.to_excel(writer, sheet_name="defaults")
+    model.node.df["meta_code_waterbeheerder"] = model.node.df[KEY_COLUMN]
+    update_pump_outlet_static(model, "Outlet", xlsx, flow_rate=pd.Series({3: 0.12345}))
+    assert model.outlet.static.df.set_index("node_id")["flow_rate"].to_dict() == {3: 0.123, 4: 2.0}
+    with pytest.raises(AssertionError, match="not positive"):
+        update_pump_outlet_static(model, "Outlet", xlsx, flow_rate=pd.Series({3: 0.0}))
 
 
 def test_keep_streefpeil(model, tmp_path):
