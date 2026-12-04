@@ -183,9 +183,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
+  <li><a href="#ribasim_nl.design_capacities.control_functions" id="toc-ribasim_nl.design_capacities.control_functions" class="nav-link" data-scroll-target="#ribasim_nl.design_capacities.control_functions">control_functions</a></li>
   <li><a href="#ribasim_nl.design_capacities.design_capacities" id="toc-ribasim_nl.design_capacities.design_capacities" class="nav-link" data-scroll-target="#ribasim_nl.design_capacities.design_capacities">design_capacities</a></li>
   <li><a href="#ribasim_nl.design_capacities.known_capacities" id="toc-ribasim_nl.design_capacities.known_capacities" class="nav-link" data-scroll-target="#ribasim_nl.design_capacities.known_capacities">known_capacities</a></li>
   <li><a href="#ribasim_nl.design_capacities.set_design_capacities" id="toc-ribasim_nl.design_capacities.set_design_capacities" class="nav-link" data-scroll-target="#ribasim_nl.design_capacities.set_design_capacities">set_design_capacities</a></li>
+  <li><a href="#ribasim_nl.design_capacities.set_drain_design_capacities" id="toc-ribasim_nl.design_capacities.set_drain_design_capacities" class="nav-link" data-scroll-target="#ribasim_nl.design_capacities.set_drain_design_capacities">set_drain_design_capacities</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -213,27 +215,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td><a href="#ribasim_nl.design_capacities.control_functions">control_functions</a></td>
+<td>Get the function of each Pump and Outlet from its control states <code>afvoer</code> and <code>aanvoer</code>, as a function table.</td>
+</tr>
+<tr class="even">
 <td><a href="#ribasim_nl.design_capacities.design_capacities">design_capacities</a></td>
 <td>Compute the design capacity of each Pump and Outlet in <code>function_table</code> from the area it drains or supplies.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.design_capacities.known_capacities">known_capacities</a></td>
 <td>Get the largest max_flow_rate by node_id of the Pumps and Outlets with <code>meta_known_flow_rate</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.design_capacities.set_design_capacities">set_design_capacities</a></td>
 <td>Set the unknown capacities of the Pumps and Outlets to their design capacity, see <code>design_capacities</code>.</td>
 </tr>
+<tr class="odd">
+<td><a href="#ribasim_nl.design_capacities.set_drain_design_capacities">set_drain_design_capacities</a></td>
+<td>Set the capacity of the Outlets in their <code>afvoer</code> control state to their design capacity, see <code>design_capacities</code>.</td>
+</tr>
 </tbody>
 </table>
+<section id="ribasim_nl.design_capacities.control_functions" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.design_capacities.control_functions">control_functions</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>design_capacities.control_functions(model, supply_node_ids<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the function of each Pump and Outlet from its control states <code>afvoer</code> and <code>aanvoer</code>, as a function table.</p>
+<p>A node that lets water through in both states is flow_control, one that only does in <code>aanvoer</code> supplies, and any other node drains. The Pumps and Outlets of <code>supply_node_ids</code> supply, whatever their states.</p>
+</section>
 <section id="ribasim_nl.design_capacities.design_capacities" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.design_capacities.design_capacities">design_capacities</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>design_capacities.design_capacities(model, function_table)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>design_capacities.design_capacities(model, function_table, known<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Compute the design capacity of each Pump and Outlet in <code>function_table</code> from the area it drains or supplies.</p>
 <p>A drain node gets its share of the drainage of the water body it comes from, see <code>_split_drainage</code>, and a supply node the area of the Basins downstream, up to the drain nodes. A flow_control node passes water in both directions, and gets the larger of both. A supply node that supplies no Basin, such as one out of the model, supplies the area upstream instead. The area of bergend Basins is left out, as it is the same as that of their doorgaand Basin. Finally the capacities are limited by the nodes around them, see <code>_limit_by_neighbours</code>.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
-<p>model : Model The model, with the Basin areas, and Pump and Outlet static tables with a <code>meta_known_flow_rate</code> column. function_table : pd.DataFrame The function of the Pumps and Outlets by node_id: drain, supply or flow_control, see <code>ribasim_nl.control.add_function_to_peilbeheerst_node_table</code>.</p>
+<p>model : Model The model, with the Basin areas, and Pump and Outlet static tables with a <code>meta_known_flow_rate</code> column. function_table : pd.DataFrame The function of the Pumps and Outlets by node_id: drain, supply or flow_control, see <code>ribasim_nl.control.add_function_to_peilbeheerst_node_table</code>. known : pd.Series, optional The known capacities in m3/s by node_id, by default those with <code>meta_known_flow_rate</code>, see <code>known_capacities</code>.</p>
 </section>
 <section id="returns" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h4>
@@ -242,12 +258,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.design_capacities.known_capacities" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.design_capacities.known_capacities">known_capacities</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>design_capacities.known_capacities(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>design_capacities.known_capacities(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the largest max_flow_rate by node_id of the Pumps and Outlets with <code>meta_known_flow_rate</code>.</p>
 </section>
 <section id="ribasim_nl.design_capacities.set_design_capacities" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.design_capacities.set_design_capacities">set_design_capacities</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>design_capacities.set_design_capacities(model, function_table)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>design_capacities.set_design_capacities(model, function_table)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Set the unknown capacities of the Pumps and Outlets to their design capacity, see <code>design_capacities</code>.</p>
 <p>Capacities are known where <code>meta_known_flow_rate</code> is set in the static table; these are kept, as are those of nodes that drain or supply no Basin. The flow_rate of all nodes is set to their max_flow_rate, except in the control states that switch them off.</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
@@ -257,6 +273,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="returns-1" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
 <p>pd.DataFrame The design capacities, see <code>design_capacities</code>, and whether each capacity was known.</p>
+</section>
+</section>
+<section id="ribasim_nl.design_capacities.set_drain_design_capacities" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.design_capacities.set_drain_design_capacities">set_drain_design_capacities</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>design_capacities.set_drain_design_capacities(</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    known_node_ids<span class="op">=</span>(),</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    supply_node_ids<span class="op">=</span>(),</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    keep_pumps<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Set the capacity of the Outlets in their <code>afvoer</code> control state to their design capacity, see <code>design_capacities</code>.</p>
+<p>For the gravity controlled models, after their control is added, with the control states <code>afvoer</code> and <code>aanvoer</code>, from which <code>control_functions</code> gets the function of each node. The Pumps, and the Outlets of <code>known_node_ids</code>, keep their capacity, and their share of the drainage follows from it: the largest of their control states, each of which lets through its <code>flow_rate</code>, up to its <code>max_flow_rate</code>. The <code>afvoer</code> state of the other Outlets that drain gets their design capacity, if they drain any Basin. Their <code>flow_rate</code> and the <code>aanvoer</code> state stay as they are.</p>
+<p>Without <code>keep_pumps</code> only the Pumps of <code>known_node_ids</code> keep their capacity, for a model where the others have a placeholder. The others get their design capacity, also in <code>aanvoer</code>.</p>
+<section id="returns-2" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-2">Returns</h4>
+<p>pd.DataFrame The design capacities, see <code>design_capacities</code>.</p>
 
 
 </section>
