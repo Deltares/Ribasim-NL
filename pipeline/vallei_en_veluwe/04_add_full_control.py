@@ -12,6 +12,7 @@ from ribasim_nl.control import (
     mark_level_update_protected,
     print_node_list_diff,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.ribasim_parametrization import reassign_level_boundaries
@@ -200,17 +201,6 @@ outlet_max_flow_rate_by_node_id = {
     n("KST-2307"): 2,  # Grebbesluis
     n("KST-1828"): 0.1,  # Schele Duiker
     n("ow:WL_15541"): 0.1,  # Kleine duiker naar groot basin
-}
-outlet_max_flow_rate_from_results = {
-    n("KDU-8110"): 2,  # KDU-8110
-    n("KST-4425"): 2,  # KST-4425
-    n("KSL-23"): 2,  # Sluis de Laak ( Laakse Duiker )
-    n("Inlaat de Wenden"): 2,  # Inlaat de Wenden
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("KDU-4285"): 150,  # gekoppeld max=100.00, huidige max=0.00
-    n("KDU-5871"): 77,  # gekoppeld max=50.37, huidige max=25.10
-    n("ow:WL_1790"): 3,  # gekoppeld max=1.73, huidige max=0.00
 }
 
 pump_max_flow_rate_by_node_id = {
@@ -458,17 +448,7 @@ model.outlet.static.df.loc[supply_outlet_mask, ["flow_rate", "max_flow_rate"]] =
 outlet_max_flow_rate_by_node_id.update(
     dict.fromkeys(model.outlet.static.df.loc[supply_outlet_mask, "node_id"].astype(int), 1.0)
 )
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
+outlet_max_flow_rate_afvoer_by_node_id = dict(outlet_max_flow_rate_by_node_id)
 outlet_max_flow_rate_aanvoer_by_node_id = dict.fromkeys(model.outlet.static.df.node_id.astype(int), 10.0)
 
 # Handmatige inlaatcapaciteiten gelden ook in aanvoer; niet terugvallen op de default van 10 m3/s.
@@ -621,6 +601,12 @@ manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
 protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

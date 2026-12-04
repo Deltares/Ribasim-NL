@@ -6,6 +6,7 @@ from ribasim_nl.control import (
     mark_level_update_protected,
     mark_threshold_update_protected,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
@@ -50,43 +51,13 @@ outlet_max_flow_rate_by_node_id = {
     n("KSL-D-00001"): 0.0,
     n("KSL-D-00002"): 0.0,
 }
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("KSL-W-10002"): 2,  # gekoppeld max=0.92, huidige max=0.00
-    n("KST-A-01089"): 66,  # Vispassage; gekoppeld max=43.20, parameterized=36.20
-    n("KST-A-10110"): 9,  # gekoppeld max=5.82, huidige max=1.39
-    n("KST-A-12710"): 84,  # KST-A-12710; gekoppeld max=55.19, parameterized=30.80
-    n("KST-A-01013"): 9,  # Vispassage de Hemmen; gekoppeld max=5.76, parameterized=3.16
-    n("KST-W-20270"): 51,  # gekoppeld max=33.40, huidige max=33.10
-    n("KST-W-11247"): 3,  # gekoppeld max=1.87, huidige max=0.00
-    n("KST-A-12310"): 9,  # stuw De Hemmen; gekoppeld max=5.76, parameterized=3.16
-    n("KST-A-13340"): 66,  # KST-A-13340; gekoppeld max=43.20, parameterized=36.20
-    n("KST-W-10508"): 3,  # Lange Runde; gekoppeld max=1.38, parameterized=0.34
-    n("KST-A-00027"): 24,  # KST-A-00027; gekoppeld max=15.13, parameterized=11.70
-    n("KST-A-14901"): 24,  # TT Assen; gekoppeld max=15.13, parameterized=11.70
-    n("KST-A-01090"): 84,  # Vispassage; gekoppeld max=55.19, parameterized=30.80
-    n("KST-A-11930"): 9,  # KST-A-11930; gekoppeld max=5.71, parameterized=1.40
-    n("KST-W-20110"): 20,  # gekoppeld max=12.00, huidige max=0.225
-    n("KIN-W-10023"): 6,  # gekoppeld max=3.07, huidige max=0.00
-    n("KIN-V-01001"): 2,  # parameterized nul; gekoppeld max=0.84
-    n("KIN-W-10164"): 3,  # gekoppeld max=1.19, huidige max=0.00
-    n("KIN-W-10008"): 2,  # gekoppeld max=0.92, huidige max=0.00
-    n("KIN-V-11001"): 2,  # gekoppeld max=0.86, huidige max=0.00
-    n("KIN-V-11602"): 2,  # gekoppeld max=0.71, huidige max=0.00
-    n("KIN-V-10298"): 2,  # gekoppeld max=0.51, huidige max=0.00
-    n("ow:OAF-A-00830"): 44,  # gekoppeld max=28.69, parameterized=3.25
-    n("ow:OAF-A-01420"): 6,  # gekoppeld max=3.11, huidige max=0.00
-    n("loc:230145,551112"): 2,  # parameterized nul; gekoppeld max=0.32
-    n("loc:232371,553202"): 9,  # gekoppeld max=5.73, parameterized=4.37
-    n("loc:265474,528755"): 3,  # gekoppeld max=1.34, parameterized=0.10
+# Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
+    **outlet_max_flow_rate_by_node_id,
+    # fed by water from outside the area they drain, from abroad or a neighbouring authority: at most twice their
+    # largest flow in the coupled run of 2017-2018, which is above their design capacity
+    n("KAF-W-12346"): 51,  # Aflaat bij stoomgemaal Winschoter Oostereinde, up to 25 m3/s
 }
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (outlet_max_flow_rate_coupled_by_node_id,):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
-outlet_max_flow_rate_afvoer_by_node_id.update(outlet_max_flow_rate_by_node_id)
 ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID: dict[int, float] = {}
 ALWAYS_ON_PUMP_MAX_DOWNSTREAM_LEVEL: float = 99999.0
 ALWAYS_ON_PUMP_MIN_UPSTREAM_LEVEL_OFFSET: float = -1.0
@@ -749,6 +720,12 @@ manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
 protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (

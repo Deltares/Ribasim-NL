@@ -14,6 +14,7 @@ from ribasim_nl.control import (
     mark_level_update_protected,
     supply_area_polygon,
 )
+from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
@@ -55,54 +56,7 @@ lk = model.link_id
 # SL0007: Montfoort Sluis
 EXCLUDE_NODES = {n("ST0236"), n("SL0010"), n("SL0008"), n("SL0014"), n("SL0006")}
 EXCLUDE_SUPPLY_NODES = []
-outlet_max_flow_rate_from_results = {
-    n("ST0225"): 48,  # ST0225
-    n("SL0016"): 2,  # Zuidersluis
-}
-outlet_max_flow_rate_coupled_by_node_id = {
-    n("I6145"): 2,  # gekoppeld max=0.91, huidige max=0.00
-    n("I6038"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("AF0090"): 3,  # gekoppeld max=1.17, huidige max=0.00
-    n("I6098"): 2,  # gekoppeld max=0.94, huidige max=0.00
-    n("I1574"): 3,  # gekoppeld max=1.37, huidige max=0.00
-    n("I6053"): 11,  # gekoppeld max=6.70, huidige max=0.00
-    n("I1247"): 2,  # gekoppeld max=0.51, huidige max=0.00
-    n("I6188"): 15,  # gekoppeld max=9.99, huidige max=0.00
-    n("I0021"): 17,  # gekoppeld max=10.51, huidige max=0.00
-    n("I0551"): 8,  # gekoppeld max=4.23, huidige max=0.00
-    n("I0550"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("I0553"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("I0186"): 8,  # gekoppeld max=4.23, huidige max=0.00
-    n("I6102"): 2,  # gekoppeld max=0.59, huidige max=0.00
-    n("I6116"): 5,  # gekoppeld max=2.74, huidige max=0.00
-    n("I1096"): 5,  # gekoppeld max=2.57, huidige max=0.00
-    n("I1151"): 6,  # gekoppeld max=3.85, huidige max=0.00
-    n("I1435"): 2,  # gekoppeld max=0.52, huidige max=0.00
-    n("I6088"): 3,  # gekoppeld max=1.01, huidige max=0.00
-    n("I2328"): 2,  # gekoppeld max=0.89, huidige max=0.00
-    n("SY0070"): 3,  # gekoppeld max=1.70, huidige max=0.00
-    n("AF0093"): 14,  # gekoppeld max=8.82, huidige max=0.00
-    n("I6036"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("I6037"): 2,  # gekoppeld max=0.99, huidige max=0.00
-    n("SL0501"): 3,  # gekoppeld max=1.06, huidige max=0.00
-    n("SL0030"): 3,  # gekoppeld max=1.64, huidige max=0.00
-    n("ST3003"): 9,  # gekoppeld max=5.18, huidige max=0.00
-    n("ST6113"): 18,  # gekoppeld max=11.53, huidige max=0.00
-    n("ST4148"): 101,  # ST4148; gekoppeld max=66.29, parameterized=20.00
-    n("ST1919"): 62,  # Kockengen Stuw; gekoppeld max=40.92, parameterized=20.00
-    n("ST0069"): 3,  # gekoppeld max=1.45, huidige max=0.00
-    n("ST4146"): 59,  # ST4146; gekoppeld max=38.65, parameterized=20.00
-}
-outlet_max_flow_rate_afvoer_by_node_id = {}
-for max_flow_rates in (
-    outlet_max_flow_rate_from_results,
-    outlet_max_flow_rate_coupled_by_node_id,
-):
-    for node_id, max_flow_rate in max_flow_rates.items():
-        outlet_max_flow_rate_afvoer_by_node_id[node_id] = max(
-            outlet_max_flow_rate_afvoer_by_node_id.get(node_id, 0.0),
-            max_flow_rate,
-        )
+outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {}
 #
 # Handmatige indeling control-, supply- en drain-nodes.
 # Houd deze lange data-lijsten compact; formatters klappen ze anders uit naar een node-id per regel.
@@ -368,6 +322,12 @@ manual_max_flow_rate_node_ids = {n("SL0016")}
 protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
 # Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
 protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
+# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
+set_drain_design_capacities(
+    model,
+    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
+    supply_node_ids=aanvoer_only_node_ids,
+)
 for static_df in (model.outlet.static.df, model.pump.static.df):
     assert static_df is not None
     afvoer_mask = (
