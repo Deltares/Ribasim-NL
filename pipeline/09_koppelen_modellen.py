@@ -24,9 +24,6 @@ from ribasim_nl.flow_paths import (
     Routes,
     branch_from_route,
     merge_basin_trees,
-    merge_inflows,
-    merge_outflows,
-    place_on_link,
     rebuild_rws_junction_trees,
     remove_flow_link,
 )
@@ -37,7 +34,6 @@ from ribasim_nl.layout import (
     Water,
     junction_areas,
     junctions_onto_water,
-    move_nodes,
     resolve_overlaps,
     separate_nodes,
 )
@@ -195,9 +191,6 @@ straight_rws_links = {
     K("AmstelGooienVecht", "loc:133336,482556"),  # Zeesluis Muiden
 }
 
-# Nodes to move after coupling, by (dx, dy) in meters
-node_offsets: dict[K, tuple[float, float]] = {}
-
 # Outlets that are open water connections, converted to ManningResistance after coupling, removing their control
 outlet_to_manning_resistance = {
     # open water Angstel - ARK, zie #820
@@ -217,14 +210,6 @@ class UserDemandConfig(TypedDict):
     to_basin_id: K
     demand: float
     branch_towards_id: NotRequired[K]
-
-
-class RouteJunctionConfig(TypedDict):
-    """Links from a Basin to nodes, merged into a Junction on a link of that Basin, see `change_routes`."""
-
-    basin_id: K
-    node_ids: list[K]
-    link: tuple[K, K]  # the nodes that the link is from and to
 
 
 # UserDemands across models, added after coupling with straight links (pipelines), with the location in RD
@@ -260,38 +245,6 @@ route_branches = {
         K("HollandseDelta", "P-V21.004"),
         K("HollandseDelta", "09816GM"),
     ),
-}
-
-# The inlaten of the Boven Regge
-BOVEN_REGGE = [K("Vechtstromen", "DK11735"), K("Vechtstromen", "ow:WL07352-1"), K("Vechtstromen", "ow:WL07353")]
-
-# Links from a Basin to nodes, merged into a Junction on a link of that Basin, see `merge_inflows` and `place_on_link`
-route_junctions_on_link: list[RouteJunctionConfig] = [
-    # inlaten Boven Regge op de Schipbeek, zie #861
-    {
-        "basin_id": K("RijnenIJssel", "up:AF9637001"),
-        "node_ids": BOVEN_REGGE,
-        "link": (K("RijnenIJssel", "ST96370007"), K("RijnenIJssel", "up:AF9637001")),
-    },
-]
-
-# Nodes connected directly to the first Junction downstream that their routes share, see `merge_outflows`
-merged_outflows = [
-    BOVEN_REGGE,  # zie #861
-]
-
-# Node names to set after coupling
-node_names = {
-    K("WetterskipFryslan", "loc:206421,592530"): "Dokkumer Nieuwe Zijlen schutsluis",  # zie #824
-    K("WetterskipFryslan", "loc:206360,592679"): "Dokkumer Nieuwe Zijlen stuw",  # zie #824
-}
-
-# Static metadata of connector nodes to set after coupling, e.g. levels that were boundary placeholders
-connector_static_meta = {
-    K("WetterskipFryslan", "loc:206449,592819"): {"meta_to_level": -0.60},  # zie #824
-    K("WetterskipFryslan", "loc:206508,592803"): {"meta_from_level": -2.35},  # zie #824
-    K("WetterskipFryslan", "loc:206421,592530"): {"meta_to_level": -0.60},  # zie #824
-    K("WetterskipFryslan", "loc:206360,592679"): {"meta_to_level": -0.60},  # zie #824
 }
 
 
@@ -446,51 +399,6 @@ def remove_connector(model: Model, node_id: int) -> None:
     model.remove_node(node_id, remove_links=True)
 
 
-def add_control(
-    model: Model,
-    couple_authority: str,
-    has_control: bool,
-    connector_node_id: pd.Series,
-    upstream_basin: int | None,
-    downstream_basin: int | None,
-) -> None:
-    """Add control for non-RWS boundaries when needed.
-
-    Args:
-        model: Model to add control to
-        couple_authority: Authority to couple with
-        has_control: Whether control already exists
-        connector_node_id: Connector node series
-        upstream_basin: Upstream basin ID (can be None)
-        downstream_basin: Downstream basin ID (can be None)
-    """
-    if (
-        couple_authority != "Rijkswaterstaat"
-        and not has_control
-        and len(connector_node_id) == 1
-        and upstream_basin is not None
-        and downstream_basin is not None
-    ):
-        ctrl_type = "DiscreteControl"  # Changed from ContinuousControl
-        data = []  # Simplified for now - needs proper control data structure
-        print(
-            f"Adding {ctrl_type} for {connector_node_id.iloc[0]}, "
-            f"while having {len(connector_node_id)} connector nodes."
-        )
-        # Note: The continuous_control parameters may need adjustment based on actual API
-        # This is a placeholder implementation
-        try:
-            if data != []:
-                model.add_control_node(
-                    to_node_id=connector_node_id.iloc[0],
-                    data=data,  # Simplified for now - needs proper control data structure
-                    ctrl_type=ctrl_type,
-                    node_offset=20,
-                )
-        except Exception as e:
-            print(f"Failed to add control node: {e}")
-
-
 def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.GeoDataFrame) -> list[dict]:
     """Process all boundary nodes to create coupling links.
 
@@ -593,9 +501,6 @@ def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.G
         if from_node_ids is not None:
             if not isinstance(from_node_ids, pd.Series):
                 from_node_ids = pd.Series([from_node_ids])
-            connector_node_id = from_node_ids
-            upstream_basin = model.upstream_node_id(connector_node_id.iloc[0])
-            downstream_basin = couple_with_basin_id
             link_table += [
                 {
                     "from_node": model.get_node(i),
@@ -611,9 +516,6 @@ def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.G
         if to_node_ids is not None:
             if not isinstance(to_node_ids, pd.Series):
                 to_node_ids = pd.Series([to_node_ids])
-            connector_node_id = to_node_ids
-            upstream_basin = couple_with_basin_id
-            downstream_basin = model.downstream_node_id(connector_node_id.iloc[0])
             link_table += [
                 {
                     "from_node": model.get_node(couple_with_basin_id),
@@ -628,10 +530,6 @@ def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.G
         has_control = replace_listen_node_id(model, boundary_node_id, couple_with_basin_id)
         if has_control and model.get_node_type(couple_with_basin_id) == "Junction":
             raise ValueError(f"Control listens to {boundary_node}, which cannot be coupled to a Junction.")
-
-        # Add control node for non RWS boundaries when no control node is yet present
-        # Disabled since no data is supplied yet to the control node
-        add_control(model, couple_authority, has_control, connector_node_id, upstream_basin, downstream_basin)
 
         # Remove boundary node from model
         model.remove_node(boundary_node_id, remove_links=True)
@@ -727,33 +625,6 @@ def node_in_model(model: Model, node_id: int | None) -> bool:
     return False
 
 
-def update_node_metadata(model: Model) -> None:
-    """Set the configured node names and connector static metadata."""
-    for node_id, name in resolve_keys(model, node_names).items():
-        if node_in_model(model, node_id):
-            model.node.df.loc[node_id, "name"] = name
-
-    for node_id, meta in resolve_keys(model, connector_static_meta).items():
-        if not node_in_model(model, node_id):
-            continue
-        static_df = model.get_component(model.get_node_type(node_id)).static.df
-        mask = static_df.node_id == node_id
-        if not mask.any():
-            raise KeyError(f"Node {node_id} in connector_static_meta has no static rows.")
-        for column, value in meta.items():
-            static_df.loc[mask, column] = value
-
-
-def move_configured_nodes(model: Model) -> None:
-    """Move the configured nodes by their offsets, see `node_offsets`."""
-    locations = {}
-    for node_id, (dx, dy) in resolve_keys(model, node_offsets).items():
-        if node_in_model(model, node_id):
-            point = cast(Point, model.node.df.at[node_id, "geometry"])
-            locations[node_id] = Point(point.x + dx, point.y + dy)
-    move_nodes(model, locations)
-
-
 def convert_outlets_to_manning_resistance(model: Model) -> None:
     """Convert the configured Outlets between two Basins to ManningResistance, removing their controllers."""
     for node_id, parameters in resolve_keys(model, outlet_to_manning_resistance).items():
@@ -834,23 +705,10 @@ def add_user_demands(model: Model) -> None:
 
 
 def change_routes(model: Model) -> None:
-    """Change the configured routes, see `route_branches`, `route_junctions_on_link` and `merged_outflows`."""
+    """Change the configured routes, see `route_branches`."""
     for node_id, (basin_id, towards_id) in resolve_keys(model, route_branches).items():
         if node_in_model(model, node_id) and node_in_model(model, basin_id):
             branch_from_route(model, node_id, basin_id, towards_id)
-
-    for config in resolve_keys(model, route_junctions_on_link):
-        basin_id, node_ids = config["basin_id"], config["node_ids"]
-        if all(node_in_model(model, i) for i in [basin_id, *node_ids]):
-            junction_id = merge_inflows(model, basin_id, node_ids)
-            from_node_id, to_node_id = config["link"]
-            links = model.link.df
-            (link_id,) = links.index[(links["from_node_id"] == from_node_id) & (links["to_node_id"] == to_node_id)]
-            place_on_link(model, junction_id, basin_id, int(link_id))
-
-    for node_ids in resolve_keys(model, merged_outflows):
-        if all(node_in_model(model, i) for i in node_ids):
-            merge_outflows(model, node_ids)
 
 
 def rws_basins_between_models(model: Model) -> list[int]:
@@ -1108,8 +966,6 @@ def couple_model(toml_file: Path) -> None:
     model, network, basin_areas_df = initialize_models(toml_file)
     junctions = set(model.junction.node.df.index)
     all_link_table = process_boundary_nodes(model, network, basin_areas_df)
-    update_node_metadata(model)
-    move_configured_nodes(model)
     convert_outlets_to_manning_resistance(model)
     fix_basin_profiles(model)
     remove_invalid_topology_nodes(model)

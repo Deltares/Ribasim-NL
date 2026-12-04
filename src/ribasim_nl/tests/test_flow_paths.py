@@ -17,10 +17,7 @@ from ribasim_nl.flow_paths import (
     fixed_junctions,
     junction_tree,
     merge_basin_trees,
-    merge_inflows,
-    merge_outflows,
     open_water_basins,
-    place_on_link,
     prune_junction,
     rebuild_junction_trees,
     rebuild_rws_junction_trees,
@@ -120,47 +117,6 @@ def test_branch_from_route():
     model.link.add(model.basin[1], model.outlet[6])
     assert branch_from_route(model, 6, basin_id=1, towards_id=2, margin=20.0) == 4
     assert (4, 6) in link_pairs(model)
-
-
-def test_merge_outflows():
-    """Outlet 5 drains through Junctions 9 and 7 into Basin 1, and Outlet 8 through Junction 7."""
-    model = route_model()
-    model.remove_links(model.link.df.index[model.link.df["from_node_id"] == 5].tolist())
-    model.outlet.add(Node(8, Point(-100, 20)), [outlet.Static(flow_rate=[1.0])])
-    model.junction.add(Node(7, Point(-50, 0)))
-    model.junction.add(Node(9, Point(-75, 0)))
-    model.link.add(model.outlet[5], model.junction[9])
-    model.link.add(model.junction[9], model.junction[7])
-    model.link.add(model.outlet[8], model.junction[7])
-    model.link.add(model.junction[7], model.basin[1])
-    assert merge_outflows(model, [5, 8]) == 7
-    assert link_pairs(model) == {(1, 4), (4, 2), (4, 3), (5, 7), (8, 7), (7, 1)}
-    assert 9 not in model.node.df.index
-    model.outlet.add(Node(10, Point(-100, -20)), [outlet.Static(flow_rate=[1.0])])
-    model.link.add(model.outlet[10], model.basin[1])
-    with pytest.raises(ValueError, match="common Junction"):
-        merge_outflows(model, [5, 10])
-
-
-def test_merge_inflows_and_place_on_link():
-    model = route_model()
-    for node_id, point in ((6, Point(-40, 30)), (7, Point(-60, 30))):
-        model.outlet.add(Node(node_id, point), [outlet.Static(flow_rate=[1.0])])
-        model.link.add(model.basin[1], model.outlet[node_id])
-    junction_id = merge_inflows(model, 1, [6, 7])
-    assert model.node.df.at[junction_id, "geometry"].equals(Point(-50, 30))
-    assert {(1, junction_id), (junction_id, 6), (junction_id, 7)} <= link_pairs(model)
-
-    link_id = model.link.df.index[model.link.df["from_node_id"] == 5][0]
-    place_on_link(model, junction_id, 1, link_id)
-    assert model.node.df.at[junction_id, "geometry"].equals(Point(-50, 0))
-    basin_link = model.link.df.set_index(["from_node_id", "to_node_id"]).at[(1, junction_id), "geometry"]
-    assert basin_link.coords[:] == [(0, 0), (-50, 0)]
-    outlet_link = model.link.df.set_index(["from_node_id", "to_node_id"]).at[(junction_id, 6), "geometry"]
-    assert outlet_link.coords[0] == (-50, 0)
-
-    with pytest.raises(ValueError, match="should have one flow link"):
-        place_on_link(model, 2, 1, link_id)
 
 
 def test_tree_links():

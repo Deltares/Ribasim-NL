@@ -1,21 +1,18 @@
 import datetime
-import json
 import logging
 import math
 import typing
-import warnings
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import ribasim
-import shapely
 from pandera.typing import DataFrame
 from pandera.typing.geopandas import GeoDataFrame
 from ribasim.geometry.node import NodeSchema
-from ribasim.nodes import continuous_control, level_boundary
+from ribasim.nodes import level_boundary
 from ribasim.schemas import (
     BasinStaticSchema,
     LevelBoundaryStaticSchema,
@@ -27,7 +24,6 @@ from shapely.geometry import LineString, Point
 
 from ribasim_nl import Model, supply
 from ribasim_nl.case_conversions import pascal_to_snake_case
-from ribasim_nl.control_layout import DEFAULT_LEVEL_THRESHOLD_RANGE
 from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.ribasim_feedback_processor import RibasimFeedbackProcessor
 
@@ -559,16 +555,13 @@ def validate_manning_basins(model) -> None:
         print(manning_nodes.loc[manning_nodes.downstream_streefpeil != manning_nodes.upstream_streefpeil])
 
 
-def identify_node_meta_categorie(ribasim_model: Model, **kwargs) -> None:
+def identify_node_meta_categorie(ribasim_model: Model) -> None:
     """
     Identify the meta_categorie of each Outlet, Pump and LevelBoundary.
 
     It checks whether they are inlaten en uitlaten from a boezem, buitenwater or just regular peilgebieden.
     This will determine the rules of the control nodes.
     """
-    # # optional arguments
-    # aanvoer_enabled: bool = kwargs.get("aanvoer_enabled", True)
-
     assert ribasim_model.basin.state.df is not None
     assert ribasim_model.outlet.static.df is not None
     assert ribasim_model.pump.static.df is not None
@@ -865,213 +858,63 @@ def identify_node_meta_categorie(ribasim_model: Model, **kwargs) -> None:
 
 
 def set_aanvoer_flags(
-    ribasim_model: str | Model,
+    ribasim_model: Model,
     aanvoer_regions: str | gpd.GeoDataFrame,
     processor: RibasimFeedbackProcessor | None = None,
-    **kwargs,
+    *,
+    basin_aanvoer_on: int | typing.Iterable[int] = (),
+    basin_aanvoer_off: int | typing.Iterable[int] = (),
+    outlet_aanvoer_on: int | typing.Iterable[int] = (),
+    outlet_aanvoer_off: int | typing.Iterable[int] = (),
 ) -> Model:
-    """
-    Set the 'aanvoer'-flags for both basins and outlets, grouping the whole pipeline in a single method.
+    """Set the 'aanvoer'-flags for both basins and outlets, grouping the whole pipeline in a single method.
 
-    :param ribasim_model: Ribasim model, or file/path to a Ribasim model
+    Where a basin can be supplied directly from the 'hoofdwatersysteem', other supply-routes are "overruled", i.e.,
+    removed, see `supply.SupplyOutlet.exec`.
+
+    :param ribasim_model: Ribasim model
     :param aanvoer_regions: geometry data of 'aanvoergebieden', or file/path to this geometry data
-    :param processor: Ribasim feedback processor object, defaults to None
-
-    :key aanvoer_enabled: 'aanvoer'-settings are enabled, defaults to True
-    :key basin_aanvoer_on: basin node-IDs to manually set 'aanvoer' to True, defaults to ()
-    :key basin_aanvoer_off: basin node-IDs to manually set 'aanvoer' to False, defaults to ()
-    :key outlet_aanvoer_on: outlet node-IDs to manually set 'aanvoer' to True, defaults to ()
-    :key outlet_aanvoer_off: outlet node-IDs to manually set 'aanvoer' to False, defaults to ()
-    :key overruling_enabled: in case a basin can be supplied directly from the 'hoofdwatersysteem', other supply-routes
-        are "overruled", i.e., removed, defaults to True
-
-    :type ribasim_model: str, Model
-    :type aanvoer_regions: str, geopandas.GeoDataFrame
-    :type processor: RibasimFeedbackProcessor, optional
-    :type aanvoer_enabled: bool, optional
-    :type basin_aanvoer_on: tuple[int] | set[int], optional
-    :type basin_aanvoer_off: tuple[int] | set[int], optional
-    :type outlet_aanvoer_on: tuple[int] | set[int], optional
-    :type outlet_aanvoer_off: tuple[int] | set[int], optional
-    :type overruling_enabled: bool, optional
+    :param processor: Ribasim feedback processor object, whose 'aanvoer'-settings are added, defaults to None
+    :param basin_aanvoer_on: basin node-IDs to manually set 'aanvoer' to True
+    :param basin_aanvoer_off: basin node-IDs to manually set 'aanvoer' to False
+    :param outlet_aanvoer_on: outlet node-IDs to manually set 'aanvoer' to True
+    :param outlet_aanvoer_off: outlet node-IDs to manually set 'aanvoer' to False
+    :return: the model with the flags
     """
-    # manual 'aanvoer'-flagging
-    _aanvoer_keys = "basin_aanvoer_on", "basin_aanvoer_off", "outlet_aanvoer_on", "outlet_aanvoer_off"
-    for k, v in kwargs.items():
-        if k in _aanvoer_keys and isinstance(v, int):
-            kwargs[k] = (v,)  # added flexibility of optional input
 
-    # optional arguments
-    aanvoer_enabled: bool = kwargs.get("aanvoer_enabled", True)
-    basin_aanvoer_on: tuple[int] | set[int] = kwargs.get("basin_aanvoer_on", set())
-    basin_aanvoer_off: tuple[int] | set[int] = kwargs.get("basin_aanvoer_off", set())
-    outlet_aanvoer_on: tuple[int] | set[int] = kwargs.get("outlet_aanvoer_on", set())
-    outlet_aanvoer_off: tuple[int] | set[int] = kwargs.get("outlet_aanvoer_off", set())
-    overruling_enabled: bool = kwargs.get("overruling_enabled", True)
-    load_geometry_kw: dict[str, object] = kwargs.get("load_geometry_kw", {})
+    def node_ids(manual: int | typing.Iterable[int], setting: str) -> set[int]:
+        """The manual node IDs, and those of the feedback form, which refers to the nodes by their key."""
+        node_ids = {manual} if isinstance(manual, int) else set(manual)
+        if processor is not None:
+            node_ids |= set(ribasim_model.node_ids(getattr(processor, setting) or ()))
+        return node_ids
 
-    # skip 'aanvoer'-flagging
-    if not aanvoer_enabled:
-        logger.info("Aanvoer-flagging skipped.")
-        assert not isinstance(ribasim_model, str)
-        assert ribasim_model.basin.area.df is not None
-        assert ribasim_model.outlet.static.df is not None
-        ribasim_model.basin.area.df["meta_aanvoer"] = False
-        ribasim_model.outlet.static.df["meta_aanvoer"] = False
-        return ribasim_model
-
-    assert not isinstance(ribasim_model, str)
-
-    # all is 'aanvoergebied'
-    if aanvoer_regions is None:
-        logger.warning(
-            f'With aanvoer_regions={aanvoer_regions}, the whole region is considered an "aanvoergebied". '
-            f"This is a temporary catch and will be deprecated in the future: "
-            f'Make sure that all water boards have a geometry-file from which the "aanvoergebieden" can be deduced.'
-        )
-        aanvoer_regions = ribasim_model.basin.area.df.reset_index()
-
-    # include 'aanvoer'-settings from feedback form, which refers to the nodes by their key
-    if processor is not None:
-        basin_aanvoer_on = set(basin_aanvoer_on) | set(ribasim_model.node_ids(processor.basin_aanvoer_on or ()))
-        basin_aanvoer_off = set(basin_aanvoer_off) | set(ribasim_model.node_ids(processor.basin_aanvoer_off or ()))
-        outlet_aanvoer_on = set(outlet_aanvoer_on) | set(ribasim_model.node_ids(processor.outlet_aanvoer_on or ()))
-        outlet_aanvoer_off = set(outlet_aanvoer_off) | set(ribasim_model.node_ids(processor.outlet_aanvoer_off or ()))
+    basin_on = node_ids(basin_aanvoer_on, "basin_aanvoer_on")
+    basin_off = node_ids(basin_aanvoer_off, "basin_aanvoer_off")
+    outlet_on = node_ids(outlet_aanvoer_on, "outlet_aanvoer_on")
+    outlet_off = node_ids(outlet_aanvoer_off, "outlet_aanvoer_off")
 
     # label basins as 'aanvoergebied'
-    sb = supply.SupplyBasin(ribasim_model, aanvoer_regions, **load_geometry_kw)
+    sb = supply.SupplyBasin(ribasim_model, aanvoer_regions)
     sb.exec()
 
-    if basin_aanvoer_on:
-        sb.set_aanvoer_on(*basin_aanvoer_on)
+    if basin_on:
+        sb.set_aanvoer_on(*basin_on)
 
-    if basin_aanvoer_off:
-        sb.set_aanvoer_off(*basin_aanvoer_off)
+    if basin_off:
+        sb.set_aanvoer_off(*basin_off)
 
     # label outlets as 'aanvoerkunstwerk'
     so = supply.SupplyOutlet(sb.model)
-    so.exec(overruling_enabled=overruling_enabled)
+    so.exec()
 
-    if outlet_aanvoer_on:
-        so.set_aanvoer_on(*outlet_aanvoer_on)
+    if outlet_on:
+        so.set_aanvoer_on(*outlet_on)
 
-    if outlet_aanvoer_off:
-        so.set_aanvoer_off(*outlet_aanvoer_off)
+    if outlet_off:
+        so.set_aanvoer_off(*outlet_off)
 
-    # reset ribasim model
-    ribasim_model = so.model
-    return ribasim_model
-
-
-def load_model_settings(file_path):
-    script_path = Path(__file__)  # Get the path to the current python file
-    file_path = script_path.parent.parent / "Parametrize" / file_path  # Correct the path to the JSON file
-
-    with Path(file_path).open() as file:
-        settings = json.load(file)
-    return settings
-
-
-def determine_min_upstream_max_downstream_levels(ribasim_model: Model, waterschap: str, **kwargs) -> None:
-    # optional arguments
-    aanvoer_upstream_offset: float = kwargs.get("aanvoer_upstream_offset", 0.04)
-    aanvoer_downstream_offset: float = kwargs.get("aanvoer_downstream_offset", 0)
-    afvoer_upstream_offset: float = kwargs.get("afvoer_upstream_offset", 0)
-    afvoer_downstream_offset: float = kwargs.get("afvoer_downstream_offset", 0.04)
-    max_flow_rate: float = kwargs.get("default_max_flow_rate", 20)
-
-    # read sturing, if available
-    parametrization_path = Path(__file__)  # path to current script
-    sturing_location = (
-        parametrization_path.parent.parent / "Parametrize" / f"sturing_{waterschap}.json"
-    )  # path to the sturing
-    try:
-        sturing = load_model_settings(sturing_location)  # load the waterschap specific sturing
-    except FileNotFoundError:
-        sturing = None
-
-    # create empty columns for the sturing
-    assert ribasim_model.outlet.static.df is not None
-    assert ribasim_model.pump.static.df is not None
-    ribasim_model.outlet.static.df["min_upstream_level"] = np.nan
-    ribasim_model.outlet.static.df["max_downstream_level"] = np.nan
-    ribasim_model.outlet.static.df["max_flow_rate"] = np.nan
-    ribasim_model.outlet.static.df["flow_rate"] = np.nan
-
-    ribasim_model.pump.static.df["min_upstream_level"] = np.nan
-    ribasim_model.pump.static.df["max_downstream_level"] = np.nan
-
-    # make a temp copy to reduce line length, place it later again in the model
-    outlet = ribasim_model.outlet.static.df.copy()
-    pump = ribasim_model.pump.static.df.copy()
-
-    # create 'sturing'-dictionary, if none is provided
-    if sturing is None:
-        keys = outlet["meta_categorie"].unique().tolist() + pump["meta_categorie"].unique().tolist()
-        values = {
-            "upstream_level_offset": afvoer_upstream_offset,
-            "downstream_level_offset": afvoer_downstream_offset,
-            "max_flow_rate": max_flow_rate,
-        }
-        sturing = dict.fromkeys(keys, values)
-
-    # check 'aanvoer'-flagging of outlets
-    if "meta_aanvoer" not in outlet.columns:
-        msg = 'Outlets are missing the "aanvoer"-flag. Please execute the `supply`-based preparations first.'
-        raise KeyError(msg)
-
-    # for each different outlet and pump type, determine the min and max upstream and downstream level
-    for types, sturing_settings in sturing.items():
-        # Extract values for each setting
-        upstream_level_offset = sturing_settings["upstream_level_offset"]
-        downstream_level_offset = sturing_settings["downstream_level_offset"]
-        max_flow_rate = sturing_settings["max_flow_rate"]
-
-        # Update the min_upstream_level and max_downstream_level in the OUTLET dataframe
-        outlet.loc[(outlet.meta_categorie == types) & (~outlet["meta_aanvoer"]), "min_upstream_level"] = (
-            outlet.meta_from_level - upstream_level_offset
-        )
-        outlet.loc[(outlet.meta_categorie == types) & (outlet["meta_aanvoer"]), "min_upstream_level"] = (
-            outlet.meta_from_level - aanvoer_upstream_offset
-        )
-        outlet.loc[(outlet.meta_categorie == types) & (~outlet["meta_aanvoer"]), "max_downstream_level"] = (
-            outlet.meta_to_level + downstream_level_offset
-        )
-        outlet.loc[(outlet.meta_categorie == types) & (outlet["meta_aanvoer"]), "max_downstream_level"] = (
-            outlet.meta_to_level + aanvoer_downstream_offset
-        )
-        outlet.loc[outlet.meta_categorie == types, "flow_rate"] = max_flow_rate
-
-        # Update the min_upstream_level and max_downstream_level in the PUMP dataframe. can be done within the same loop, as the meta_categorie is different for the outlet and pump
-        pump.loc[pump.meta_categorie == types, "min_upstream_level"] = pump.meta_from_level - upstream_level_offset
-        pump.loc[pump.meta_categorie == types, "max_downstream_level"] = pump.meta_to_level + downstream_level_offset
-        pump.loc[pump.meta_categorie == types, "flow_rate"] = max_flow_rate
-
-    # raise warning if there are np.nan in the columns
-    def check_for_nans_in_columns(
-        df: pd.DataFrame, outlet_or_pump: str, columns_to_check: list[str] | None = None
-    ) -> None:
-        columns_to_check = columns_to_check or ["min_upstream_level", "max_downstream_level", "flow_rate"]
-        assert outlet_or_pump in ("outlet", "pump")
-
-        if df[columns_to_check].isnull().values.any():
-            warnings.warn(
-                f"Warning: NaN values found in the following columns of the {outlet_or_pump} dataframe: "
-                f"{', '.join([col for col in columns_to_check if df[col].isnull().any()])}",
-                stacklevel=2,
-            )
-
-    check_for_nans_in_columns(outlet, "outlet")
-    check_for_nans_in_columns(pump, "pump")
-
-    if pump["flow_rate"].isna().any():
-        print("Warning! Some pumps do not have a flow rate yet. Dummy value of 0.1234 m3/s has been taken.")
-        pump["flow_rate"] = pump["flow_rate"].fillna(0.1234)
-
-    outlet.flow_rate = outlet.flow_rate.fillna(25.0)
-    # place the df's back in the ribasim_model
-    ribasim_model.outlet.static.df = outlet
-    ribasim_model.pump.static.df = pump
+    return so.model
 
 
 def set_dynamic_min_upstream_max_downstream(ribasim_model: Model) -> None:
@@ -1093,674 +936,6 @@ def set_dynamic_min_upstream_max_downstream(ribasim_model: Model) -> None:
         df.loc[df["meta_from_node_id"].isin(level_boundary_node_ids), "min_upstream_level"] = -math.inf
         df.loc[df["meta_to_node_id"].isin(level_boundary_node_ids), "max_downstream_level"] = math.inf
         setattr(ribasim_model, structure, data)
-
-
-def add_discrete_control(ribasim_model, waterschap, default_level) -> None:
-    """Add discrete control nodes to the network. The rules are based on the meta_categorie of each node."""
-    # load in the sturing which is defined in the json files
-    sturing = load_model_settings(f"sturing_{waterschap}.json")
-
-    # Remove all Discrete Control nodes and links if its present
-    dc_ids = ribasim_model.discrete_control.node.df.index
-    if len(dc_ids) > 0:
-        ribasim_model.node.df = ribasim_model.node.df.drop(dc_ids)
-    if ribasim_model.discrete_control.condition.df is not None:
-        ribasim_model.discrete_control.condition.df = ribasim_model.discrete_control.condition.df.iloc[0:0]
-        ribasim_model.discrete_control.logic.df = ribasim_model.discrete_control.logic.df.iloc[0:0]
-        ribasim_model.discrete_control.variable.df = ribasim_model.discrete_control.variable.df.iloc[0:0]
-        ribasim_model.link.df = ribasim_model.link.df.loc[ribasim_model.link.df.link_type != "control"]
-
-    # start assigning sturing to outlets/weirs
-    # find the nodes to change
-    inlaat_boezem_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Inlaat boezem, stuw", "node_id"
-    ]
-    uitlaat_boezem_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Uitlaat boezem, stuw", "node_id"
-    ]
-    reguliere_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Reguliere stuw", "node_id"
-    ]
-    inlaat_buitenwater_peilgebied_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Inlaat buitenwater peilgebied, stuw", "node_id"
-    ]
-    uitlaat_buitenwater_peilgebied_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Uitlaat buitenwater peilgebied, stuw", "node_id"
-    ]
-    boezem_boezem_stuw = ribasim_model.outlet.static.df.loc[
-        ribasim_model.outlet.static.df.meta_categorie == "Boezem boezem, stuw", "node_id"
-    ]
-
-    # assign the sturing for the weirs/outlets.
-    nodes_to_control_list_stuw = [
-        inlaat_boezem_stuw,
-        uitlaat_boezem_stuw,
-        reguliere_stuw,
-        inlaat_buitenwater_peilgebied_stuw,
-        uitlaat_buitenwater_peilgebied_stuw,
-        boezem_boezem_stuw,
-    ]
-
-    category_list_stuw = [
-        "Inlaat boezem, stuw",
-        "Uitlaat boezem, stuw",
-        "Reguliere stuw",
-        "Inlaat buitenwater peilgebied, stuw",
-        "Uitlaat buitenwater peilgebied, stuw",
-        "Boezem boezem, stuw",
-    ]
-
-    # fill the discrete control. Do this table by tables, where the condition table is determined by the meta_categorie
-    for nodes_to_control, category in zip(nodes_to_control_list_stuw, category_list_stuw, strict=True):
-        if len(nodes_to_control) > 0:
-            print(f"Sturing has been added for the category {category}")
-            add_discrete_control_partswise(
-                ribasim_model=ribasim_model,
-                nodes_to_control=nodes_to_control,
-                category=category,
-                sturing=sturing,
-                default_level=default_level,
-            )
-        else:
-            print(f"No stuwen are found in the category of {category}")
-
-    # repeat for the pumps
-    # find the nodes to change
-    inlaat_boezem_gemaal = ribasim_model.pump.static.df.loc[
-        ribasim_model.pump.static.df.meta_categorie == "Inlaat boezem, gemaal", "node_id"
-    ]
-    uitlaat_boezem_gemaal = ribasim_model.pump.static.df.loc[
-        ribasim_model.pump.static.df.meta_categorie == "Uitlaat boezem, gemaal", "node_id"
-    ]
-
-    regulier_gemaal_afvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Regulier gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 0)
-        ),
-        "node_id",
-    ]
-    regulier_gemaal_aanvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Regulier gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 1)
-        ),
-        "node_id",
-    ]
-
-    uitlaat_buitenwater_peilgebied_gemaal_afvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Uitlaat buitenwater peilgebied, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 0)
-        ),
-        "node_id",
-    ]
-    uitlaat_buitenwater_peilgebied_gemaal_aanvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Uitlaat buitenwater peilgebied, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 1)
-        ),
-        "node_id",
-    ]
-
-    inlaat_buitenwater_peilgebied_gemaal_afvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Inlaat buitenwater peilgebied, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 0)
-        ),
-        "node_id",
-    ]
-    inlaat_buitenwater_peilgebied_gemaal_aanvoer = ribasim_model.pump.static.df.loc[
-        (
-            (ribasim_model.pump.static.df.meta_categorie == "Inlaat buitenwater peilgebied, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 1)
-        ),
-        "node_id",
-    ]
-
-    boezem_boezem_gemaal_afvoer = ribasim_model.outlet.static.df.loc[
-        (
-            (ribasim_model.outlet.static.df.meta_categorie == "Boezem boezem, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 0)
-        ),
-        "node_id",
-    ]
-    boezem_boezem_gemaal_aanvoer = ribasim_model.outlet.static.df.loc[
-        (
-            (ribasim_model.outlet.static.df.meta_categorie == "Boezem boezem, gemaal")
-            & (ribasim_model.pump.static.df.meta_func_afvoer != 1)
-        ),
-        "node_id",
-    ]
-
-    # assign the sturing for the gemalen/pumps.
-    nodes_to_control_list_gemaal = [
-        inlaat_boezem_gemaal,
-        uitlaat_boezem_gemaal,
-        regulier_gemaal_afvoer,
-        regulier_gemaal_aanvoer,
-        uitlaat_buitenwater_peilgebied_gemaal_afvoer,
-        uitlaat_buitenwater_peilgebied_gemaal_aanvoer,
-        inlaat_buitenwater_peilgebied_gemaal_afvoer,  #
-        inlaat_buitenwater_peilgebied_gemaal_aanvoer,  #
-        boezem_boezem_gemaal_afvoer,
-        boezem_boezem_gemaal_aanvoer,
-    ]
-
-    category_list_gemaal = [
-        "Inlaat boezem, gemaal",
-        "Uitlaat boezem, gemaal",
-        "Regulier afvoer gemaal",
-        "Regulier aanvoer gemaal",
-        "Uitlaat buitenwater peilgebied, afvoer gemaal",
-        "Uitlaat buitenwater peilgebied, aanvoer gemaal",
-        "Inlaat buitenwater peilgebied, afvoer gemaal",  #
-        "Inlaat buitenwater peilgebied, aanvoer gemaal",  #
-        "Boezem boezem, afvoer gemaal",
-        "Boezem boezem, aanvoer gemaal",
-    ]
-
-    # fill the discrete control. Do this table by tables, where the condition table is determined by the meta_categorie
-    for nodes_to_control, category in zip(nodes_to_control_list_gemaal, category_list_gemaal, strict=True):
-        if len(nodes_to_control) > 0:
-            print(f"Sturing has been added for the category {category}")
-            add_discrete_control_partswise(
-                ribasim_model=ribasim_model,
-                nodes_to_control=nodes_to_control,
-                category=category,
-                sturing=sturing,
-                default_level=default_level,
-            )
-        else:
-            print(f"No gemalen are found in the category of {category}")
-
-    # # fill the discrete control. Do this table by tables, where the condition table is determined by the meta_categorie. Start with the outlets/stuwen
-    # add_discrete_control_partswise(
-    #     ribasim_model=ribasim_model,
-    #     nodes_to_control=inlaat_boezem_stuw,
-    #     category='Inlaat boezem, stuw',
-    #     sturing = sturing,
-    #     default_level = default_level)
-
-    # many duplicate values have been created. Discard those.
-    # ribasim_model.outlet.static.df = ribasim_model.outlet.static.df.drop_duplicates().reset_index(drop=True)
-    # ribasim_model.pump.static.df = ribasim_model.pump.static.df.drop_duplicates().reset_index(drop=True)
-
-    # a DC node occures twice in the table of teh nodes at case of AGV, while this node is not present at all in the DC tables. REmove it
-    DC_nodes = pd.concat(
-        [
-            ribasim_model.discrete_control.logic.df.node_id,
-            ribasim_model.discrete_control.variable.df.node_id,
-            ribasim_model.discrete_control.condition.df.node_id,
-        ]
-    )
-
-    DC_nodes = DC_nodes.drop_duplicates().reset_index(drop=True)
-
-    # add meta_downstream to the DC variable
-    ribasim_model.discrete_control.variable.df["meta_downstream"] = ribasim_model.discrete_control.variable.df.merge(
-        right=ribasim_model.discrete_control.condition.df,
-        left_on=["compound_variable_id", "listen_node_id"],
-        right_on=["compound_variable_id", "meta_listen_node_id"],
-        how="left",
-    )[["meta_downstream"]]
-
-    dc_all_ids = ribasim_model.discrete_control.node.df.index
-    keep_ids = dc_all_ids[dc_all_ids.isin(DC_nodes.values)]
-    ribasim_model.node.df = ribasim_model.node.df.drop(dc_all_ids.difference(keep_ids))
-    ribasim_model.discrete_control.condition.df = (
-        ribasim_model.discrete_control.condition.df.drop_duplicates()
-        .sort_values(by=["node_id", "meta_downstream"])
-        .reset_index(drop=True)
-    )
-    ribasim_model.discrete_control.variable.df = (
-        ribasim_model.discrete_control.variable.df.drop_duplicates()
-        .sort_values(by=["node_id", "meta_downstream"])
-        .reset_index(drop=True)
-    )
-    ribasim_model.discrete_control.logic.df = (
-        ribasim_model.discrete_control.logic.df.drop_duplicates()
-        .sort_values(by=["node_id", "truth_state"])
-        .reset_index(drop=True)
-    )
-
-    return
-
-
-def add_discrete_control_partswise(ribasim_model, nodes_to_control, category, sturing, default_level) -> None:
-    # define the sturing parameters in variables
-    upstream_level_offset = sturing[category]["upstream_level_offset"]
-    truth_state = sturing[category]["truth_state"]
-    control_state = sturing[category]["control_state"]
-    flow_rate_block = sturing[category]["flow_rate_block"]
-    flow_rate_pass = sturing[category]["flow_rate_pass"]
-    node_type = sturing[category]["node_type"]
-
-    ### node ####################################################
-    # add the discrete control .node table. The node_ids are the same as the node_id of the outlet/pump, but 80.000 is added
-    DC_nodes = pd.DataFrame()
-    DC_nodes["node_id"] = nodes_to_control.astype(int) + 80000
-
-    # trace back the node_id which the DiscreteControl controls, including the compoun_variable_id which is set the same as the node_id
-    DC_nodes["meta_control_node_id"] = nodes_to_control
-    DC_nodes["meta_compound_variable_id"] = DC_nodes["node_id"]
-    DC_nodes["node_type"] = "DiscreteControl"
-    DC_nodes = DC_nodes.sort_values(by="node_id").reset_index(drop=True)
-
-    # retrieve the geometries of the DiscreteControl. Put it at the same location, so they may be stored in either the Outlets or the Pumps, so check both    if
-    if node_type == "outlet" or node_type == "Outlet":
-        DC_nodes["geometry"] = DC_nodes.merge(
-            right=ribasim_model.outlet.node.df[["node_id", "geometry"]],
-            left_on="meta_control_node_id",
-            right_on="node_id",
-            how="left",
-        )["geometry"]
-    elif node_type == "pump" or node_type == "Pump":
-        DC_nodes["geometry"] = DC_nodes.merge(
-            right=ribasim_model.pump.node.df[["node_id", "geometry"]],
-            left_on="meta_control_node_id",
-            right_on="node_id",
-            how="left",
-        )["geometry"]
-
-    DC_nodes = DC_nodes[["node_id", "node_type", "meta_control_node_id", "meta_compound_variable_id", "geometry"]]
-
-    # concat the DC_nodes to the ribasim model
-    DC_nodes_indexed = DC_nodes.set_index("node_id")
-    ribasim_model.node.df = pd.concat([ribasim_model.node.df, DC_nodes_indexed[["node_type", "geometry"]]])
-
-    ### node OUTLET static ###
-    if node_type == "outlet" or node_type == "Outlet":
-        # df when water is blocked
-        outlet_static_block = ribasim_model.outlet.static.df.copy()
-        outlet_static_block["control_state"] = "block"
-        outlet_static_block["flow_rate"] = flow_rate_block
-        outlet_static_block["meta_min_crest_level"] = (
-            np.nan
-        )  # min crest level is redundant, as control is defined for both upstream as well as downstream levels
-
-        # df when water is passed
-        outlet_static_pass = ribasim_model.outlet.static.df.copy()
-        outlet_static_pass["control_state"] = "pass"
-        outlet_static_pass["flow_rate"] = flow_rate_pass
-        outlet_static_pass["meta_min_crest_level"] = (
-            np.nan
-        )  # min crest level is redundant, as control is defined for both upstream as well as downstream levels
-
-        outlet_static = (
-            pd.concat([outlet_static_block, outlet_static_pass])
-            .sort_values(by=["node_id", "control_state"])
-            .reset_index(drop=True)
-        )
-        ribasim_model.outlet.static.df = outlet_static
-
-    ### node PUMP static ###
-    if node_type == "pump" or node_type == "Pump":
-        # df when water is blocked
-        pump_static_block = ribasim_model.pump.static.df.copy()
-        pump_static_block["control_state"] = "block"
-        pump_static_block["flow_rate"] = flow_rate_block
-
-        # df when water is passed
-        pump_static_pass = ribasim_model.pump.static.df.copy()
-        pump_static_pass["control_state"] = "pass"
-        pump_static_pass["flow_rate"] = flow_rate_pass
-
-        pump_static = (
-            pd.concat([pump_static_block, pump_static_pass])
-            .sort_values(by=["node_id", "control_state"])
-            .reset_index(drop=True)
-        )
-        ribasim_model.pump.static.df = pump_static
-
-    ### condition ####################################################
-    # create the DiscreteControl condition table
-    DC_condition_us = pd.DataFrame()
-    DC_condition_us["node_id"] = ribasim_model.discrete_control.node.df["node_id"]
-    DC_condition_us["meta_control_node_id"] = ribasim_model.discrete_control.node.df["meta_control_node_id"]
-    DC_condition_us["compound_variable_id"] = ribasim_model.discrete_control.node.df["meta_compound_variable_id"]
-    DC_condition_ds = DC_condition_us.copy(deep=True)
-
-    # find the greather_than value by looking the corresponding UPstream basin up in the link table
-    basin_to_control_node_us = ribasim_model.link.df.loc[
-        ribasim_model.link.df.to_node_id.isin(nodes_to_control.values)
-    ]  # ['from_node_id']
-    basin_to_control_node_us = basin_to_control_node_us.merge(
-        right=ribasim_model.basin.state.df, left_on="from_node_id", right_on="node_id", how="left"
-    )[["to_node_id", "to_node_type", "level", "from_node_id", "from_node_type"]]
-    basin_to_control_node_us["meta_to_control_node_id"] = basin_to_control_node_us["to_node_id"]
-    basin_to_control_node_us["meta_to_control_node_type"] = basin_to_control_node_us["to_node_type"]
-
-    DC_condition_us = DC_condition_us.merge(
-        right=basin_to_control_node_us, left_on="meta_control_node_id", right_on="to_node_id"
-    )
-    DC_condition_us["level"] -= upstream_level_offset
-
-    # formatting
-    DC_condition_us = DC_condition_us.rename(
-        columns={
-            "level": "threshold_high",
-            "from_node_id": "meta_listen_node_id",
-            "from_node_type": "meta_listen_node_type",
-        }
-    )
-    DC_condition_us = DC_condition_us[
-        [
-            "node_id",
-            "compound_variable_id",
-            "threshold_high",
-            "meta_listen_node_id",
-            "meta_listen_node_type",
-            "meta_to_control_node_id",
-            "meta_to_control_node_type",
-        ]
-    ]
-    DC_condition_us["meta_downstream"] = 0  # add a column to sort it later on
-
-    # for each row, there is (incorrectly) another row added where the listen node is the DiscreteControl. This should not be the case. Remove it
-    DC_condition_us = DC_condition_us.loc[DC_condition_us.meta_listen_node_type != "DiscreteControl"]
-
-    # the upstream node which is listened to is found. Now, find the downstream listen node.
-    # basically repeat the same lines as above
-    basin_to_control_node_ds = ribasim_model.link.df.loc[
-        ribasim_model.link.df.from_node_id.isin(nodes_to_control.values)
-    ]
-    basin_to_control_node_ds = basin_to_control_node_ds.merge(
-        right=ribasim_model.basin.state.df, left_on="to_node_id", right_on="node_id", how="left"
-    )[["from_node_id", "from_node_type", "level", "to_node_id", "to_node_type"]]
-
-    DC_condition_ds = DC_condition_ds.merge(
-        right=basin_to_control_node_ds, left_on="meta_control_node_id", right_on="from_node_id"
-    )
-    DC_condition_ds["level"] -= upstream_level_offset
-
-    # formatting
-    DC_condition_ds = DC_condition_ds.rename(
-        columns={
-            "level": "threshold_high",
-            "to_node_id": "meta_listen_node_id",
-            "to_node_type": "meta_listen_node_type",
-        }
-    )
-    DC_condition_ds = DC_condition_ds[
-        ["node_id", "compound_variable_id", "threshold_high", "meta_listen_node_id", "meta_listen_node_type"]
-    ]
-    DC_condition_ds["meta_downstream"] = 1  # add a column to sort it later on
-
-    # add some more columns so the downstream table matches the upstream table. Not sure why this is not created
-    DC_condition_ds["meta_to_control_node_id"] = DC_condition_ds.merge(
-        right=DC_condition_us, on="compound_variable_id", how="left"
-    )["meta_to_control_node_id"]
-    DC_condition_ds["meta_to_control_node_type"] = DC_condition_ds.merge(
-        right=DC_condition_us, on="compound_variable_id", how="left"
-    )["meta_to_control_node_type"]
-
-    # concat the upstream and the downstream condition table
-    DC_condition = pd.concat([DC_condition_us, DC_condition_ds])
-
-    # every basin should have a target level by this part of the code. However, LevelBoundaries may not. Implement it
-    DC_condition["threshold_high"] = DC_condition["threshold_high"].fillna(value=default_level)
-    half_threshold_range = DEFAULT_LEVEL_THRESHOLD_RANGE / 2
-    DC_condition["threshold_low"] = DC_condition["threshold_high"] - half_threshold_range
-    DC_condition["threshold_high"] += half_threshold_range
-
-    # concat the entire DC_condition to the ribasim model
-    ribasim_model.discrete_control.condition.df = pd.concat([ribasim_model.discrete_control.condition.df, DC_condition])
-    ribasim_model.discrete_control.condition.df = ribasim_model.discrete_control.condition.df.sort_values(
-        by=["node_id", "meta_downstream"]
-    ).reset_index(drop=True)
-
-    ### logic ####################################################
-    DC_logic = pd.DataFrame()
-    for i in range(len(truth_state)):
-        DC_logic_temp = DC_condition.copy()[["node_id"]].drop_duplicates()
-        DC_logic_temp["truth_state"] = truth_state[i]
-        DC_logic_temp["control_state"] = control_state[i]
-
-        DC_logic = pd.concat([DC_logic, DC_logic_temp])
-
-    # concat the DC_condition to the ribasim model
-    ribasim_model.discrete_control.logic.df = pd.concat([ribasim_model.discrete_control.logic.df, DC_logic])
-    ribasim_model.discrete_control.logic.df = ribasim_model.discrete_control.logic.df.sort_values(
-        by=["node_id", "truth_state"]
-    ).reset_index(drop=True)
-
-    ### variable ####################################################
-    DC_variable = DC_condition.copy()[
-        ["node_id", "compound_variable_id", "meta_listen_node_id", "meta_listen_node_type"]
-    ]
-    DC_variable = DC_variable.rename(
-        columns={"meta_listen_node_id": "listen_node_id", "meta_listen_node_type": "listen_node_type"}
-    )
-    DC_variable["variable"] = "level"
-
-    # concat the DC_variable to the ribasim model
-    ribasim_model.discrete_control.variable.df = pd.concat([ribasim_model.discrete_control.variable.df, DC_variable])
-    ribasim_model.discrete_control.variable.df = ribasim_model.discrete_control.variable.df.sort_values(
-        by=["node_id", "listen_node_id"]
-    ).reset_index(drop=True)
-
-    ### link ####################################################
-    DC_link = DC_condition.copy()[["node_id", "meta_to_control_node_id", "meta_to_control_node_type"]]
-
-    # as the DC listens to both the upstream as well as the downstream nodes, it contains twice the node_ids. Only select one.
-    DC_link = DC_link.drop_duplicates(subset="node_id")
-    DC_link = DC_link.rename(
-        columns={
-            "node_id": "from_node_id",
-            "meta_to_control_node_id": "to_node_id",
-            "meta_to_control_node_type": "to_node_type",
-        }
-    )
-
-    # DC_link['to_node_type'] = ribasim_model.link.df.loc[ribasim_model.link.df.to_node_id == DC_link.node_id, 'to_node_type']
-    DC_link["from_node_type"] = "DiscreteControl"
-    DC_link["link_type"] = "control"
-    DC_link["meta_categorie"] = "DC_control"
-
-    # retrieve the FROM geometry from the DC_nodes. The TO is the same, as the DiscreteControl is on the same location
-    DC_link["from_coord"] = DC_nodes["geometry"]
-    DC_link["to_coord"] = DC_nodes["geometry"]
-
-    DC_link["geometry"] = pd.Series(
-        [
-            LineString([from_coord, to_coord])
-            for from_coord, to_coord in zip(DC_link["from_coord"], DC_link["to_coord"], strict=True)
-        ],
-        index=DC_link.index,
-    )
-
-    DC_link = DC_link[
-        ["from_node_id", "from_node_type", "to_node_id", "to_node_type", "link_type", "meta_categorie", "geometry"]
-    ]
-    ribasim_model.link.df = pd.concat([ribasim_model.link.df, DC_link]).reset_index(drop=True)
-
-
-def add_continuous_control_node(
-    ribasim_model: Model, connection_node: ribasim.geometry.link.NodeData, listen_nodes: list[int], **kwargs
-) -> ribasim.geometry.node.NodeData:
-    """Add a continuous control node to `Pump`-/`Outlet`-nodes that are for both 'aanvoer' and 'afvoer'.
-
-    :param ribasim_model: Ribasim model
-    :param connection_node: `Pump`-/`Outlet`-node with dual 'sturing'
-    :param listen_nodes: up- and downstream nodes to "listen to"
-
-    :key dx: spatial distance between `connection_node` and continuous control node (x-direction), defaults to 0
-    :key dy: spatial distance between `connection_node` and continuous control node (y-direction), defaults to 0
-    :key capacity: capacity of controlled output, defaults to 20
-    :key control_variable: variable of controlled output, defaults to 'flow_rate'
-    :key listen_targets: target variable values of the `listen_nodes`, defaults to None
-    :key listen_variable: variable of listened to input, defaults to 'level'
-    :key node_id_raiser: node-ID of `ContinuousControl`-node is based on node-ID of `connection_node` as follows:
-        `continuous_control_node.node_id = connection_node.node_id + node_id_raiser`
-        defaults to 10000
-    :key numerical_tolerance: listened to input at which full capacity is reached, defaults to 0.01
-    :key weights: weights of `listen_nodes` to determine control, defaults to [1, -1]
-
-    :type ribasim_model: Model
-    :type connection_node: ribasim.geometry.link.NodeData
-    :type listen_nodes: list[int]
-    :type dx: float, optional
-    :type dy: float, optional
-    :type capacity: float, optional
-    :type control_variable: str, optional
-    :type listen_targets: list[float], optional
-    :type listen_variable: str, optional
-    :type node_id_raiser: int, optional
-    :type numerical_tolerance: float, optional
-    :type weights: list[float], optional
-
-    :raise AssertionError: if `control_variable` is unknown
-    :raise AssertionError: if `listen_variable` is unknown
-    :raise AssertionError: if lengths of `listen_nodes`, `weights` and `listen_targets` are not 2
-
-    :return: continuous control node
-    :rtype: ribasim.geometry.node.NodeData
-    """
-    # optional arguments
-    dx: float = kwargs.get("dx", 0)
-    dy: float = kwargs.get("dy", 0)
-    capacity: float = kwargs.get("capacity", 20)
-    control_variable: str = kwargs.get("control_variable", "flow_rate")
-    listen_targets: list[float] | None = kwargs.get("listen_targets")
-    listen_variable: str = kwargs.get("listen_variable", "level")
-    node_id_raiser: int = kwargs.get("node_id_raiser", 10000)
-    numerical_tolerance: float = kwargs.get("numerical_tolerance", 0.01)
-    weights: list[float] = kwargs.get("weights", [1, -1])
-
-    # input validation
-    VARIABLES = "level", "flow_rate"
-    assert control_variable in VARIABLES, f"`control_variable` must be in {VARIABLES}, {control_variable} given."
-    assert listen_variable in VARIABLES, f"`listen_variable` must be in {VARIABLES}, {listen_variable} given."
-    assert len(listen_nodes) == len(weights) == 2, (
-        f"Continuous control node requires two `listen_nodes` ({len(listen_nodes)}) and two `weights` ({len(weights)})"
-    )
-
-    # get listen targets
-    if listen_targets is None:
-        assert ribasim_model.basin.area.df is not None
-        try:
-            listen_targets = [
-                float(
-                    ribasim_model.basin.area.df.loc[
-                        ribasim_model.basin.area.df["node_id"] == i, "meta_streefpeil"
-                    ].values[0]
-                )
-                for i in listen_nodes
-            ]
-        except IndexError:
-            listen_targets = []
-            node_types = [cast(str, ribasim_model.node.df.loc[i, "node_type"]) for i in listen_nodes]
-            for i, t in zip(listen_nodes, node_types, strict=True):
-                match t.lower():
-                    case "basin":
-                        value = ribasim_model.basin.area.df.loc[
-                            ribasim_model.basin.area.df["node_id"] == i, "meta_streefpeil"
-                        ]
-                    case "levelboundary":
-                        assert ribasim_model.level_boundary.static.df is not None
-                        value = ribasim_model.level_boundary.static.df.loc[
-                            ribasim_model.level_boundary.static.df["node_id"] == i, "level"
-                        ]
-                    case _:
-                        msg = (
-                            f"Unknown node-type ({t.lower()}) for implementation of `ContinuousControl`-node for "
-                            f"{connection_node.node_type} #{connection_node.node_id}."
-                        )
-                        raise NotImplementedError(msg) from None
-
-                listen_targets.append(float(value.values[0]))
-
-    assert len(listen_targets) == 2, (
-        f"Continuous control node requires two `listen_targets` ({len(listen_targets)}) "
-        f"corresponding to the number of `listen_nodes` ({len(listen_nodes)})"
-    )
-
-    # set ON-switch for continuous control node
-    margin = 2 * numerical_tolerance
-    on_switch = sum(t * w for t, w in zip(listen_targets, weights, strict=True))
-
-    # add continuous control
-    point = connection_node.geometry
-    node_id = connection_node.node_id + node_id_raiser
-    continuous_control_node = ribasim_model.continuous_control.add(
-        ribasim.Node(node_id=node_id, geometry=shapely.Point(point.x + dx, point.y + dy)),
-        [
-            continuous_control.Variable(
-                listen_node_id=listen_nodes,
-                weight=weights,
-                variable=listen_variable,
-            ),
-            continuous_control.Function(
-                input=[on_switch - margin, on_switch, on_switch + numerical_tolerance, on_switch + margin],
-                output=[0, 0, capacity, capacity],
-                controlled_variable=control_variable,
-            ),
-        ],
-    )
-
-    # update connection node
-    static_table = getattr(ribasim_model, connection_node.node_type.lower()).static.df
-    static_table.loc[static_table["node_id"] == connection_node.node_id, "min_upstream_level"] = -math.inf
-    static_table.loc[static_table["node_id"] == connection_node.node_id, "max_downstream_level"] = math.inf
-
-    # add control link
-    ribasim_model.link.add(continuous_control_node, connection_node)
-
-    # return control node
-    return continuous_control_node
-
-
-def add_continuous_control(ribasim_model: Model, **kwargs) -> None:
-    # optional arguments
-    apply_on_outlets: bool = kwargs.pop("apply_on_outlets", True)
-    apply_on_pumps: bool = kwargs.pop("apply_on_pumps", True)
-
-    assert ribasim_model.basin.state.df is not None
-
-    # collect nodes that are part of the 'hoofdwatersysteem'
-    main_water_system_node_ids = ribasim_model.basin.state.df.loc[
-        ribasim_model.basin.state.df["meta_categorie"] == "hoofdwater", "node_id"
-    ].to_list()
-    level_boundaries = ribasim_model.level_boundary.node.df.index.to_list()
-
-    # add continuous control nodes to outlets
-    if apply_on_outlets:
-        assert ribasim_model.outlet.static.df is not None
-        outlet = ribasim_model.outlet.static.df.copy()
-        selection = outlet[
-            outlet["meta_aanvoer"].astype(bool)  # make sure this is boolean and not int
-            & (
-                (~outlet["meta_from_node_id"].isin(main_water_system_node_ids))
-                | (
-                    outlet["meta_from_node_id"].isin(main_water_system_node_ids)
-                    & outlet["meta_to_node_id"].isin(main_water_system_node_ids)
-                )
-            )
-            & (~outlet["meta_from_node_id"].isin(level_boundaries) & ~outlet["meta_to_node_id"].isin(level_boundaries))
-        ]
-        for node_id, from_node_id, to_node_id in zip(
-            selection["node_id"], selection["meta_from_node_id"], selection["meta_to_node_id"], strict=True
-        ):
-            add_continuous_control_node(
-                ribasim_model, ribasim_model.outlet[node_id], [from_node_id, to_node_id], **kwargs
-            )
-
-    # add continuous control nodes to pumps
-    if apply_on_pumps:
-        assert ribasim_model.pump.static.df is not None
-        pump = ribasim_model.pump.static.df.copy()
-        selection = pump[
-            (pump["meta_func_aanvoer"] == 1)
-            & (pump["meta_func_afvoer"] == 1)
-            & (~pump["meta_from_node_id"].isin(level_boundaries) & ~pump["meta_to_node_id"].isin(level_boundaries))
-        ]
-        for node_id, from_node_id, to_node_id in zip(
-            selection["node_id"], selection["meta_from_node_id"], selection["meta_to_node_id"], strict=True
-        ):
-            add_continuous_control_node(
-                ribasim_model, ribasim_model.pump[node_id], [from_node_id, to_node_id], **kwargs
-            )
 
 
 def clean_tables(ribasim_model: Model, waterschap: str) -> None:

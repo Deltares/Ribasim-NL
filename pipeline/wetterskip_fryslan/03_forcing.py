@@ -96,12 +96,9 @@ ribasim_param.set_aanvoer_flags(
     aanvoergebieden,
     processor,
     outlet_aanvoer_on=outlet_aanvoer_on,
-    aanvoer_enabled=True,
 )
 categorize_nodes(ribasim_model, supply_outlets=False)
 
-# ribasim_param.determine_min_upstream_max_downstream_levels(ribasim_model, waterschap)
-# ribasim_param.add_continuous_control(ribasim_model, dy=-50)
 
 # remove non-free flowing outlets (which flow against gravity) based on the difference in streefpeil and the threshold
 ribasim_model = ribasim_param.remove_non_free_flowing_outlets(
@@ -302,16 +299,19 @@ for node_id, name, points, kwargs in BOEZEM_CONTROLS:
         ribasim_model, node_id, PIKMEER_BASIN, level=levels, flow_rate=flow_rates, name=name, **kwargs
     )
 
-# The inlets from the IJsselmeer have no name in the source data, see https://github.com/Deltares/Ribasim-NL/issues/1010
-INLET_NAMES = {
+# The inlets from the IJsselmeer have no name in the source data, see https://github.com/Deltares/Ribasim-NL/issues/1010,
+# nor the drains at the Dokkumer Nieuwe Zijlen added by the feedback, see #824
+STRUCTURE_NAMES = {
     n("ow:OAF-F1021304"): "Hindeloopen",
     n("ow:OAF-F1021392"): "Inlaat Tacozijl",
     n("ow:KDU0011599"): "Makkum-inlaat Suderseewei",
     n("loc:156038,563082"): "Sluis Makkum",
     n("loc:174961,539814"): "Inlaat Teroelsterkolk",
     n("loc:153406,543502"): "Inlaat Johan Friso sluis",
+    n("loc:206421,592530"): "Dokkumer Nieuwe Zijlen schutsluis",
+    n("loc:206360,592679"): "Dokkumer Nieuwe Zijlen stuw",
 }
-for node_id, name in INLET_NAMES.items():
+for node_id, name in STRUCTURE_NAMES.items():
     node_type = ribasim_model.get_node_type(node_id)
     assert node_type == "Outlet", f"Expected Outlet {node_id} for {name}, got {node_type}"
     ribasim_model.node.df.loc[node_id, "name"] = name
