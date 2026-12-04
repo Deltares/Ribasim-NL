@@ -80,9 +80,7 @@ keep_model_supply_basins(processor, ribasim_model)
 basin_ids = set(ribasim_model.basin.node.df.index)
 basin_aanvoer_off = tuple(node_id for node_id in basin_aanvoer_off if node_id in basin_ids)
 
-ribasim_param.set_aanvoer_flags(
-    ribasim_model, str(aanvoer_path), processor, aanvoer_enabled=True, basin_aanvoer_off=basin_aanvoer_off
-)
+ribasim_param.set_aanvoer_flags(ribasim_model, str(aanvoer_path), processor, basin_aanvoer_off=basin_aanvoer_off)
 categorize_nodes(ribasim_model)
 
 # remove defying-gravity-outlets
