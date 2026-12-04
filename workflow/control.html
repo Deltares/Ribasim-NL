@@ -435,7 +435,7 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="capacities" class="level2">
 <h2 class="anchored" data-anchor-id="capacities">Capacities</h2>
-<p>The capacity of a node is its <code>max_flow_rate</code>. In the gravity controlled models it comes from the reviewed <code>static_data.xlsx</code>, with <code>flow_rate_mm_per_day</code> as the default by node type and function, and <code>flow_rate</code> is often higher, so <code>max_flow_rate</code> decides. The level controlled models set the unknown capacities from the area they drain or supply, and their <code>flow_rate</code> to the same value, see <a href="../workflow/design-capacities.html">design capacities</a>.</p>
+<p>The capacity of a node is its <code>max_flow_rate</code>. In the gravity controlled models, a Pump has the capacity of its pumping station in the <a href="../dev/gkw-hydamo.html">GKW-HyDAMO package</a>. The other capacities come from the reviewed <code>static_data.xlsx</code>, with <code>flow_rate_mm_per_day</code> as the default by node type and function, and <code>flow_rate</code> is often higher, so <code>max_flow_rate</code> decides. The level controlled models set the unknown capacities from the area they drain or supply, and their <code>flow_rate</code> to the same value, see <a href="../workflow/design-capacities.html">design capacities</a>.</p>
 
 
 </section>
