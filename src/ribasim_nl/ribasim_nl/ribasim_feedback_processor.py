@@ -127,7 +127,8 @@ class RibasimFeedbackProcessor:
         self.setup_logging()
 
         try:
-            for index, row in self.df.iterrows():
+            for position in range(len(self.df)):
+                index, row = self.df.index[position], self.df.iloc[position]
                 logger.info(f"Processing row: {cast(int, index) + 7}")
                 try:
                     if row["Actie"] == "Verwijderen":
@@ -388,14 +389,14 @@ class RibasimFeedbackProcessor:
                 (self.model.link.df["from_node_id"] == node_id) | (self.model.link.df["to_node_id"] == node_id)
             ]
 
-            for idx, link_row in rows_to_update.iterrows():
-                if link_row["to_node_id"] == node_id:
+            for link_row in rows_to_update.itertuples():
+                if link_row.to_node_id == node_id:
                     # Update the meta_node_type for the to_node
-                    self.model.link.df.at[idx, "meta_to_node_type"] = key
+                    self.model.link.df.at[link_row.Index, "meta_to_node_type"] = key
 
-                if link_row["from_node_id"] == node_id:
+                if link_row.from_node_id == node_id:
                     # Update the meta_node_type for the from_node
-                    self.model.link.df.at[idx, "meta_from_node_type"] = key
+                    self.model.link.df.at[link_row.Index, "meta_from_node_type"] = key
 
             logger.info(f"Successfully updated meta_node_type for links related to Node ID: {node_id}")
 

@@ -295,14 +295,16 @@ class _NetworkAggregator:
         paths: list[_ContractedPath] = []
         grouped_ids = set(self.groups.basin_to_group.index)
 
-        for link_id, link in self.link_df.iterrows():
-            if link.from_node_id in grouped_ids and link.to_node_id in grouped_ids:
-                integer_link_id = int(cast(Any, link_id))
+        for link_id, from_node_id, to_node_id in zip(
+            self.link_df.index, self.link_df["from_node_id"], self.link_df["to_node_id"], strict=True
+        ):
+            if from_node_id in grouped_ids and to_node_id in grouped_ids:
+                integer_link_id = int(link_id)
                 paths.append(
                     _ContractedPath(
                         None,
-                        int(link.from_node_id),
-                        int(link.to_node_id),
+                        int(from_node_id),
+                        int(to_node_id),
                         integer_link_id,
                         (integer_link_id,),
                     )
@@ -501,12 +503,12 @@ def _separate_parallel_group_links(
     group_node_ids: set[int],
 ) -> None:
     endpoint_pairs: dict[tuple[int, int], list[int]] = {}
-    for link_id, link in links.iterrows():
-        from_id = int(link.from_node_id)
-        to_id = int(link.to_node_id)
+    for link_id, from_node_id, to_node_id in zip(links.index, links["from_node_id"], links["to_node_id"], strict=True):
+        from_id = int(from_node_id)
+        to_id = int(to_node_id)
         if from_id in group_node_ids and to_id in group_node_ids:
             endpoint_pair = (min(from_id, to_id), max(from_id, to_id))
-            endpoint_pairs.setdefault(endpoint_pair, []).append(int(cast(Any, link_id)))
+            endpoint_pairs.setdefault(endpoint_pair, []).append(int(link_id))
 
     dynamic_links = cast(Any, links)
     for (first_id, second_id), link_ids in endpoint_pairs.items():
@@ -577,20 +579,22 @@ def _build_output_network(
     dynamic_links = cast(Any, links)
     dynamic_nodes = cast(Any, node_df)
     source_link_ids: list[tuple[int, ...]] = [(int(link_id),) for link_id in links.index]
-    for link_id, link in links.iterrows():
-        original_from = int(link.from_node_id)
-        original_to = int(link.to_node_id)
+    for link_id, from_node_id, to_node_id, geometry in zip(
+        links.index, links["from_node_id"], links["to_node_id"], links["geometry"], strict=True
+    ):
+        original_from = int(from_node_id)
+        original_to = int(to_node_id)
         from_id = node_to_output_id.get(original_from, original_from)
         to_id = node_to_output_id.get(original_to, original_to)
         dynamic_links.at[link_id, "from_node_id"] = from_id
         dynamic_links.at[link_id, "to_node_id"] = to_id
         if from_id != original_from:
             dynamic_links.at[link_id, "geometry"] = _move_line_endpoint(
-                link.geometry, dynamic_nodes.at[from_id, "geometry"], start=True
+                geometry, dynamic_nodes.at[from_id, "geometry"], start=True
             )
         if to_id != original_to:
             dynamic_links.at[link_id, "geometry"] = _move_line_endpoint(
-                link.geometry, dynamic_nodes.at[to_id, "geometry"], start=False
+                geometry, dynamic_nodes.at[to_id, "geometry"], start=False
             )
 
     internal_link_ids = set(links.index[links["from_node_id"] == links["to_node_id"]])

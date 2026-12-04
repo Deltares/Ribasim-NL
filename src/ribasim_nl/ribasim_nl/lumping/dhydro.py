@@ -36,7 +36,7 @@ def read_ini_sections(path: Path, section: str) -> pd.DataFrame:
     config = configparser.ConfigParser(dict_type=NumberedSections, strict=False)
     config.read(path)
     # the section proxies have the names before numbering
-    sections = config._sections  # ty: ignore[unresolved-attribute]
+    sections = config._sections  # ty: ignore[missing-attribute]
     return pd.DataFrame([dict(v) for k, v in sections.items() if k.rstrip("0123456789") == section])
 
 
@@ -122,7 +122,7 @@ def read_structures(
     The pumps of a pumping station are combined. Each type is sorted by `structure_id`.
     """
     model = hcdfm.structure.models.StructureModel(structure_file)
-    structures = pd.DataFrame([s.__dict__ for s in model.structure]).drop(columns="name")  # ty: ignore[unresolved-attribute]
+    structures = pd.DataFrame([s.__dict__ for s in model.structure]).drop(columns="name")  # ty: ignore[missing-attribute]
     structures = structures.rename(columns={"branchid": "branch_id", "id": "structure_id", "type": "object_type"})
     structures = points_along_branches(branches, structures[["structure_id", "object_type", "branch_id", "chainage"]])
     structures["branch_id"] = nearest_index(structures, branches.set_index("branch_id").sort_index())

@@ -134,10 +134,11 @@ def CreateHTMLViewer(
         features = []
         for layer in _list_layers(gpkg_path):
             gdf = gpd.read_file(gpkg_path, layer=layer).to_crs(epsg=4326)
-            for _, row in gdf.iterrows():
-                if row.geometry is None:
+            for row in gdf.to_dict("records"):
+                geometry = row["geometry"]
+                if geometry is None:
                     continue
-                props = {col: _norm_val(row[col]) for col in gdf.columns if col != "geometry"}
+                props = {col: _norm_val(value) for col, value in row.items() if col != "geometry"}
                 # Normaliseer Aan/Af naar consistente sleutel 'aan_af'; LHM41 gebruikt 'Categorie'
                 for key in ["Aan/Af", "Aan_Af", "AanAf"]:
                     if key in props and props[key] is not None:
@@ -150,7 +151,7 @@ def CreateHTMLViewer(
                         "type": "Feature",
                         "geometry": {
                             "type": "Point",
-                            "coordinates": [round(row.geometry.x, 6), round(row.geometry.y, 6)],
+                            "coordinates": [round(geometry.x, 6), round(geometry.y, 6)],
                         },
                         "properties": props,
                     }
@@ -177,7 +178,7 @@ def CreateHTMLViewer(
         if gpkg_fractie.exists():
             try:
                 frac_gdf = gpd.read_file(gpkg_fractie)
-                for _, row in frac_gdf.iterrows():
+                for row in frac_gdf.to_dict("records"):
                     meetreeks = str(row.get("MeetreeksC", "") or "")
                     figure_path = str(row.get("figure_path", "") or "")
                     if meetreeks and figure_path:
@@ -247,15 +248,16 @@ def CreateHTMLViewer(
             gdf_nodes = gpd.read_file(model_gpkg, layer="Node").to_crs(epsg=4326)
             node_cols = [c for c in ["node_id", "node_type", "name"] if c in gdf_nodes.columns]
             node_feats = []
-            for _, row in gdf_nodes.iterrows():
-                if row.geometry is None:
+            for row in gdf_nodes.to_dict("records"):
+                geometry = row["geometry"]
+                if geometry is None:
                     continue
                 node_feats.append(
                     {
                         "type": "Feature",
                         "geometry": {
                             "type": "Point",
-                            "coordinates": [round(row.geometry.x, 5), round(row.geometry.y, 5)],
+                            "coordinates": [round(geometry.x, 5), round(geometry.y, 5)],
                         },
                         "properties": {c: _norm_val(row[c]) for c in node_cols},
                     }
@@ -271,8 +273,8 @@ def CreateHTMLViewer(
             gdf_links = gpd.read_file(model_gpkg, layer="Link").to_crs(epsg=4326)
             link_cols = [c for c in ["link_id", "from_node_id", "to_node_id", "link_type"] if c in gdf_links.columns]
             link_feats = []
-            for _, row in gdf_links.iterrows():
-                geom = row.geometry
+            for row in gdf_links.to_dict("records"):
+                geom = row["geometry"]
                 if geom is None:
                     continue
                 if geom.geom_type == "LineString":

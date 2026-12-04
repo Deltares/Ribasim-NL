@@ -209,8 +209,10 @@ class Control:
         non_steady_state = result.loc[
             ~result["level_steady_state"] & ~result.index.isin(list(allowed_non_steady_state_node_ids))
         ]
-        for node_id, row in non_steady_state.iterrows():
-            issues.append(f"Basin node_id={node_id} is not in steady state (deviation={row.level_deviation:.6g} m)")
+        issues.extend(
+            f"Basin node_id={node_id} is not in steady state (deviation={deviation:.6g} m)"
+            for node_id, deviation in non_steady_state["level_deviation"].items()
+        )
 
         for issue in issues:
             logger.error(issue)

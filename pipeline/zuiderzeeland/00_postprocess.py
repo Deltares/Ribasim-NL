@@ -7,7 +7,6 @@ an aggregation area. See `docs/dev/reproducing-models.qmd`.
 """
 
 import geopandas as gpd
-import numpy as np
 import pandas as pd
 from ribasim_nl.crossings.postprocess import apply_edits, main_water_system, with_main_water_system_levels, write_layers
 
@@ -37,7 +36,7 @@ hevels = kunstwerken.loc[kunstwerken["KWKSOORT"] == "Hevel"].reset_index(drop=Tr
 
 # the function of the gemalen, from their function or else their kind
 function = gemaal["KGMFUNC"].astype(object).map(str)
-function = function.where(function != "onbekend", np.nan).fillna(gemaal["KGMSOORT"])
+function = function.where(function != "onbekend", gemaal["KGMSOORT"])
 assert function.notna().all(), "gemalen without function or kind"
 gemaal["func_aanvoer"] = function.str.contains("aanvoergemaal|opmaling")
 gemaal["func_afvoer"] = function.str.contains("af-|afvoer|onderbemaling")
