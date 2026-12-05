@@ -3,14 +3,16 @@ import geopandas as gpd
 from ribasim import Node
 from ribasim.nodes import level_boundary, pump
 from ribasim_nl.control import (
-    add_controllers_to_supply_area,
+    add_controllers_to_supply_areas,
     add_controllers_to_uncontrolled_connector_nodes,
+    cap_supply_and_drain_flow_rates,
+    combine_control_node_roles,
     mark_level_update_protected,
     print_node_list_diff,
+    set_max_flow_rate,
+    set_static_values,
 )
-from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 from shapely import Point
 
@@ -49,56 +51,6 @@ EXCLUDE_NODES = {n("sluis.3321"), n("sluis.3328"), n("sluis.3329"), n("sluis.164
 
 # %%
 # Helpers
-
-
-def set_static_values(static_df, node_values: dict[int, float], column: str) -> None:
-    for node_id, value in node_values.items():
-        mask = static_df.node_id == node_id
-        static_df.loc[mask, column] = value
-        if column in ["min_upstream_level", "max_downstream_level"]:
-            mark_level_update_protected(static_df, mask, model=model)
-
-
-def set_max_flow_rate(static_df, max_flow_rate_by_node_id: dict[int, float]) -> None:
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    mask = max_flow_rate.notna()
-
-    static_df.loc[mask, "max_flow_rate"] = max_flow_rate[mask]
-    static_df.loc[mask, "flow_rate"] = max_flow_rate[mask]
-
-
-def add_supply_area_control(
-    model: Model,
-    aanvoergebieden_df: gpd.GeoDataFrame,
-    area_name: str,
-    ignore_intersecting_links: list[int],
-    supply_nodes: list[int],
-    drain_nodes: list[int],
-    flow_control_nodes: list[int],
-    flow_rate_aanvoer: float | dict[int, float] | None = None,
-    max_flow_rate_aanvoer: float | dict[int, float] | None = None,
-    flow_rate_afvoer: float | dict[int, float] | None = None,
-    max_flow_rate_afvoer: float | dict[int, float] | None = None,
-) -> None:
-    polygon = aanvoergebieden_df.loc[[area_name], "geometry"].union_all()
-
-    # toevoegen sturing
-    add_controllers_to_supply_area(
-        model=model,
-        polygon=polygon,
-        exclude_nodes=EXCLUDE_NODES,
-        ignore_intersecting_links=ignore_intersecting_links,
-        drain_nodes=drain_nodes,
-        flushing_nodes={},  # doorspoeling op uitlaten
-        supply_nodes=supply_nodes,
-        flow_control_nodes=flow_control_nodes,
-        control_node_types=CONTROL_NODE_TYPES,
-        add_supply_nodes=True,
-        flow_rate_aanvoer=flow_rate_aanvoer,
-        max_flow_rate_aanvoer=max_flow_rate_aanvoer,
-        flow_rate_afvoer=flow_rate_afvoer,
-        max_flow_rate_afvoer=max_flow_rate_afvoer,
-    )
 
 
 # %%
@@ -157,6 +109,7 @@ model.redirect_link(lk("up:stuw.43145", "stuw.43145"), from_node_id=n("loc:20633
 
 # Streefpeil te laag
 set_static_values(
+    model,
     model.outlet.static.df,
     {
         n("duikersifonhevel.18943"): 11.0,
@@ -385,62 +338,6 @@ def get_nearest_control_nodes(
     return matched_node_ids
 
 
-def print_manual_role_conflicts(
-    kunstwerk_supply_nodes: list[int],
-    kunstwerk_drain_nodes: list[int],
-    manual_supply_nodes: list[int],
-    manual_drain_nodes: list[int],
-    manual_flow_control_nodes: list[int],
-) -> None:
-    kunstwerk_supply_node_set = set(kunstwerk_supply_nodes)
-    kunstwerk_drain_node_set = set(kunstwerk_drain_nodes)
-    print(
-        "kunstwerk_in overruled door handmatig: "
-        f"flow_control={sorted(kunstwerk_supply_node_set & set(manual_flow_control_nodes))}, "
-        f"drain={sorted(kunstwerk_supply_node_set & set(manual_drain_nodes))}"
-    )
-    print(
-        "kunstwerk_uit overruled door handmatig: "
-        f"flow_control={sorted(kunstwerk_drain_node_set & set(manual_flow_control_nodes))}, "
-        f"supply={sorted(kunstwerk_drain_node_set & set(manual_supply_nodes))}"
-    )
-
-
-def combine_control_node_roles(
-    kunstwerk_supply_nodes: list[int],
-    kunstwerk_drain_nodes: list[int],
-    manual_supply_nodes: list[int],
-    manual_drain_nodes: list[int],
-    manual_flow_control_nodes: list[int],
-) -> tuple[list[int], list[int], list[int]]:
-    flow_control_nodes = list(dict.fromkeys(manual_flow_control_nodes))
-    supply_nodes = list(dict.fromkeys(node_id for node_id in manual_supply_nodes if node_id not in flow_control_nodes))
-    drain_nodes = list(
-        dict.fromkeys(
-            node_id
-            for node_id in manual_drain_nodes
-            if node_id not in flow_control_nodes and node_id not in supply_nodes
-        )
-    )
-
-    manual_nodes = set(flow_control_nodes + supply_nodes + drain_nodes)
-    kunstwerk_supply_nodes = list(
-        dict.fromkeys(node_id for node_id in kunstwerk_supply_nodes if node_id not in manual_nodes)
-    )
-    kunstwerk_drain_nodes = list(
-        dict.fromkeys(
-            node_id
-            for node_id in kunstwerk_drain_nodes
-            if node_id not in manual_nodes and node_id not in kunstwerk_supply_nodes
-        )
-    )
-
-    supply_nodes += kunstwerk_supply_nodes
-    drain_nodes += kunstwerk_drain_nodes
-
-    return supply_nodes, drain_nodes, flow_control_nodes
-
-
 kunstwerk_supply_nodes = get_nearest_control_nodes(
     model=model,
     kunstwerk_path=kunstwerk_in_path,
@@ -455,20 +352,13 @@ kunstwerk_drain_nodes = get_nearest_control_nodes(
     label="kunstwerk_uit",
 )
 
-print_manual_role_conflicts(
-    kunstwerk_supply_nodes=kunstwerk_supply_nodes,
-    kunstwerk_drain_nodes=kunstwerk_drain_nodes,
-    manual_supply_nodes=manual_supply_nodes,
-    manual_drain_nodes=manual_drain_nodes,
-    manual_flow_control_nodes=manual_flow_control_nodes,
-)
-
 supply_nodes, drain_nodes, flow_control_nodes = combine_control_node_roles(
-    kunstwerk_supply_nodes=kunstwerk_supply_nodes,
-    kunstwerk_drain_nodes=kunstwerk_drain_nodes,
-    manual_supply_nodes=manual_supply_nodes,
-    manual_drain_nodes=manual_drain_nodes,
-    manual_flow_control_nodes=manual_flow_control_nodes,
+    manual_supply_nodes,
+    manual_drain_nodes,
+    manual_flow_control_nodes,
+    source_supply_nodes=kunstwerk_supply_nodes,
+    source_drain_nodes=kunstwerk_drain_nodes,
+    label="kunstwerk",
 )
 
 print_node_list_diff("supply_nodes", manual_supply_nodes, supply_nodes)
@@ -550,21 +440,22 @@ supply_area_ignore_links = {
     ],
 }
 
-for area_name, ignore_intersecting_links in supply_area_ignore_links.items():
-    print(f"Toevoegen {area_name}")
-    add_supply_area_control(
-        model=model,
-        aanvoergebieden_df=aanvoergebieden_df,
-        area_name=area_name,
-        ignore_intersecting_links=ignore_intersecting_links,
-        supply_nodes=supply_nodes,
-        drain_nodes=drain_nodes,
-        flow_control_nodes=flow_control_nodes,
-        flow_rate_aanvoer=20.0,
-        max_flow_rate_aanvoer=max_flow_rate_aanvoer_by_node_id,
-        flow_rate_afvoer=100.0,
-        max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-    )
+add_controllers_to_supply_areas(
+    model,
+    aanvoergebieden_df,
+    supply_area_ignore_links,
+    largest_part=False,
+    exclude_nodes=EXCLUDE_NODES,
+    drain_nodes=drain_nodes,
+    flushing_nodes={},
+    supply_nodes=supply_nodes,
+    flow_control_nodes=flow_control_nodes,
+    control_node_types=CONTROL_NODE_TYPES,
+    flow_rate_aanvoer=20.0,
+    max_flow_rate_aanvoer=max_flow_rate_aanvoer_by_node_id,
+    flow_rate_afvoer=100.0,
+    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
+)
 
 
 # %%
@@ -625,6 +516,7 @@ model.pump.static.df.loc[mask, "max_downstream_level"] = max_downstream_level
 mark_level_update_protected(model.pump.static.df, mask, model=model)
 
 set_static_values(
+    model,
     model.level_boundary.static.df,
     {
         n("bnd:100"): -0.2,
@@ -690,65 +582,16 @@ for node_id, min_flow_rate in MIN_FLOW_RATE_BY_NODE_ID.items():
             continue
         static_df.loc[static_df.node_id == node_id, "min_flow_rate"] = min_flow_rate
 
-aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
-
-# Aanvoer-cap: doorlaten/inlaten mogen in aanvoer niet de hoge afvoercapaciteit gebruiken.
-aanvoer_outlet_mask = model.outlet.static.df.control_state == "aanvoer"
-model.outlet.static.df.loc[aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]] = model.outlet.static.df.loc[
-    aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]
-].clip(upper=10.0)
-zero_aanvoer_node_ids = {
-    node_id for node_id, max_flow_rate in outlet_max_flow_rate_aanvoer_by_node_id.items() if max_flow_rate == 0
-}
-zero_aanvoer_mask = aanvoer_outlet_mask & model.outlet.static.df.node_id.isin(zero_aanvoer_node_ids)
-model.outlet.static.df.loc[zero_aanvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
-
-for static_df, max_flow_rate_by_node_id in (
-    (model.outlet.static.df, outlet_max_flow_rate_by_node_id),
-    (model.pump.static.df, pump_max_flow_rate_all_by_node_id),
-):
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    aanvoer_mask = (
-        static_df["control_state"].eq("aanvoer")
-        & static_df["node_id"].isin(aanvoer_only_node_ids)
-        & max_flow_rate.notna()
-    )
-    static_df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
-    static_df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
-
-# Afvoer-cap: voorkom blokkades door te lage max_flow_rate in afvoer.
-node_type_by_id = model.node.df["node_type"].to_dict()
-flow_demand_controlled_node_ids = set(
-    model.link.df.loc[
-        model.link.df["from_node_id"].map(node_type_by_id).eq("FlowDemand"),
-        "to_node_id",
-    ]
-    .dropna()
-    .astype(int)
-)
-manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.add(dod_extra_supply_pump.node_id)
-protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
-# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
-protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
-# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
-set_drain_design_capacities(
+cap_supply_and_drain_flow_rates(
     model,
-    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
-    supply_node_ids=aanvoer_only_node_ids,
+    supply_nodes,
+    drain_nodes,
+    flow_control_nodes,
+    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
+    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
+    protected_node_ids={*EXCLUDE_NODES, dod_extra_supply_pump.node_id},
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    afvoer_mask = (
-        static_df["control_state"].eq("afvoer")
-        & static_df["flow_rate"].fillna(0).gt(0)
-        & ~static_df["node_id"].isin(protected_max_flow_rate_node_ids)
-    )
-    static_df.loc[afvoer_mask, "max_flow_rate"] = static_df.loc[afvoer_mask, "max_flow_rate"].fillna(10).clip(lower=10)
-
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    afvoer_mask = static_df["control_state"].eq("afvoer") & static_df["node_id"].isin(aanvoer_only_node_ids)
-    static_df.loc[afvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
 
 # Vechterweerd moet in beide richtingen de volledige capaciteit behouden.
 vechterweerd_mask = model.outlet.static.df.node_id.isin([n("stuw.50984"), n("loc:203907,508001")])

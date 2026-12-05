@@ -1,7 +1,8 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Literal
 
+import geopandas as gpd
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles import Border
@@ -61,6 +62,37 @@ def read_node_sheet(model: Model, static_data_xlsx: Path, node_type: str) -> pd.
     static_data = static_data[static_data[KEY].isin(node_id.index)]
     static_data.insert(0, "node_id", static_data[KEY].map(node_id).to_numpy())
     return static_data.drop(columns=KEY)
+
+
+def upstream_peilgebied_levels(
+    model: Model, node_ids: Collection[int], peilgebieden: gpd.GeoDataFrame, distance: float
+) -> pd.Series:
+    """The level of the peilgebied upstream of nodes, such as the target level of a weir.
+
+    This is the level of the first peilgebied that contains the point at `distance` before the node, along the flow link
+    into it, or the start of a shorter link. The distance depends on the dataset: on how far from the boundaries of
+    its peilgebieden the structures lie.
+
+    :param node_ids: the nodes, each with one flow link into it
+    :param peilgebieden: the peilgebieden, with their level in a column `level` that is NaN where it is unknown, see
+        `ribasim_nl.peilbeheer.valid_levels`
+    :param distance: the distance [m] before the node
+    :return: the level by node ID, named `level`, NaN for nodes outside the peilgebieden
+    """
+    links = model.link.df
+    links = links[links["link_type"] == "flow"].set_index("to_node_id")
+    node_ids = pd.Index(node_ids, name="node_id")
+    assert node_ids.isin(links.index).all(), (
+        f"Nodes without a flow link into them: {node_ids[~node_ids.isin(links.index)]}"
+    )
+    lines = gpd.GeoSeries(links.loc[node_ids, "geometry"], crs=links.crs)
+    assert lines.index.is_unique, f"Nodes with several flow links into them: {lines.index[lines.index.duplicated()]}"
+    points = lines.interpolate((lines.length - distance).clip(lower=0))
+    peilgebieden = peilgebieden.reset_index(drop=True)
+    joined = gpd.sjoin(gpd.GeoDataFrame(geometry=points), peilgebieden[["level", "geometry"]], predicate="within")
+    first = joined.groupby(level=0)["index_right"].min()
+    levels = pd.Series(peilgebieden["level"].to_numpy(dtype=float)[first.to_numpy()], index=first.index)
+    return levels.reindex(node_ids).rename("level")
 
 
 defaults: dict[str, dict[str, object]] = {
@@ -211,6 +243,21 @@ class StaticData(BaseModel):
         levels = profile_level(profiles_df, profile_ids, divisor=divisor)
         min_upstream_level = pd.Series(levels, index=pd.Index(node_ids, name="node_id"), name="min_upstream_level")
         self.add_series(node_type=node_type, series=min_upstream_level, fill_na=True)
+
+    def fill_min_upstream_level_from_peilgebieden(
+        self, node_type: Literal["Outlet", "Pump"], peilgebieden: gpd.GeoDataFrame, distance: float
+    ) -> None:
+        """Fill missing min_upstream_level from the level of the peilgebied upstream, see `upstream_peilgebied_levels`.
+
+        Args:
+            node_type: Outlet or Pump
+            peilgebieden: peilgebieden with their level in a column `level`, NaN where it is unknown
+            distance: the distance [m] before the node at which the peilgebied is looked up
+        """
+        df = self._data_frame(node_type)
+        node_ids = df[df.min_upstream_level.isna()].node_id.to_numpy()
+        levels = upstream_peilgebied_levels(self.model, node_ids, peilgebieden, distance)
+        self.add_series(node_type=node_type, series=levels.rename("min_upstream_level"), fill_na=True)
 
     def fill_streefpeil_from_profiles(
         self, damo_profiles: DAMOProfiles, profiles_df: pd.DataFrame, divisor: float = 2

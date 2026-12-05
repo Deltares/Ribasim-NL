@@ -2,7 +2,6 @@
 import time
 
 import geopandas as gpd
-from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
@@ -142,7 +141,6 @@ model.update_node(node_id=n("KST02130"), node_type="pump")
 sync_min_upstream_levels_with_profile_bottoms(model=model)
 # Write model
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
-add_check_basin_level(model=model)
 assert model.basin.area.df is not None
 model.basin.area.df.loc[:, "meta_area"] = model.basin.area.df.area
 model.write(ribasim_toml)

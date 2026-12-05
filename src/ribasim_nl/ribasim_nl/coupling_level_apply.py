@@ -125,11 +125,7 @@ def allowed_flow_demand_static_update_fids(
 ) -> dict[str, set[int]]:
     """FlowDemand blijft beschermd, behalve de expliciet toegestane min_upstream-correcties."""
     allowed_parts = []
-    rws_flow_demand_profile_column = (
-        "rws_flow_demand_profile_min_upstream_allowed"
-        if "rws_flow_demand_profile_min_upstream_allowed" in min_upstream_updates_df.columns
-        else "limburg_rws_flow_demand_min_upstream"
-    )
+    rws_flow_demand_profile_column = "rws_flow_demand_profile_min_upstream_allowed"
 
     if not min_upstream_updates_df.empty:
         allowed_parts.append(
@@ -413,13 +409,7 @@ def apply_level_updates(
         )
 
     for row in min_upstream_updates_df.itertuples(index=False):
-        rws_flow_demand_profile_allowed = bool(
-            getattr(
-                row,
-                "rws_flow_demand_profile_min_upstream_allowed",
-                getattr(row, "limburg_rws_flow_demand_min_upstream", False),
-            )
-        )
+        rws_flow_demand_profile_allowed = bool(getattr(row, "rws_flow_demand_profile_min_upstream_allowed", False))
         if bool(getattr(row, "flow_demand_controlled", False)) and not bool(rws_flow_demand_profile_allowed):
             continue
         static_df = static_df_by_table[str(row.static_table)]

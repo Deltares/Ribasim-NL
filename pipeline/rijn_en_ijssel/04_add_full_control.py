@@ -1,26 +1,17 @@
 # %%
 import geopandas as gpd
 from ribasim_nl.control import (
-    add_controllers_to_supply_area,
+    add_controllers_to_supply_areas,
     add_controllers_to_uncontrolled_connector_nodes,
+    cap_supply_and_drain_flow_rates,
     mark_level_update_protected,
+    set_max_flow_rate,
+    set_static_values,
 )
-from ribasim_nl.design_capacities import set_drain_design_capacities
 from ribasim_nl.junctions import junctionify
-from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 from ribasim_nl.run_model import write_steady_state_scenarios
 
 from ribasim_nl import CloudStorage, Model
-
-
-def set_flow_rate(static_df, max_flow_rate_by_node_id: dict[int, float], flow_rates: list[str] | None = None) -> None:
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    mask = max_flow_rate.notna()
-    flow_rates = ["flow_rate", "max_flow_rate"] if flow_rates is None else flow_rates
-
-    for flow_rate in flow_rates:
-        static_df.loc[mask, flow_rate] = max_flow_rate[mask]
-
 
 # %%
 # Globale settings
@@ -124,7 +115,7 @@ max_flow_rate_aanvoer_by_node_id = {
 }
 
 # capaciteit inlaten
-set_flow_rate(static_df=model.outlet.static.df, max_flow_rate_by_node_id=outlet_max_flow_rate_by_node_id)
+set_max_flow_rate(model.outlet.static.df, outlet_max_flow_rate_by_node_id)
 
 # markeer inlaten
 model.node.df[IS_SUPPLY_NODE_COLUMN] = False
@@ -133,78 +124,29 @@ model.node.df.loc[mask, IS_SUPPLY_NODE_COLUMN] = True
 
 
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
+# sluit kieren smaller dan 2 m tussen de delen van een aanvoergebied
+aanvoergebieden_df.geometry = aanvoergebieden_df.buffer(1).buffer(-1)
 
 
 # %%
-# Schipbeek
+# Toevoegen aanvoergebieden, met per gebied de links die de grens kruisen en die we kunnen negeren
 
-polygon = aanvoergebieden_df.loc[["Schipbeek"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
+SUPPLY_AREA_IGNORE_LINKS = {
+    "Schipbeek": [],
+    "Herkel": [],
+    "Lochem": [],
+}
 
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
+add_controllers_to_supply_areas(
+    model,
+    aanvoergebieden_df,
+    SUPPLY_AREA_IGNORE_LINKS,
+    largest_part=False,
     exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
     drain_nodes=drain_nodes,
     flushing_nodes=flushing_nodes,
     flow_control_nodes=flow_control_nodes,
     supply_nodes=supply_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-)
-
-# %%
-# Herkel
-
-polygon = aanvoergebieden_df.loc[["Herkel"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
-    is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
-    control_node_types=CONTROL_NODE_TYPES,
-    flow_rate_aanvoer=20.0,
-    max_flow_rate_aanvoer=max_flow_rate_aanvoer_by_node_id,
-    flow_rate_afvoer=100.0,
-    max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
-)
-
-# %%
-# Lochem
-
-polygon = aanvoergebieden_df.loc[["Lochem"], "geometry"].union_all().buffer(1).buffer(-1)
-# links die intersecten die we kunnen negeren
-# link_id: beschrijving
-ignore_intersecting_links: list[int] = []
-
-# toevoegen sturing
-node_functions_df = add_controllers_to_supply_area(
-    model=model,
-    polygon=polygon,
-    exclude_nodes=EXCLUDE_NODES,
-    ignore_intersecting_links=ignore_intersecting_links,
-    drain_nodes=drain_nodes,
-    flushing_nodes=flushing_nodes,
-    supply_nodes=supply_nodes,
-    flow_control_nodes=flow_control_nodes,
     is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
     control_node_types=CONTROL_NODE_TYPES,
     flow_rate_aanvoer=20.0,
@@ -264,72 +206,21 @@ min_flow_rates = {
     n("ST80830001"): 0.9,
 }
 
-set_flow_rate(model.outlet.static.df, max_flow_rate_by_node_id=min_flow_rates, flow_rates=["min_flow_rate"])
+set_static_values(model, model.outlet.static.df, min_flow_rates, "min_flow_rate")
 
 # %% Junctionfy!
 junctionify(model)
 
-aanvoer_only_node_ids = set(supply_nodes) - set(drain_nodes) - set(flow_control_nodes)
-
-# Aanvoer-cap: doorlaten/inlaten mogen in aanvoer niet de hoge afvoercapaciteit gebruiken.
-aanvoer_outlet_mask = model.outlet.static.df.control_state == "aanvoer"
-model.outlet.static.df.loc[aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]] = model.outlet.static.df.loc[
-    aanvoer_outlet_mask, ["flow_rate", "max_flow_rate"]
-].clip(upper=10.0)
-zero_aanvoer_node_ids = {
-    node_id for node_id, max_flow_rate in outlet_max_flow_rate_aanvoer_by_node_id.items() if max_flow_rate == 0
-}
-zero_aanvoer_mask = aanvoer_outlet_mask & model.outlet.static.df.node_id.isin(zero_aanvoer_node_ids)
-model.outlet.static.df.loc[zero_aanvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
-
-for static_df, max_flow_rate_by_node_id in (
-    (model.outlet.static.df, outlet_max_flow_rate_by_node_id),
-    (model.pump.static.df, pump_max_flow_rate_by_node_id),
-):
-    assert static_df is not None
-    max_flow_rate = static_df["node_id"].map(max_flow_rate_by_node_id)
-    aanvoer_mask = (
-        static_df["control_state"].eq("aanvoer")
-        & static_df["node_id"].isin(aanvoer_only_node_ids)
-        & max_flow_rate.notna()
-    )
-    static_df.loc[aanvoer_mask, "flow_rate"] = max_flow_rate[aanvoer_mask]
-    static_df.loc[aanvoer_mask, "max_flow_rate"] = max_flow_rate[aanvoer_mask]
-
-# Afvoer-cap: voorkom blokkades door te lage max_flow_rate in afvoer.
-node_type_by_id = model.node.df["node_type"].to_dict()
-flow_demand_controlled_node_ids = set(
-    model.link.df.loc[
-        model.link.df["from_node_id"].map(node_type_by_id).eq("FlowDemand"),
-        "to_node_id",
-    ]
-    .dropna()
-    .astype(int)
-)
-manual_max_flow_rate_node_ids = set(outlet_max_flow_rate_by_node_id)
-manual_max_flow_rate_node_ids.update(pump_max_flow_rate_by_node_id)
-protected_max_flow_rate_node_ids = set(EXCLUDE_NODES) | flow_demand_controlled_node_ids | manual_max_flow_rate_node_ids
-# Pumps keep the capacity of their pumping station in the GKW-HyDAMO package, see 03_parameterize_model.py
-protected_max_flow_rate_node_ids |= set(model.pump.node.df.index[model.pump.node.df[FLOW_RATE_COLUMN].notna()])
-# The Outlets that drain get the capacity of the area they drain, see `set_drain_design_capacities`
-set_drain_design_capacities(
+cap_supply_and_drain_flow_rates(
     model,
-    known_node_ids=protected_max_flow_rate_node_ids | set(outlet_max_flow_rate_afvoer_by_node_id),
-    supply_node_ids=aanvoer_only_node_ids,
+    supply_nodes,
+    drain_nodes,
+    flow_control_nodes,
+    max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
+    max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
+    protected_node_ids=EXCLUDE_NODES,
+    known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    assert static_df is not None
-    afvoer_mask = (
-        static_df["control_state"].eq("afvoer")
-        & static_df["flow_rate"].fillna(0).gt(0)
-        & ~static_df["node_id"].isin(protected_max_flow_rate_node_ids)
-    )
-    static_df.loc[afvoer_mask, "max_flow_rate"] = static_df.loc[afvoer_mask, "max_flow_rate"].fillna(10).clip(lower=10)
-
-for static_df in (model.outlet.static.df, model.pump.static.df):
-    assert static_df is not None
-    afvoer_mask = static_df["control_state"].eq("afvoer") & static_df["node_id"].isin(aanvoer_only_node_ids)
-    static_df.loc[afvoer_mask, ["flow_rate", "max_flow_rate"]] = 0.0
 
 # %%
 # Model run

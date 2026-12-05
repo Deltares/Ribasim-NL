@@ -195,8 +195,13 @@ class _BasinNetwork:
                 # pieces keep the weight per unit length of the edge
                 factor = data["weight"] / length
                 for piece in pieces:
+                    start, end = piece[0], piece[-1]
                     weight = factor * shapely.LineString(piece).length
-                    self.graph.add_edge(piece[0], piece[-1], **{**data, "weight": weight, "coords": piece})
+                    # a piece of another line can connect the same points, such as of a line that crosses a route more
+                    # than once: keep the cheapest, as in `__init__`
+                    if self.graph.has_edge(start, end) and self.graph[start][end]["weight"] <= weight:
+                        continue
+                    self.graph.add_edge(start, end, **{**data, "weight": weight, "coords": piece})
         self._index()
         return attached
 
