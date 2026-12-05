@@ -10,9 +10,10 @@ from ribasim_nl import delwaq
 TIME = pd.date_range("2020-01-01", periods=4, freq="D")
 
 
-def write_core(path: Path) -> np.ndarray:
-    """Write concentrations like the core: a tracer and a fraction of the LHM, with lossy compression."""
+def write_core(path: Path, initial: float = 1.0) -> np.ndarray:
+    """Write concentrations like the core: a tracer and an LHM fraction from the initial state, compressed lossily."""
     values = np.random.default_rng(0).random((4, 2, 3))
+    values[0, 0, :] = initial
     da = xr.DataArray(
         values,
         dims=("time", "substance", "node_id"),
@@ -30,7 +31,7 @@ def write_core(path: Path) -> np.ndarray:
 def write_parsed(path: Path, initial: float = 1.0) -> np.ndarray:
     """Write concentrations like `parse`: from the initial state, sorted by substance and node, in float32."""
     no3 = np.arange(12, dtype="float32").reshape(4, 3) * 1000
-    values = np.stack([np.full((4, 3), initial, dtype="float32"), np.zeros((4, 3), dtype="float32"), no3], axis=1)
+    values = np.stack([np.full((4, 3), initial, dtype="float32"), no3, np.zeros((4, 3), dtype="float32")], axis=1)
     xr.Dataset(
         {"concentration": (("time", "substance", "node_id"), values)},
         coords={"time": TIME, "substance": ["Initial", "NO3", "Neerslag"], "node_id": np.array([1, 2, 3])},
@@ -54,17 +55,17 @@ def test_add_delwaq_substances(tmp_path: Path):
         assert da.attrs["units"] == "g m-3"
         # The tracers of the core stay as they are, also after compressing them again
         np.testing.assert_array_equal(da.sel(substance=["Initial", "Neerslag"]).to_numpy(), core_values)
-        # Node 3 is the third in the file of Delwaq, and its values move one day earlier
+        # Node 3 is the third in the file of Delwaq, at the same times
         no3 = da.sel(substance="NO3", node_id=3).to_numpy()
-        np.testing.assert_allclose(no3[:3], parsed_values[1:, 1, 2], rtol=1e-6)
-        assert np.isnan(no3[3])
+        np.testing.assert_allclose(no3, parsed_values[:, 1, 2], rtol=1e-6)
 
 
-def test_add_delwaq_substances_needs_the_initial_state(tmp_path: Path):
-    """A file of `parse` that does not start with the initial state no longer has the shift of Ribasim#3445."""
+@pytest.mark.parametrize(("core_initial", "parsed_initial"), [(0.5, 1.0), (1.0, 0.5)])
+def test_add_delwaq_substances_needs_the_initial_state(tmp_path: Path, core_initial: float, parsed_initial: float):
+    """Both files must start with the initial state, otherwise their records are not at the same times."""
     core, parsed = tmp_path / "core.nc", tmp_path / "parsed.nc"
-    write_core(core)
-    write_parsed(parsed, initial=0.5)
+    write_core(core, initial=core_initial)
+    write_parsed(parsed, initial=parsed_initial)
     with pytest.raises(AssertionError, match="initial state"):
         delwaq.add_delwaq_substances(core, parsed, tmp_path / "concentration.nc")
 

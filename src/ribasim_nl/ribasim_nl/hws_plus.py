@@ -182,8 +182,9 @@ def boundary_flows(flow: pd.DataFrame) -> pd.DataFrame:
 def boundary_concentrations(concentration: xr.DataArray, sources: pd.Series) -> pd.DataFrame:
     """The concentrations of boundaries, the index of `sources`, from those of the Basins they take water from.
 
-    `concentration.nc` gives the concentrations at the end of each day; these hold for that day. Repeated values are
-    left out, see `changes`.
+    `concentration.nc` gives the concentrations at the start of each day, and `flow.nc` the mean flow rates over it, so
+    a day gets the mean of the concentrations at its start and end. The last day has no end, so it keeps its start.
+    Repeated values are left out, see `changes`.
     """
     basin_ids = np.unique(sources.to_numpy())
     positions = pd.Index(concentration["node_id"].to_numpy()).get_indexer(pd.Index(basin_ids))
@@ -195,6 +196,7 @@ def boundary_concentrations(concentration: xr.DataArray, sources: pd.Series) -> 
         axis=1,
     )
     assert not np.isnan(values).any(), "Missing concentrations"
+    values = (values + np.concatenate([values[1:], values[-1:]])) / 2
     i, j, k = np.nonzero(changes(values))
     by_basin = pd.DataFrame(
         {
