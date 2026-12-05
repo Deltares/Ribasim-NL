@@ -193,6 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#ribasim_nl.seasonal_levels.season_switch" id="toc-ribasim_nl.seasonal_levels.season_switch" class="nav-link" data-scroll-target="#ribasim_nl.seasonal_levels.season_switch">season_switch</a></li>
   <li><a href="#ribasim_nl.seasonal_levels.seasonal_differences" id="toc-ribasim_nl.seasonal_levels.seasonal_differences" class="nav-link" data-scroll-target="#ribasim_nl.seasonal_levels.seasonal_differences">seasonal_differences</a></li>
   <li><a href="#ribasim_nl.seasonal_levels.seasonal_thresholds" id="toc-ribasim_nl.seasonal_levels.seasonal_thresholds" class="nav-link" data-scroll-target="#ribasim_nl.seasonal_levels.seasonal_thresholds">seasonal_thresholds</a></li>
+  <li><a href="#ribasim_nl.seasonal_levels.set_season_thresholds" id="toc-ribasim_nl.seasonal_levels.set_season_thresholds" class="nav-link" data-scroll-target="#ribasim_nl.seasonal_levels.set_season_thresholds">set_season_thresholds</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -211,7 +212,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The models are built with one target level per Basin, <code>meta_streefpeil</code> in the <code>Basin / area</code> table, from which the levels of their control are derived: the thresholds of the DiscreteControl conditions on its level, and the <code>min_upstream_level</code> and <code>max_downstream_level</code> of the Outlets and Pumps around it. <code>apply_seasonal_levels</code> varies these over the year with the level management of the peilgebieden of <code>ribasim_nl.peilbeheer</code>, see https://github.com/Deltares/Ribasim-NL/issues/893:</p>
 <ol type="1">
 <li><code>assign_peilbeheer</code> gives a Basin the level management of the peilgebied that covers most of its area, or of the weir near it with the closest target level. Its target level stays the same in the season of which the target level of the peilgebied is closest to it, since the target levels of the models are checked with the water boards. The peilgebied gives the difference with the other season, and the bounds of the target level. A peilgebied of which both target levels are far from that of the Basin does not describe its water, and is not assigned. <code>join_peilbeheer</code> gives the Basins that are joined by resistance nodes, and so are one water in the model, the level management of the largest area of them, also none, as that of a Basin of the main water system, which has no target level.</li>
-<li>The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with the default band of <code>DEFAULT_LEVEL_THRESHOLD_RANGE</code> around a level get the bounds of the target level instead.</li>
+<li>The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with the default band of <code>DEFAULT_LEVEL_THRESHOLD_RANGE</code> around a level get the bounds of the target level instead. Conditions with thresholds per season, see <code>set_season_thresholds</code>, get those.</li>
 <li>The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state, with the levels of that season. A condition on the season switches between them.</li>
 <li>The initial level of a Basin follows its target level at the start of the model.</li>
 </ol>
@@ -266,6 +267,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td><a href="#ribasim_nl.seasonal_levels.seasonal_thresholds">seasonal_thresholds</a></td>
 <td>The thresholds over the year of conditions on the level of one Basin each, with the same transitions.</td>
+</tr>
+<tr class="odd">
+<td><a href="#ribasim_nl.seasonal_levels.set_season_thresholds">set_season_thresholds</a></td>
+<td>Give the conditions of DiscreteControl <code>node_id</code> thresholds per season, instead of following the target level.</td>
 </tr>
 </tbody>
 </table>
@@ -723,7 +728,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="ribasim_nl.seasonal_levels.seasonal_thresholds">seasonal_thresholds</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>seasonal_levels.seasonal_thresholds(conditions, differences, season)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The thresholds over the year of conditions on the level of one Basin each, with the same transitions.</p>
-<p>The thresholds move with the target level of their Basin. Thresholds with the default band around a level get the bounds of the target level around that level instead.</p>
+<p>The thresholds move with the target level of their Basin. Thresholds with the default band around a level get the bounds of the target level around that level instead. Conditions with thresholds per season, in the columns <code>SEASON_THRESHOLD_COLUMNS</code>, get those.</p>
 <section id="parameters-6" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-6">Parameters</h4>
 <table class="caption-top table">
@@ -783,6 +788,51 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td></td>
 <td>tuple[np.ndarray, np.ndarray]</td>
 <td><code>threshold_low</code> and <code>threshold_high</code>, with a row per condition and a column per time of <code>season</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="ribasim_nl.seasonal_levels.set_season_thresholds" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.seasonal_levels.set_season_thresholds">set_season_thresholds</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>seasonal_levels.set_season_thresholds(model, node_id, thresholds)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Give the conditions of DiscreteControl <code>node_id</code> thresholds per season, instead of following the target level.</p>
+<p><code>apply_seasonal_levels</code> switches between them, when the conditions are on the level of a Basin with a level management. Without the seasons, the conditions have their fixed thresholds.</p>
+<section id="parameters-7" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-7">Parameters</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 5%">
+<col style="width: 23%">
+<col style="width: 64%">
+<col style="width: 5%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>model</td>
+<td>Model</td>
+<td>model to update in place</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>node_id</td>
+<td>int</td>
+<td>DiscreteControl node</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>thresholds</td>
+<td>Mapping[str, Sequence[tuple[float, float]]]</td>
+<td>per season of <code>SEASONS</code>, the (threshold_high, threshold_low) of each condition, in the order of <code>compound_variable_id</code> and <code>condition_id</code></td>
+<td><em>required</em></td>
 </tr>
 </tbody>
 </table>
