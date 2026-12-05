@@ -206,8 +206,9 @@ def test_hws_plus(coupled: Model, tmp_path: Path):
 
     # the concentrations of R1, with the tracer of its authority, and that of Rijkswaterstaat in the rest of the HWS
     concentration = model.flow_boundary.concentration.df.set_index(["node_id", "substance"])
-    assert concentration.loc[(1200003, "Initial"), "concentration"].tolist() == [0.9, 0.8, 0.7]
-    assert concentration.loc[(1200003, "Neerslag"), "concentration"].tolist() == [0.1, 0.2, 0.3]
+    # the mean of the concentrations at the start and end of each day
+    np.testing.assert_allclose(concentration.loc[(1200003, "Initial"), "concentration"], [0.85, 0.8, 0.75, 0.7])
+    np.testing.assert_allclose(concentration.loc[(1200003, "Neerslag"), "concentration"], [0.15, 0.2, 0.25, 0.3])
     assert concentration.loc[(1200003, "HollandsNoorderkwartier"), "concentration"] == 1.0
     assert concentration.loc[(1200040, "HollandsNoorderkwartier"), "concentration"] == 1.0
     level_concentration = model.level_boundary.concentration.df
@@ -246,7 +247,7 @@ def test_hws_plus_both_directions(coupled: Model, tmp_path: Path):
     assert pump_time[pump_id].tolist() == [1.0, 0.0, 2.0, 0.0]
     # the FlowBoundary has the concentrations of R1, with the tracer of its authority
     concentration = model.flow_boundary.concentration.df.set_index(["node_id", "substance"])["concentration"]
-    assert concentration.loc[(1200006, "Initial")].tolist() == [0.9, 0.8, 0.7]
+    np.testing.assert_allclose(concentration.loc[(1200006, "Initial")], [0.85, 0.8, 0.75, 0.7])
     assert concentration.loc[(1200006, "HollandsNoorderkwartier")] == 1.0
 
     model.write(tmp_path / "hws_plus.toml")

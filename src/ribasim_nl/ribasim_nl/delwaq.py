@@ -96,10 +96,8 @@ def _parse(model: Model, delwaq_dir: Path, to_input: bool) -> Model:
 def add_delwaq_substances(core_path: Path, delwaq_path: Path, output_path: Path) -> list[str]:
     """Write the concentrations of the core with the substances that only Delwaq has; return these.
 
-    The core stamps the state at the end of a time step with the start of that time step. `parse` stamps the
-    state at its time, starting with the initial state, see Deltares/Ribasim#3445. So the values of Delwaq move
-    one time step earlier, and they have none for the last time step. The file keeps the encoding of the core,
-    including its lossy compression, so the values of the core stay the same.
+    Both hold the state at the time of each record, starting with the initial state. The file keeps the encoding
+    of the core, including its lossy compression, so the values of the core stay the same.
     """
     with xr.open_dataset(core_path) as core_ds, xr.open_dataset(delwaq_path) as delwaq_ds:
         core = core_ds["concentration"].load()
@@ -108,16 +106,13 @@ def add_delwaq_substances(core_path: Path, delwaq_path: Path, output_path: Path)
         assert core.dims == dims, f"Unexpected dimensions {core.dims} in {core_path}"
         assert np.array_equal(core["time"], delwaq["time"]), "The time steps of the core and Delwaq differ"
         assert set(core["node_id"].to_numpy()) == set(delwaq["node_id"].to_numpy()), "The Basins differ"
-        initial = delwaq.sel(substance="Initial").isel(time=0).to_numpy()
-        assert np.allclose(initial, 1.0), f"{delwaq_path} does not start with the initial state, see Ribasim#3445"
+        for path, da in ((core_path, core), (delwaq_path, delwaq)):
+            initial = da.sel(substance="Initial").isel(time=0).to_numpy()
+            assert np.allclose(initial, 1.0), f"{path} does not start with the initial state"
         core_substances = set(core["substance"].to_numpy().astype(str))
         added = [str(s) for s in delwaq["substance"].to_numpy() if str(s) not in core_substances]
         values = (
-            delwaq.sel(substance=added)
-            .reindex(node_id=core["node_id"].to_numpy())
-            .shift(time=-1)
-            .transpose(*dims)
-            .astype(core.dtype)
+            delwaq.sel(substance=added).reindex(node_id=core["node_id"].to_numpy()).transpose(*dims).astype(core.dtype)
         )
         values = values.assign_coords(node_id=core["node_id"], time=core["time"])
         merged = xr.concat([core, values], dim="substance", combine_attrs="override")
