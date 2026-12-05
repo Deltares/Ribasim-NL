@@ -422,7 +422,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="#ribasim_nl.Model.update_state">update_state</a></td>
-<td>Update basin.state with results or final basin_state (outstate)</td>
+<td>Update basin.state with the final state of the results, basin_state.nc (outstate).</td>
 </tr>
 <tr class="even">
 <td><a href="#ribasim_nl.Model.upstream_node_id">upstream_node_id</a></td>
@@ -672,9 +672,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.Model.update_state" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.update_state">update_state</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>Model.update_state(time_stamp<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Update basin.state with results or final basin_state (outstate)</p>
-<p>Args: time_stamp (pd.Timestamp | None, optional): Timestamp in results to update basin.state with . Defaults to None.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>Model.update_state()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Update basin.state with the final state of the results, basin_state.nc (outstate).</p>
 </section>
 <section id="ribasim_nl.Model.upstream_node_id" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.upstream_node_id">upstream_node_id</h3>
