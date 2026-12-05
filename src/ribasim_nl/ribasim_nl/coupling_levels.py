@@ -10,14 +10,9 @@ import pandas as pd
 from ribasim_nl import Model
 from ribasim_nl.coupling_level_apply import apply_level_updates
 from ribasim_nl.coupling_level_common import (
-    AAENMAAS_AUTHORITY,
     CONTROL_NODE_TYPES,
-    DEDOMMEL_AUTHORITY,
     LEVEL_UPDATE_PROTECTION_COLUMN,
-    LIMBURG_AUTHORITY,
     RWS_AUTHORITY,
-    SKIP_LEVEL_UPDATE_AUTHORITIES,
-    SKIP_LEVEL_UPDATE_NODE_IDS,
     STATIC_TABLE_BY_NODE_TYPE,
     as_int,
     classify_functions,
@@ -34,9 +29,6 @@ from ribasim_nl.coupling_level_network import (
     first_non_junction,
 )
 from ribasim_nl.flow_paths import Routes
-
-FLOW_DEMAND_DIRECT_MIN_UPSTREAM_AUTHORITIES = {AAENMAAS_AUTHORITY, LIMBURG_AUTHORITY}
-RWS_FLOW_DEMAND_PROFILE_AUTHORITIES = {AAENMAAS_AUTHORITY, DEDOMMEL_AUTHORITY, LIMBURG_AUTHORITY}
 
 
 @dataclass(frozen=True)
@@ -147,13 +139,11 @@ def direct_min_upstream_updates(level_df: pd.DataFrame) -> pd.DataFrame:
         & level_df["upstream_node_type"].eq("Basin")
         & level_df["gecheckte_min_upstream_level"].notna()
         & ~level_df["rws_inlet_profile_min_upstream_afwijking"]
-        & ~level_df["level_update_skipped_authority"]
         & (
             ~level_df["flow_demand_controlled"]
             | level_df["flow_demand_direct_min_upstream_update_allowed"].fillna(False)
         )
         & ~level_df["min_upstream_protected_by_static"]
-        & ~level_df["node_id"].isin(SKIP_LEVEL_UPDATE_NODE_IDS)
     ].copy()
     if not updates_df.empty:
         updates_df["direct_min_upstream_level_update_allowed"] = True
@@ -270,15 +260,14 @@ def connector_level_record(
         and is_present(downstream_authority)
         and row.meta_waterbeheerder != downstream_authority
     )
-    min_upstream_protected_by_static = level_update_protected or node_id in SKIP_LEVEL_UPDATE_NODE_IDS
-    max_downstream_protected_by_static = level_update_protected or node_id in SKIP_LEVEL_UPDATE_NODE_IDS
+    min_upstream_protected_by_static = level_update_protected
+    max_downstream_protected_by_static = level_update_protected
 
     # infinite limits mean no limit, like missing values
     min_upstream_level = finite_level(row.min_upstream_level)
     max_downstream_level = finite_level(row.max_downstream_level)
     upstream_streefpeil = context.streefpeil_by_basin_id.get(upstream_id, np.nan)
     upstream_min_profile = context.min_profile_by_basin_id.get(upstream_id, np.nan)
-    level_update_skipped_authority = row.meta_waterbeheerder in SKIP_LEVEL_UPDATE_AUTHORITIES
 
     max_basin_id = downstream_id if downstream_node_type == "Basin" else None
     expected_max_downstream = context.streefpeil_by_basin_id.get(max_basin_id, np.nan)
@@ -301,28 +290,14 @@ def connector_level_record(
         and is_present(downstream_authority)
         and downstream_authority != RWS_AUTHORITY
     )
-    rws_flow_demand_profile_min_upstream_allowed = (
-        flow_demand_controlled
-        and rws_to_model
-        and row.functie == "inlaat"
-        and (
-            (
-                is_present(row.meta_waterbeheerder)
-                and str(row.meta_waterbeheerder) in RWS_FLOW_DEMAND_PROFILE_AUTHORITIES
-            )
-            or (is_present(downstream_authority) and str(downstream_authority) in RWS_FLOW_DEMAND_PROFILE_AUTHORITIES)
-        )
-    )
+    rws_flow_demand_profile_min_upstream_allowed = flow_demand_controlled and rws_to_model and row.functie == "inlaat"
     rws_inlet_profile_update_allowed = (
         rws_to_model
         and row.functie == "inlaat"
         and (control_state == "aanvoer" or flow_demand_inlaat)
         and is_present(upstream_min_profile)
-        and downstream_authority not in SKIP_LEVEL_UPDATE_AUTHORITIES
-        and not level_update_skipped_authority
         and (not flow_demand_controlled or rws_flow_demand_profile_min_upstream_allowed)
         and not min_upstream_protected_by_static
-        and node_id not in SKIP_LEVEL_UPDATE_NODE_IDS
     )
     rws_inlet_profile_min_upstream = (
         upstream_min_profile + rws_profile_offset if rws_inlet_profile_update_allowed else np.nan
@@ -330,26 +305,12 @@ def connector_level_record(
     if rws_inlet_profile_update_allowed:
         expected_min_upstream = rws_inlet_profile_min_upstream
 
-    flow_demand_direct_min_upstream_authority_match = (
-        (
-            is_present(row.meta_waterbeheerder)
-            and str(row.meta_waterbeheerder) in FLOW_DEMAND_DIRECT_MIN_UPSTREAM_AUTHORITIES
-        )
-        or (is_present(upstream_authority) and str(upstream_authority) in FLOW_DEMAND_DIRECT_MIN_UPSTREAM_AUTHORITIES)
-        or (
-            is_present(downstream_authority)
-            and str(downstream_authority) in FLOW_DEMAND_DIRECT_MIN_UPSTREAM_AUTHORITIES
-        )
-    )
     flow_demand_direct_min_upstream_update_allowed = (
         flow_demand_controlled
         and row.functie == "inlaat"
         and upstream_node_type == "Basin"
-        and flow_demand_direct_min_upstream_authority_match
         and not rws_inlet_profile_update_allowed
-        and not level_update_skipped_authority
         and not min_upstream_protected_by_static
-        and node_id not in SKIP_LEVEL_UPDATE_NODE_IDS
     )
     if flow_demand_controlled:
         if not (rws_inlet_profile_update_allowed or flow_demand_direct_min_upstream_update_allowed):
@@ -374,7 +335,6 @@ def connector_level_record(
     max_downstream_afwijking = (
         max_update_candidate
         and not max_downstream_protected_by_static
-        and not level_update_skipped_authority
         and not flow_demand_controlled
         and pd.notna(expected_max_downstream)
         and (
@@ -424,11 +384,9 @@ def connector_level_record(
         "gecheckte_max_downstream_level_update": expected_max_downstream,
         "gecheckte_min_upstream_level": expected_min_upstream,
         "min_upstream_level_afwijking": bool(min_upstream_afwijking),
-        "level_update_skipped_authority": bool(level_update_skipped_authority),
         "min_upstream_protected_by_static": bool(min_upstream_protected_by_static),
         "rws_inlet_profile_update_allowed": bool(rws_inlet_profile_update_allowed),
         "rws_flow_demand_profile_min_upstream_allowed": bool(rws_flow_demand_profile_min_upstream_allowed),
-        "limburg_rws_flow_demand_min_upstream": bool(rws_flow_demand_profile_min_upstream_allowed),
         "flow_demand_direct_min_upstream_update_allowed": bool(flow_demand_direct_min_upstream_update_allowed),
         "rws_inlet_profile_min_upstream": rws_inlet_profile_min_upstream,
         "rws_inlet_profile_min_upstream_afwijking": bool(rws_inlet_profile_min_upstream_afwijking),

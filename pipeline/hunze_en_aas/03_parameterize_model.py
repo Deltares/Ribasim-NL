@@ -2,7 +2,6 @@
 import time
 
 import geopandas as gpd
-from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
@@ -82,7 +81,6 @@ model.outlet.static.df.flow_rate = 100.0
 # %%
 # Write model
 sync_min_upstream_levels_with_profile_bottoms(model=model)
-add_check_basin_level(model=model)
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
 model.write(ribasim_toml)
 

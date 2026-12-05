@@ -9,11 +9,14 @@ from ribasim_nl.assign_authorities import AssignAuthorities
 from ribasim_nl.link_geometries import fix_link_geometries
 from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.network_snapping import lines_in, route_basin_links
-from ribasim_nl.parametrization.static_data_xlsx import StaticData
+from ribasim_nl.parametrization.static_data_xlsx import StaticData, upstream_peilgebied_levels
+from ribasim_nl.peilbeheer import valid_levels
 from shapely.geometry import LineString, Point
 
 from ribasim_nl import CloudStorage, Model, Network
 
+# the distance [m] upstream of a structure at which its peilgebied is looked up, see `upstream_peilgebied_levels`
+PEILGEBIED_DISTANCE = 30
 cloud = CloudStorage()
 authority = "StichtseRijnlanden"
 short_name = "hdsr"
@@ -122,72 +125,13 @@ df_combined.to_file(peilgebieden_gpkg_editted, driver="GPKG")
 peilgebieden_df = gpd.read_file(peilgebieden_gpkg_editted)
 
 
-# %% Bepaal min_upstream_level Outlet`
+# %% Bepaal min_upstream_level van Outlets en Pumps uit het peil van het peilgebied bovenstrooms
+peilgebieden_df["level"] = valid_levels(peilgebieden_df["streefpeil"])
 static_data.reset_data_frame(node_type="Outlet")
-assert static_data.outlet is not None
-node_ids = static_data.outlet.node_id
-levels = []
-for node_id in node_ids:
-    node = model.outlet[node_id]
-    tolerance = 30  # afstand voor zoeken bovenstrooms
-    node_id = node.node_id
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-
-        # Check in volgorde van prioriteit
-        for col in ["WS_ZP", "WS_VP", "WS_BP", "WS_OP"]:
-            if peilgebied[col] < 30:
-                level = peilgebied[col]
-                break
-    levels.append(level)
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-static_data.add_series(node_type="Outlet", series=min_upstream_level)
-
-
-# %% Bepaal min_upstream_level pumps
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
 static_data.reset_data_frame(node_type="Pump")
-assert static_data.pump is not None
-node_ids = static_data.pump.node_id
-levels = []
-
-for node_id in node_ids:
-    node = model.pump[node_id]
-    tolerance = 30
-    node_id = node.node_id
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-
-        # Check in volgorde van prioriteit
-        for col in ["WS_ZP", "WS_VP", "WS_BP", "WS_OP"]:
-            if peilgebied[col] < 30:
-                level = peilgebied[col]
-                break  # Stop bij de eerste geldige waarde
-
-    levels.append(level)
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-
-static_data.add_series(node_type="Pump", series=min_upstream_level)
+static_data.fill_min_upstream_level_from_peilgebieden("Pump", peilgebieden_df, PEILGEBIED_DISTANCE)
+assert static_data.outlet is not None and static_data.pump is not None
 
 
 # %% Bepaal de basin streefpeilen door minimale upstream level outlet en gemalen. Streefpeil stuw en gemalen krijgt voorrang
@@ -252,35 +196,9 @@ static_data.add_series(node_type="Basin", series=streefpeil, fill_na=True)
 
 assert model.manning_resistance.static.df is not None
 node_ids = model.manning_resistance.static.df["node_id"]
-levels = []
-for node_id in node_ids:
-    node = model.manning_resistance[node_id]
-    tolerance = 30
-    node_geometry = node.geometry
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        level = next(
-            (
-                peilgebied[col]
-                for col in ["WS_ZP", "WS_VP", "WS_BP", "WS_OP"]
-                if col in peilgebied and peilgebied[col] < 30
-            ),
-            None,
-        )
-    else:
-        level = None
-
-    levels.append(level)
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
+min_upstream_level = upstream_peilgebied_levels(model, node_ids, peilgebieden_df, PEILGEBIED_DISTANCE).rename(
+    "min_upstream_level"
+)
 
 missing_basins = static_data.basin[static_data.basin.streefpeil.isna()]
 basin_node_ids = missing_basins.node_id.to_numpy()

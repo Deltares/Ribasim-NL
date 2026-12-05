@@ -277,9 +277,9 @@ def profile_level(profiles_df: pd.DataFrame, profile_ids: list, divisor: float =
 
     Returns
     -------
-        level per profile id
+        level per profile id, NaN for the ids that are not in `profiles_df`, such as of profiles that were left out
     """
-    profiles = profiles_df.loc[profile_ids]
+    profiles = profiles_df.reindex(profile_ids)
     return (profiles["bottom_level"] + (profiles["invert_level"] - profiles["bottom_level"]) / divisor).to_numpy()
 
 
