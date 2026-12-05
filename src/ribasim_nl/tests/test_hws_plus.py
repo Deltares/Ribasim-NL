@@ -17,6 +17,7 @@ from ribasim.nodes import (
 )
 from ribasim_nl.flow_paths import Routes
 from ribasim_nl.hws_plus import changes, hws_plus, select_basin_time
+from ribasim_nl.keys import KEY_COLUMN
 from shapely.geometry import Point
 
 from ribasim_nl import Model
@@ -217,10 +218,35 @@ def test_hws_plus(coupled: Model, tmp_path: Path):
     model.write(tmp_path / "hws_plus.toml")
 
 
-def test_hws_plus_both_directions(coupled: Model):
-    """A structure that exchanges water with the HWS in both directions cannot become a boundary."""
+def test_hws_plus_both_directions(coupled: Model, tmp_path: Path):
+    """A structure through which water flows both ways becomes a FlowBoundary, beside a new Pump out of the HWS."""
+    coupled.node.df[KEY_COLUMN] = "key:" + coupled.node.df.index.astype(str)
+    link_ids = coupled.link.df.reset_index().set_index(["from_node_id", "to_node_id"])["link_id"]
+    pump_id, pump_link_id = coupled.node.df.index.max() + 1, coupled.link.df.index.max() + 1
     flow = flow_results(coupled)
-    link_id = coupled.link.df.index[coupled.link.df["from_node_id"] == 1200003][0]
-    flow.loc[{"link_id": float(link_id), "time": TIME[0]}] = -1.0
-    with pytest.raises(ValueError, match="both directions"):
-        hws_plus(coupled, flow, concentration_results())
+    # the ManningResistance between R1 and B takes water from B on the first and third day, and gives it on the others
+    for link_id in (link_ids[(R1, 1200006)], link_ids[(1200006, B)]):
+        flow.loc[{"link_id": float(link_id)}] = [-1.0, 1.0, -2.0, 2.0]
+    model = hws_plus(coupled, flow, concentration_results())
+
+    node_type = model.node.df["node_type"]
+    assert node_type[[1200006, pump_id, R1]].tolist() == ["FlowBoundary", "Pump", "Terminal"]
+    assert model.node.df.at[pump_id, KEY_COLUMN] == "reverse:key:1200006"
+    assert model.node.df.at[pump_id, "meta_couple_authority"] == "HollandsNoorderkwartier"
+    # the FlowBoundary keeps the link with the HWS, and the Pump gets the link with R1 and a new one with the HWS
+    pairs = model.link.df.reset_index().set_index(["from_node_id", "to_node_id"])["link_id"]
+    assert pairs[(1200006, B)] == link_ids[(1200006, B)]
+    assert pairs[(pump_id, R1)] == link_ids[(R1, 1200006)]
+    assert pairs[(B, pump_id)] == pump_link_id
+
+    # on each day, one of the two has the flow of the run, and the other none
+    time = model.flow_boundary.time.df.set_index(["node_id", "time"])["flow_rate"]
+    assert time[1200006].tolist() == [0.0, 1.0, 0.0, 2.0]
+    pump_time = model.pump.time.df.set_index(["node_id", "time"])["flow_rate"]
+    assert pump_time[pump_id].tolist() == [1.0, 0.0, 2.0, 0.0]
+    # the FlowBoundary has the concentrations of R1, with the tracer of its authority
+    concentration = model.flow_boundary.concentration.df.set_index(["node_id", "substance"])["concentration"]
+    assert concentration.loc[(1200006, "Initial")].tolist() == [0.9, 0.8, 0.7]
+    assert concentration.loc[(1200006, "HollandsNoorderkwartier")] == 1.0
+
+    model.write(tmp_path / "hws_plus.toml")

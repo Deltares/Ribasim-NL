@@ -9,7 +9,9 @@ makes of the links through Junctions, see `ribasim_nl.flow_paths.Routes`. Each o
 and location, and becomes:
 
 - a FlowBoundary with the daily flow of the run, if water flows into the HWS;
-- a Pump with the daily flow of the run into a Terminal, in place of the regional Basin, if water flows out of it.
+- a Pump with the daily flow of the run into a Terminal, in place of the regional Basin, if water flows out of it;
+- both, if water flows both ways, as through open water: the structure becomes the FlowBoundary, and a new Pump beside
+  it, with the key of the structure after `reverse:`, takes the flow out of the HWS.
 
 The other nodes of the HWS keep their IDs too, so the model can be compared with the coupled one node by node.
 
@@ -25,6 +27,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -45,6 +48,8 @@ from ribasim.schemas import (
 
 from ribasim_nl.aquo import authority_by_code, authority_code, waterbeheercode
 from ribasim_nl.flow_paths import Routes
+from ribasim_nl.keys import KEY_COLUMN
+from ribasim_nl.layout import NODE_SPACING, move_nodes, resolve_overlaps
 from ribasim_nl.model import Model, set_df_unvalidated
 
 HWS = waterbeheercode["Rijkswaterstaat"]
@@ -141,15 +146,17 @@ def into_hws(model: Model, exchanges: list[Exchange], flow: xr.DataArray) -> pd.
     return (q * sign).set_axis([e.node_id for e in exchanges], axis=1)
 
 
-def flows_in(model: Model, exchange: Exchange, flow: pd.Series) -> bool:
-    """Whether an exchange flows into the HWS, by its flow into the HWS, or by its links if there is no flow."""
-    if (flow < -FLOW_TOLERANCE).any() and (flow > FLOW_TOLERANCE).any():
-        raise ValueError(f"Node #{exchange.node_id} exchanges water with the HWS in both directions, from {flow.min()}")
-    if (flow > FLOW_TOLERANCE).any():
-        return True
-    if (flow < -FLOW_TOLERANCE).any():
-        return False
-    return bool(model.link.df.at[exchange.hws_link_id, "from_node_id"] == exchange.node_id)
+def direction(model: Model, exchange: Exchange, flow: pd.Series) -> Literal["in", "out", "both"]:
+    """Whether an exchange flows into the HWS, out of it, or both ways.
+
+    By its flow into the HWS, or by its links if there is no flow.
+    """
+    flows_in, flows_out = bool((flow > FLOW_TOLERANCE).any()), bool((flow < -FLOW_TOLERANCE).any())
+    if flows_in and flows_out:
+        return "both"
+    if flows_in or flows_out:
+        return "in" if flows_in else "out"
+    return "in" if model.link.df.at[exchange.hws_link_id, "from_node_id"] == exchange.node_id else "out"
 
 
 def changes(values: np.ndarray) -> np.ndarray:
@@ -249,6 +256,47 @@ def terminal_routes(routes: Routes, outflows: list[Exchange]) -> dict[int, int]:
     return towards
 
 
+def add_reverse_pumps(model: Model, both: list[Exchange], node_id: int, link_id: int) -> list[Exchange]:
+    """Add a Pump beside the structure of each exchange that flows both ways, for its flow out of the HWS.
+
+    The structure becomes the FlowBoundary of the flow into the HWS. The Pump gets the IDs from `node_id` and `link_id`
+    on, the key of the structure after `reverse:`, the link of the structure to the regional Basin, and a link with the
+    HWS like that of the structure. It stands `NODE_SPACING` along its link to the regional Basin, and its link with the
+    HWS beside that of the structure, see `ribasim_nl.layout`.
+    """
+    nodes, links = model.node.df, model.link.df
+    assert node_id not in nodes.index and link_id not in links.index, "The IDs of the Pumps are not free"
+    new_nodes, new_links, pumps = [], [], []
+    for i, e in enumerate(both):
+        pump_id, hws_link_id = node_id + i, link_id + i
+        key = nodes.at[e.node_id, KEY_COLUMN]
+        assert isinstance(key, str), f"Node #{e.node_id} has no key"
+        new_nodes.append(
+            nodes.loc[[e.node_id]]
+            .assign(node_type="Pump", **{KEY_COLUMN: f"reverse:{key}"})
+            .set_axis(pd.Index([pump_id], name=nodes.index.name))
+        )
+        new_link = links.loc[[e.hws_link_id]].set_axis(pd.Index([hws_link_id], name=links.index.name))
+        for df, index in ((new_link, hws_link_id), (links, e.regional_link_id)):
+            for column in ("from_node_id", "to_node_id"):
+                if df.at[index, column] == e.node_id:
+                    df.at[index, column] = pump_id
+        new_links.append(new_link)
+        pumps.append(Exchange(pump_id, e.basin_id, hws_link_id, e.regional_link_id))
+    if pumps:
+        model.node.df = GeoDataFrame[NodeSchema](pd.concat([nodes, *new_nodes]))
+        model.link.df = pd.concat([links, *new_links])
+        locations = {}
+        for e in pumps:
+            line = model.link.df.at[e.regional_link_id, "geometry"]
+            if model.link.df.at[e.regional_link_id, "to_node_id"] == e.node_id:
+                line = line.reverse()
+            locations[e.node_id] = line.interpolate(min(NODE_SPACING, line.length / 2))
+        move_nodes(model, locations, trim=True)
+        resolve_overlaps(model)
+    return pumps
+
+
 def hws_plus(model: Model, flow: xr.DataArray, concentration: xr.DataArray) -> Model:
     """Cut the HWS out of a run of the coupled model, with the exchanges in the run as boundaries, see the module.
 
@@ -257,26 +305,31 @@ def hws_plus(model: Model, flow: xr.DataArray, concentration: xr.DataArray) -> M
     :param concentration: the concentrations of the run by time, substance and node_id, as in `concentration.nc`
     """
     routes = Routes(model)
+    # the IDs of the Pumps of the exchanges that flow both ways, which are free in the coupled model
+    next_node_id, next_link_id = int(model.node.df.index.max()) + 1, int(model.link.df.index.max()) + 1
     kept, exchanges = cut(model, routes)
     flow_in = into_hws(model, exchanges, flow)
-    is_in = {e.node_id: flows_in(model, e, flow_in[e.node_id]) for e in exchanges}
+    directions = {e.node_id: direction(model, e, flow_in[e.node_id]) for e in exchanges}
+    is_in = {node_id: d != "out" for node_id, d in directions.items()}
+    # the structures that become FlowBoundaries, also those that flow both ways
     inflows = [e for e in exchanges if is_in[e.node_id]]
     outflows = [e for e in exchanges if not is_in[e.node_id]]
-    terminals = sorted({e.basin_id for e in outflows})
-    towards = terminal_routes(routes, outflows)
+    both = [e for e in exchanges if directions[e.node_id] == "both"]
+    terminals = sorted({e.basin_id for e in outflows + both})
+    towards = terminal_routes(routes, outflows + both)
     fractions = lhm_fractions(model)
     start = pd.Timestamp(model.starttime)
 
     links = model.link.df
     route_junctions = set(links.loc[list(towards), ["from_node_id", "to_node_id"]].to_numpy().ravel()) - {
         *terminals,
-        *(e.node_id for e in outflows),
+        *(e.node_id for e in outflows + both),
     }
     nodes = kept | {e.node_id for e in exchanges} | set(terminals) | route_junctions
     in_route = links.index.isin(list(towards))
     dropped = (
         ~(links["from_node_id"].isin(nodes) & links["to_node_id"].isin(nodes))
-        | links.index.isin([e.regional_link_id for e in inflows])
+        | (links.index.isin([e.regional_link_id for e in inflows]) & ~in_route)
         | ((links["from_node_id"].isin(route_junctions) | links["to_node_id"].isin(route_junctions)) & ~in_route)
     )
     model.remove_links(links.index[dropped].tolist())
@@ -300,9 +353,11 @@ def hws_plus(model: Model, flow: xr.DataArray, concentration: xr.DataArray) -> M
     converted = [e.node_id for e in exchanges] + terminals
     node_df.loc[converted, "meta_couple_authority"] = authority[converted].map(authority_by_code)
     model.node.df = GeoDataFrame[NodeSchema](node_df)
+    reverse_pumps = add_reverse_pumps(model, both, next_node_id, next_link_id)
+    is_in |= {e.node_id: False for e in reverse_pumps}
 
     # the links with the HWS point into a FlowBoundary, and out of a Pump, and the routes to the Terminals into them
-    for e in exchanges:
+    for e in exchanges + reverse_pumps:
         if (model.link.df.at[e.hws_link_id, "from_node_id"] == e.node_id) != is_in[e.node_id]:
             model.reverse_link(link_id=e.hws_link_id)
     for link_id, node_id in towards.items():
@@ -311,6 +366,8 @@ def hws_plus(model: Model, flow: xr.DataArray, concentration: xr.DataArray) -> M
 
     inflow = flow_in[[e.node_id for e in inflows]].clip(lower=0.0)
     outflow = (-flow_in[[e.node_id for e in outflows]]).clip(lower=0.0)
+    reverse = (-flow_in[[e.node_id for e in both]]).clip(lower=0.0).set_axis([e.node_id for e in reverse_pumps], axis=1)
+    outflow = pd.concat([outflow, reverse], axis=1)
     model.flow_boundary.time.df = DataFrame[FlowBoundaryTimeSchema](
         concat(model.flow_boundary.time, boundary_flows(inflow))
     )

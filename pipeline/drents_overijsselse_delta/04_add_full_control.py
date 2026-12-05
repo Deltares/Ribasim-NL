@@ -244,7 +244,7 @@ flow_control_nodes = [
 ]
 
 supply_nodes = [
-    n("stuw.43016"), n("stuw.43764"), n("stuw.47752"), n("stuw.43518"), n("stuw.43411"), n("stuw.43476"), n("stuw.43477"), n("stuw.43483"), n("stuw.43527"), n("stuw.43620"), n("stuw.43783"), n("stuw.43621"), n("stuw.43260"), n("stuw.43348"), n("stuw.2350"),
+    n("stuw.43016"), n("stuw.43764"), n("stuw.47752"), n("stuw.43518"), n("stuw.43411"), n("stuw.43476"), n("stuw.43477"), n("stuw.43483"), n("stuw.43527"), n("stuw.43783"), n("stuw.43621"), n("stuw.43260"), n("stuw.43348"), n("stuw.2350"),
     n("stuw.118857"), n("stuw.112138"), n("stuw.111817"),n("stuw.2053"), n("stuw.101242"), n("duikersifonhevel.778260"), n("duikersifonhevel.286070"), n("duikersifonhevel.723852"), n("duikersifonhevel.25520"), n("sluis.3327"), n("gemaal.99"), n("gemaal.65"), n("gemaal.11395"), n("gemaal.11421"), n("gemaal.11424"), n("gemaal.11429"),
     n("stuw.43368"), n("gemaal.11438"), n("gemaal.11450"), n("gemaal.11489"), n("gemaal.11499"), n("gemaal.11511"), n("gemaal.11530"), n("gemaal.11533"), n("gemaal.21192"), n("gemaal.108"), n("gemaal.141"), n("gemaal.92"), n("gemaal.110"), n("gemaal.101"), n("gemaal.21189"), n("gemaal.21196"),
     n("gemaal.76"), n("gemaal.122"), n("gemaal.91"), n("gemaal.100"), n("gemaal.97"),n("gemaal.21193"), n("gemaal.21191"), n("gemaal.9451"), n("gemaal.98"), n("gemaal.21195"), n("gemaal.94"), n("gemaal.21188"), n("duikersifonhevel.746906"), n("duikersifonhevel.748491"), n("duikersifonhevel.134226"), n("duikersifonhevel.24652"), n("duikersifonhevel.26039"),
@@ -560,6 +560,20 @@ for static_df in [model.outlet.static.df, model.pump.static.df]:
     mask = static_df.node_id == n("loc:236707,526926")
     static_df.loc[mask, "max_downstream_level"] = 12.94
     mark_level_update_protected(static_df, mask, model=model)
+
+# De inlaat sluis.3327 naar up:duikersifonhevel.280539 en de inlaten daaruit stoppen op -0.4 m, niet op het streefpeil
+# van -0.2 m. Dat Basin volgt in het gekoppelde model het Zwarte Meer, zonder winterpeil, zie
+# https://github.com/Deltares/Ribasim-NL/pull/1118#issuecomment-7411287517
+aanvoer_mask = model.outlet.static.df.control_state == "aanvoer"
+for key, column in (
+    ("sluis.3327", "max_downstream_level"),
+    ("duikersifonhevel.280539", "min_upstream_level"),
+    ("duikersifonhevel.280547", "min_upstream_level"),
+):
+    mask = aanvoer_mask & (model.outlet.static.df.node_id == n(key))
+    assert mask.sum() == 1, key
+    model.outlet.static.df.loc[mask, column] = -0.4
+    mark_level_update_protected(model.outlet.static.df, mask, model=model)
 
 # Minimale afvoer naar buitenwater op specifieke kunstwerken, voor alle control_states.
 for node_id, min_flow_rate in MIN_FLOW_RATE_BY_NODE_ID.items():

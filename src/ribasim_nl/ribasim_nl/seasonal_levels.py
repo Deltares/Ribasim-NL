@@ -12,7 +12,8 @@ https://github.com/Deltares/Ribasim-NL/issues/893:
    The peilgebied gives the difference with the other season, and the bounds of the target level. A peilgebied of
    which both target levels are far from that of the Basin does not describe its water, and is not assigned.
    `join_peilbeheer` gives the Basins that are joined by resistance nodes, and so are one water in the model, the
-   level management of the largest area of them, also none.
+   level management of the largest area of them, also none, as that of a Basin of the main water system, which has
+   no target level.
 2. The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with
    the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around a level get the bounds of the target level instead.
 3. The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state,
@@ -193,7 +194,8 @@ def join_peilbeheer(model: Model, regimes: pd.DataFrame) -> pd.DataFrame:
 
     The flow between these Basins follows their difference in level, so they are one water in the model, of which the
     seasons should not change the levels relative to each other. Of their level management, also none, the one of the
-    largest area applies to all of them, relative to their own target level.
+    largest area applies to all of them, relative to their own target level. The Basins of the main water system have
+    no target level and no level management, and keep it so.
 
     :param model: model
     :param regimes: the level management of the Basins, see `assign_peilbeheer`
@@ -204,7 +206,8 @@ def join_peilbeheer(model: Model, regimes: pd.DataFrame) -> pd.DataFrame:
         return regimes
     area_df = model.basin.area.df
     assert area_df is not None
-    area_df = area_df.loc[np.isfinite(area_df["meta_streefpeil"].astype(float))]
+    main = node_authority(area_df["node_id"]).eq("Rijkswaterstaat")
+    area_df = area_df.loc[np.isfinite(area_df["meta_streefpeil"].astype(float)) | main]
     node_ids = area_df["node_id"].to_numpy()
     basins = pd.DataFrame(
         {
@@ -219,7 +222,7 @@ def join_peilbeheer(model: Model, regimes: pd.DataFrame) -> pd.DataFrame:
 
     largest = basins.groupby(["group", "key"])["area"].sum().sort_values(ascending=False, kind="stable")
     winner = largest.reset_index().drop_duplicates("group").set_index("group")["key"]
-    changed = basins.loc[basins["key"].ne(basins["group"].map(winner))]
+    changed = basins.loc[basins["key"].ne(basins["group"].map(winner)) & basins["meta_streefpeil"].notna()]
     # The largest Basin with the level management of its group, from which the changed Basins get it
     winning = basins.loc[basins["key"].eq(basins["group"].map(winner))].sort_values(
         "area", ascending=False, kind="stable"
