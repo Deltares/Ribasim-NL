@@ -10,6 +10,7 @@ from ribasim_nl.parametrization.manning_resistance_table import (
     trapezoid,
     update_manning_resistance_reach,
     update_manning_resistance_static,
+    use_water_profiles,
 )
 from shapely.geometry import LineString, Point, box
 
@@ -144,3 +145,31 @@ def test_update_manning_resistance_reach(model, tmp_path):
         "BGT",
     ]
     assert after.loc[13, ["length", "profile_width"]].to_list() == [123.0, 7.0]
+
+
+def test_use_water_profiles(model):
+    # the placeholder profile of an input model, without a profile source
+    static_df = model.manning_resistance.static.df
+    static_df[["length", "manning_n"]] = [1000.0, 0.02]
+    before = static_df.set_index("node_id").copy()
+
+    use_water_profiles(model, [12])
+    static_df = model.manning_resistance.static.df.set_index("node_id")
+    assert static_df.loc[12, ["profile_width", "profile_slope", "manning_n", "meta_profile_source"]].to_list() == [
+        25.0,
+        1.0,
+        0.04,
+        "default",
+    ]
+    assert static_df.loc[[11, 13], "meta_profile_source"].isna().all()
+
+    # once the links are routed, 12 gets the width of the river along its links, and the others keep their profile
+    update_manning_resistance_reach(model, gpd.GeoDataFrame(geometry=[RIVER], crs=28992))
+    after = model.manning_resistance.static.df.set_index("node_id")
+    assert after.loc[12, ["profile_width", "profile_slope", "meta_profile_source"]].to_list() == [52.0, 2.0, "BGT"]
+    assert (after["length"] == before["length"]).all()
+    columns = ["profile_width", "profile_slope", "manning_n"]
+    assert after.loc[[11, 13], columns].equals(before.loc[[11, 13], columns])
+
+    with pytest.raises(AssertionError, match="without a static row"):
+        use_water_profiles(model, [1])
