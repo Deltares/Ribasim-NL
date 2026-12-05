@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import cast
 
@@ -11,8 +11,10 @@ from pandera.typing import DataFrame
 from ribasim.schemas import ManningResistanceStaticSchema
 
 from ribasim_nl.bgt_water import BGT_WATER, read_bgt_water
+from ribasim_nl.lumping.gkw_hydamo import GKW_HYDAMO, read_authority
 from ribasim_nl.model import Model
 from ribasim_nl.parametrization.conversions import round_to_precision
+from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.empty_table import empty_table_df
 
 # Half the width across a watercourse that is searched for water [m]
@@ -94,6 +96,8 @@ WATER_PROFILE_DEPTH = 2.0
 WATER_PROFILE_SLOPE = 2.0
 # Sources of profiles that depend on the course of the links, see `update_manning_resistance_reach`
 REACH_SOURCES = {"BGT", "default"}
+# The kind of the profile lines of the GKW-HyDAMO package that lie across a watercourse, see `read_gkw_profiles`
+WATERCOURSE_PROFILE = "dwarsprofiel waterloop"
 
 
 def _links_by_node(model: Model, node_ids: pd.Series) -> dict[int, list[shapely.LineString]]:
@@ -149,13 +153,84 @@ def read_manning_water(model: Model, path: Path | None = BGT_WATER) -> gpd.GeoDa
     )
 
 
-def update_manning_resistance_reach(model: Model, water_area_df: gpd.GeoDataFrame | None) -> None:
-    """Update the BGT profiles of ManningResistances whose links were routed after `update_manning_resistance_static`.
+def read_gkw_profiles(
+    model: Model, water_area_df: gpd.GeoDataFrame, authority: str, package: Path = GKW_HYDAMO
+) -> gpd.GeoDataFrame:
+    """The DAMO profiles of the watercourses of an authority in the GKW-HyDAMO package, as trapezoids.
+
+    See `ribasim_nl.lumping.gkw_hydamo` and `DAMOProfiles.process_profiles`, which uses `water_area_df` for their
+    width at the water level. Profile lines in parts are merged; the few that do not form one line are left out.
+
+    :return: the profiles, with `profiel_id`, `profile_width` and `profile_slope`
+    """
+    lines = read_authority(authority, "profiellijn", package)
+    lines = lines[lines["soortprofiel"] == WATERCOURSE_PROFILE]
+    points = read_authority(authority, "profielpunt", package)
+    profiles_df = DAMOProfiles(
+        model=model, profile_line_df=lines, profile_point_df=points, water_area_df=water_area_df
+    ).process_profiles()
+    profiles_df["geometry"] = shapely.line_merge(profiles_df.geometry.to_numpy())
+    profiles_df = profiles_df[profiles_df.geom_type == "LineString"].reset_index(drop=True)
+    assert not profiles_df.empty, f"No profiles of watercourses of {authority} in {package}"
+    assert profiles_df[["profile_width", "profile_slope"]].notna().all(axis=None), "Profiles without a trapezoid"
+    return profiles_df
+
+
+def _set_damo_profiles(
+    static_df: pd.DataFrame,
+    rows: list[int],
+    links: dict[int, list[shapely.LineString]],
+    nodes: gpd.GeoSeries,
+    profiles_df: gpd.GeoDataFrame,
+) -> list[int]:
+    """Give `rows` the DAMO profile nearest to their node of those that lie across their links, see `crosses_link`.
+
+    :return: the rows without such a profile
+    """
+    geometry = profiles_df.geometry.to_numpy()
+    tree = shapely.STRtree(geometry)
+    node_ids = static_df["node_id"].astype(int)
+    remaining = []
+    for row in rows:
+        node_id = node_ids[row]
+        across = sorted(
+            {
+                i
+                for link in links[node_id]
+                for i in tree.query(link, predicate="intersects")
+                if crosses_link(geometry[i], link)
+            }
+        )
+        if not across:
+            remaining.append(row)
+            continue
+        nearest = across[int(np.argmin(shapely.distance(geometry[across], nodes.at[node_id])))]
+        static_df.loc[row, ["profile_width", "profile_slope", "meta_profile_source"]] = [
+            profiles_df["profile_width"].iat[nearest],
+            profiles_df["profile_slope"].iat[nearest],
+            "DAMO",
+        ]
+    return remaining
+
+
+def update_manning_resistance_reach(
+    model: Model,
+    water_area_df: gpd.GeoDataFrame | None,
+    read_profiles: Callable[[Model, gpd.GeoDataFrame], gpd.GeoDataFrame] | None = None,
+) -> None:
+    """Update the profiles of ManningResistances that depend on their links, after these were routed.
 
     Routing the links along the waterways, see `ribasim_nl.regional_model.finish_regional_model`, changes their
     course and can move the ManningResistance. So the profiles that depend on the course of the links, those from the
-    BGT or the default, are determined again. The length is kept: routing moves Basin and ManningResistance nodes
-    closer together, and shorter ManningResistances made the coupled model a third slower.
+    BGT or the default, are determined again, see `update_manning_resistance_static`. With `read_profiles`, they get
+    the DAMO profile nearest to their node of those that lie across their links first, see `crosses_link`. The length
+    is kept: routing moves Basin and ManningResistance nodes closer together, and shorter ManningResistances made the
+    coupled model a third slower.
+
+    :param model: model to update in place
+    :param water_area_df: BGT water, see `read_manning_water`
+    :param read_profiles: reads the DAMO profiles, with `profile_width` and `profile_slope`, given the model and the
+        BGT water, only if there are such ManningResistances, see `read_gkw_profiles`
     """
     static_df = model.manning_resistance.static.df
     if static_df is None or "meta_profile_source" not in static_df.columns:
@@ -163,16 +238,18 @@ def update_manning_resistance_reach(model: Model, water_area_df: gpd.GeoDataFram
     static_df = static_df.copy()
     rows = [row for row in static_df.index if static_df.at[row, "meta_profile_source"] in REACH_SOURCES]
     links = _links_by_node(model, static_df.loc[rows, "node_id"])
+    if rows and read_profiles is not None and water_area_df is not None:
+        rows = _set_damo_profiles(static_df, rows, links, model.node.df.geometry, read_profiles(model, water_area_df))
     _set_water_profiles(static_df, rows, links, water_area_df)
     model.manning_resistance.static.df = DataFrame[ManningResistanceStaticSchema](static_df)
 
 
 def use_water_profiles(model: Model, node_ids: Collection[int], manning_n: float = DEFAULT_MANNING_N) -> None:
-    """Give ManningResistances with a placeholder profile the width of the BGT water along their links.
+    """Give ManningResistances with a placeholder profile one that follows their links.
 
     Like the ManningResistances without a DAMO profile of `update_manning_resistance_static`, they get the default
-    profile and `manning_n`, after which `update_manning_resistance_reach` gives them the width of the BGT water along
-    their links once these are routed. They keep their length.
+    profile and `manning_n`, after which `update_manning_resistance_reach` gives them a DAMO profile across their links
+    or the width of the BGT water along them, once these are routed. They keep their length.
 
     :param model: model to update in place
     :param node_ids: the ManningResistances

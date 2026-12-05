@@ -132,7 +132,7 @@ The current default ManningResistance static values are:
 - `profile_width`: `10`
 - `profile_slope`: `3`
 
-In Wetterskip Fryslân, those between boezem Basins later get the width of the BGT water along their links, see [Level controlled](level-controlled.qmd#the-regional-model).
+In Wetterskip Fryslân, those between boezem Basins later get a DAMO profile across their links, or the width of the BGT water along them, see [Level controlled](level-controlled.qmd#the-regional-model).
 This results in multiple manning nodes when there are multiple faces, which is done on purpose as otherwise it may look like water doesn't flow between open water bodies.
 Small line fragments on the same continuous face are merged first, so they do not create unnecessary extra ManningResistance nodes.
 

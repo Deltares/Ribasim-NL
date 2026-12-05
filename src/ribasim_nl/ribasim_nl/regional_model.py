@@ -129,12 +129,13 @@ def finish_regional_model(
     snap: Callable[[Model], Model],
     read_lines: LineReader,
     steady_state_regression: bool = False,
+    read_profiles: Callable[[Model, gpd.GeoDataFrame], gpd.GeoDataFrame] | None = None,
 ) -> Model:
     """Lay out, write, validate and run the model, use its final state as initial state, and check its results.
 
     The layout only changes the geometry, after all parametrization: the Basin areas are made valid, without slivers
     (see `Model.clean_basin_area`), `snap` routes the links along the waterways known for the authority, after which
-    the BGT profile of ManningResistances follows their new links (see `update_manning_resistance_reach`), the RWZIs
+    the DAMO or BGT profile of ManningResistances follows their new links (see `update_manning_resistance_reach`), the RWZIs
     discharge on the links into their Basins, along the waterway to them (see #860 and `attach_rwzi_junctions`), and
     nodes and links are moved apart, with the Junctions on the BGT water, see `ribasim_nl.layout.tidy_layout`. The
     inflows and outflows of each Basin share one Junction tree, see `merge_basin_trees`, through which more series can
@@ -148,11 +149,12 @@ def finish_regional_model(
     :param snap: function that snaps the links and Basins to the waterways
     :param read_lines: reads the waterways that `snap` routes along, see `merge_basin_trees`
     :param steady_state_regression: also write, run and check the dry and wet steady state variants
+    :param read_profiles: reads the DAMO profiles across the routed links, see `update_manning_resistance_reach`
     :return: the model with its final state as initial state
     """
     model.clean_basin_area()
     model = snap(model)
-    update_manning_resistance_reach(model, read_manning_water(model))
+    update_manning_resistance_reach(model, read_manning_water(model), read_profiles)
     # the RWZIs that discharge into a Basin of another model are attached in the coupled model
     model = attach_rwzi_junctions(model, read_lines=read_lines)
     model = add_observations(model, authority)

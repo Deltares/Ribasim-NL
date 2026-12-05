@@ -333,7 +333,8 @@ for node_id, name in STRUCTURE_NAMES.items():
 
 # The ManningResistances between boezem Basins have the placeholder profile of the input model or of splitting the
 # boezem, 2 or 10 m wide, with which the boezem cannot carry the water to the Hooglandgemaal and Dokkumer Nieuwe Zijlen.
-# They get the width of the BGT water along their links, see https://github.com/Deltares/Ribasim-NL/pull/1076.
+# They get the DAMO profile of the GKW-HyDAMO package across their links, or else the width of the BGT water along
+# them, see `use_water_profiles` and https://github.com/Deltares/Ribasim-NL/pull/1076.
 basin_node_df = ribasim_model.filter_nodes("Basin")
 boezem_ids = basin_node_df.index[basin_node_df["meta_categorie"] == "hoofdwater"]
 flow_link_df = ribasim_model.link.df[ribasim_model.link.df["link_type"] == "flow"]

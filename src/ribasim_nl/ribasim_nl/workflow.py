@@ -8,6 +8,7 @@ import warnings
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -28,6 +29,7 @@ from ribasim_nl.control import (
 )
 from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.network_snapping import line_reader, read_hydro_objects, snap_model
+from ribasim_nl.parametrization.manning_resistance_table import read_gkw_profiles
 from ribasim_nl.regional_model import ENDTIME, STARTTIME, add_inflows, add_lhm_forcing, finish_regional_model
 from ribasim_nl.ribasim_feedback_processor import RibasimFeedbackProcessor
 from ribasim_nl.settings import settings
@@ -373,7 +375,9 @@ def write_and_run_forcing_model(
 ) -> None:
     """Write and run the forcing model and its steady state regression variants, and check the results.
 
-    See `finish_regional_model`, which snaps the model to the hydro-objects of the profile generation.
+    See `finish_regional_model`, which snaps the model to the hydro-objects of the profile generation. The
+    ManningResistances whose profile follows their links get a DAMO profile of the GKW-HyDAMO package across them where
+    it has one, see `read_gkw_profiles`.
 
     :param model: model with forcing
     :param paths: paths of the water board
@@ -405,4 +409,5 @@ def write_and_run_forcing_model(
         snap=snap,
         read_lines=line_reader(paths.waterways, read_hydro_objects(paths.profielen_dir)),
         steady_state_regression=True,
+        read_profiles=partial(read_gkw_profiles, authority=paths.waterschap),
     )

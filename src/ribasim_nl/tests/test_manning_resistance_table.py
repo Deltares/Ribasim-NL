@@ -173,3 +173,36 @@ def test_use_water_profiles(model):
 
     with pytest.raises(AssertionError, match="without a static row"):
         use_water_profiles(model, [1])
+
+
+def test_update_manning_resistance_reach_damo(model):
+    use_water_profiles(model, [11, 12])
+    profiles_df = gpd.GeoDataFrame(
+        {"profile_width": [30.0, 5.0, 8.0], "profile_slope": [1.5, 0.5, 2.0]},
+        # across the link of 12, 50 and 150 m from it, and along that link
+        geometry=[
+            LineString([(550, -30), (550, 30)]),
+            LineString([(750, -30), (750, 30)]),
+            LineString([(620, -2), (680, 2)]),
+        ],
+        crs=28992,
+    )
+    read = []
+
+    def read_profiles(model, water_area_df):
+        read.append(len(water_area_df))
+        return profiles_df
+
+    update_manning_resistance_reach(model, gpd.GeoDataFrame(geometry=[RIVER], crs=28992), read_profiles)
+    after = model.manning_resistance.static.df.set_index("node_id")
+    # 12 gets the DAMO profile nearest to it, 11 without one the width of the river, and 13 keeps its profile
+    assert after.loc[12, ["profile_width", "profile_slope", "meta_profile_source"]].to_list() == [30.0, 1.5, "DAMO"]
+    assert after.loc[11, ["profile_width", "profile_slope", "meta_profile_source"]].to_list() == [52.0, 2.0, "BGT"]
+    assert after.loc[13, ["profile_width", "profile_slope"]].to_list() == [2.0, 1.0]
+    assert read == [1]
+
+    # without ManningResistances whose profile follows their links, the profiles are not read
+    static_df = model.manning_resistance.static.df
+    static_df["meta_profile_source"] = "DAMO"
+    update_manning_resistance_reach(model, gpd.GeoDataFrame(geometry=[RIVER], crs=28992), read_profiles)
+    assert read == [1]

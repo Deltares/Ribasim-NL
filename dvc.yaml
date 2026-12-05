@@ -1325,6 +1325,7 @@ stages:
       - data/WetterskipFryslan/verwerkt/profielen/network.gpkg
       - data/WetterskipFryslan/verwerkt/crossings.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
+      - data/Basisgegevens/GKW-HyDAMO/LHM_HyDAMO.gpkg
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
       - data/WetterskipFryslan/modellen/WetterskipFryslan_boezemmodel_2025_5_1
       - data/WetterskipFryslan/verwerkt/Feedback Formulier/feedback_formulier_WetterskipFryslan.xlsx
