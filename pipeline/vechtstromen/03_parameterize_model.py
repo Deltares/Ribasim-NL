@@ -2,12 +2,10 @@
 import time
 
 import geopandas as gpd
-from ribasim_nl.check_basin_level import add_check_basin_level
 from ribasim_nl.controle_output import AFVOER_METRICS, Control
 from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
-    clear_ungated_outlet_levels,
     sync_min_upstream_levels_with_profile_bottoms,
 )
 from ribasim_nl.parametrization.level_boundary_table import update_level_boundary_static
@@ -135,13 +133,11 @@ model.outlet.static.df.loc[model.outlet.static.df.node_id == n("DK22755"), "min_
 
 
 # %%
-clear_ungated_outlet_levels(model)
 sync_min_upstream_levels_with_profile_bottoms(model=model)
 
 # %%
 # Write model
 ribasim_toml = parameterized_model_dir / f"{short_name}.toml"
-add_check_basin_level(model=model)
 model.write(ribasim_toml)
 
 # %%

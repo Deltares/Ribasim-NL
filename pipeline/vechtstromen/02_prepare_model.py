@@ -1,5 +1,4 @@
 # %%
-from typing import cast
 
 import geopandas as gpd
 import pandas as pd
@@ -9,10 +8,12 @@ from ribasim_nl.link_profiles import add_link_profile_ids
 from ribasim_nl.lumping.gkw_hydamo import pump_capacities
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
-from shapely.geometry import LineString
+from ribasim_nl.peilbeheer import valid_levels
 
 from ribasim_nl import CloudStorage, Model, Network
 
+# the distance [m] upstream of a structure at which its peilgebied is looked up, see `upstream_peilgebied_levels`
+PEILGEBIED_DISTANCE = 5
 cloud = CloudStorage()
 authority = "Vechtstromen"
 short_name = "vechtstromen"
@@ -117,121 +118,39 @@ min_upstream_level_pr.name = "min_upstream_level"
 # --- Add Peilregister values to static_data ---
 static_data.add_series(node_type="Outlet", series=min_upstream_level_pr, fill_na=True)
 
-# From Peilenkaart
-assert static_data.outlet is not None
-node_ids = static_data.outlet[static_data.outlet.min_upstream_level.isna()].node_id.to_numpy()
-levels = []
-
-peilgebieden_df = gpd.read_file(peilgebieden_path)
-peilgebieden_df["PEILREG_ZP_FIRST"] = peilgebieden_df["PEILREG_ZP"].str.split(";").str[0].astype(float)
-
-levels = []
-
-for node_id in node_ids:
-    node = model.outlet[node_id]
-    tolerance = 5  # afstand voor zoeken bovenstrooms
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node.node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        if peilgebied["PEILREG_ZP_FIRST"] != 0 and peilgebied["PEILREG_ZP_FIRST"] < 30:
-            level = peilgebied["PEILREG_ZP_FIRST"]
-        else:
-            level = None
-    else:
-        level = None
-
-    levels.append(level)
-
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-static_data.add_series(node_type="Outlet", series=min_upstream_level, fill_na=True)
-
-# From Peilenkaart voormalig RD
-levels = []
-peilgebieden_rd_df = gpd.read_file(peilgebieden_RD)
-for node_id in node_ids:
-    node = model.outlet[node_id]
-    tolerance = 5  # afstand voor zoeken bovenstrooms
-    node_id = node.node_id
-    node_geometry = node.geometry
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_rd_df[peilgebieden_rd_df.contains(containing_point)]
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        level = peilgebied["GPGZMRPL"] if peilgebied["GPGZMRPL"] != 0 and peilgebied["GPGZMRPL"] < 30 else None
-    else:
-        level = None
-    levels += [level]
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-static_data.add_series(node_type="Outlet", series=min_upstream_level, fill_na=True)
-
 # --- Load Feedback data ---
 feedback_df = pd.read_excel(feedback_xlsx, sheet_name="Streefpeilen", engine="calamine")
 # the rows of the nodes that are in the model, which the sheet refers to by their key
 feedback_df = feedback_df[feedback_df["Node key"].isin(model.node.df["meta_key"])]
 feedback_df.index = pd.Index(model.node_ids(feedback_df["Node key"]), name="node_id")
 
-# Fill Streefpeil ZP with Maatg. kruinhoogte (m NAP) where missing
-min_upstream_level_fb = feedback_df["Streefpeil ZP"]
-fallback_values = feedback_df["Maatg. kruinhoogte (m NAP)"] + 0.25
-min_upstream_level_fb = min_upstream_level_fb.fillna(fallback_values)
-min_upstream_level_fb.name = "min_upstream_level"
-
 # --- Add Feedback values to static_data (only where still missing) ---
+# The target levels come before the peilenkaart: where the two differ, they are closer to the crest of the weir
+min_upstream_level_fb = feedback_df["Streefpeil ZP"].dropna().rename("min_upstream_level")
 static_data.add_series(node_type="Outlet", series=min_upstream_level_fb, fill_na=True)
 
+# From Peilenkaart, and then the peilenkaart of the former Velt en Vecht, which use 0 for unknown levels
+peilgebieden_df = gpd.read_file(peilgebieden_path)
+peilgebieden_df["level"] = valid_levels(
+    peilgebieden_df["PEILREG_ZP"].str.split(";").str[0].astype(float), zero_is_unknown=True
+)
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
+peilgebieden_rd_df = gpd.read_file(peilgebieden_RD)
+peilgebieden_rd_df["level"] = valid_levels(peilgebieden_rd_df["GPGZMRPL"], zero_is_unknown=True)
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_rd_df, PEILGEBIED_DISTANCE)
+
+# Elsewhere, from the crest of the weir in the feedback
+fallback_values = (feedback_df["Maatg. kruinhoogte (m NAP)"] + 0.25).dropna().rename("min_upstream_level")
+static_data.add_series(node_type="Outlet", series=fallback_values, fill_na=True)
+
 # %%custum, zomerpeil Overijsselsche Vecht bij waterlevl boundary kloppen niet, uit DOD gehaald
+assert static_data.outlet is not None
 static_data.outlet.loc[static_data.outlet.node_id == n("ow:WL01909-9"), "min_upstream_level"] = 1.25
 static_data.outlet.loc[static_data.outlet.node_id == n("ow:WL02747-62"), "min_upstream_level"] = 1.25
 # %% Bepaal min_upstream_level pumps from peilenkaart
 static_data.reset_data_frame(node_type="Pump")
-assert static_data.pump is not None
-node_ids = static_data.pump.node_id
-levels = []
-for node_id in node_ids:
-    node = model.pump[node_id]
-    tolerance = 5  # afstand voor zoeken bovenstrooms
-    node_geometry = node.geometry
-
-    line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node.node_id, "geometry"])
-    distance_to_interpolate = line_to_node.length - tolerance
-    if distance_to_interpolate < 0:
-        distance_to_interpolate = 0
-
-    containing_point = line_to_node.interpolate(distance_to_interpolate)
-    peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-
-    if not peilgebieden_select_df.empty:
-        peilgebied = peilgebieden_select_df.iloc[0]
-        if peilgebied["PEILREG_ZP_FIRST"] != 0 and peilgebied["PEILREG_ZP_FIRST"] < 30:
-            level = peilgebied["PEILREG_ZP_FIRST"]
-        else:
-            level = None
-    else:
-        level = None
-
-    levels.append(level)
-
-min_upstream_level = pd.Series(levels, index=node_ids, name="min_upstream_level")
-min_upstream_level.index.name = "node_id"
-static_data.add_series(node_type="Pump", series=min_upstream_level)
+static_data.fill_min_upstream_level_from_peilgebieden("Pump", peilgebieden_df, PEILGEBIED_DISTANCE)
+assert static_data.outlet is not None and static_data.pump is not None
 
 
 # %% Bepaal de basin streefpeilen door minimale upstream level van stuwen en gemalen. DUikers in basin worden gelijk gezet aan basinpeil

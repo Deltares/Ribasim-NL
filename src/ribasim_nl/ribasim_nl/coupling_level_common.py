@@ -13,11 +13,6 @@ STATIC_TABLE_BY_NODE_TYPE = {
     "Pump": "Pump / static",
 }
 RWS_AUTHORITY = "Rijkswaterstaat"
-AAENMAAS_AUTHORITY = "AaenMaas"
-DEDOMMEL_AUTHORITY = "DeDommel"
-LIMBURG_AUTHORITY = "Limburg"
-SKIP_LEVEL_UPDATE_AUTHORITIES = {"WetterskipFryslan"}
-SKIP_LEVEL_UPDATE_NODE_IDS: set[int] = set()
 LEVEL_UPDATE_PROTECTION_COLUMN = "meta_level_update_protected"
 THRESHOLD_UPDATE_PROTECTION_COLUMN = "meta_threshold_update_protected"
 

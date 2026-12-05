@@ -6,7 +6,6 @@ from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
     apply_level_boundary_overrides,
-    clear_ungated_outlet_levels,
     sync_min_upstream_levels_with_profile_bottoms,
 )
 
@@ -48,8 +47,6 @@ assert model.manning_resistance.static.df is not None
 model.manning_resistance.static.df.loc[:, "manning_n"] = 0.03
 # %%
 
-
-clear_ungated_outlet_levels(model)
 
 # %% fixes basins and profiles
 

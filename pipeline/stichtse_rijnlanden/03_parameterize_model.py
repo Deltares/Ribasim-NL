@@ -7,7 +7,6 @@ from ribasim_nl.controle_output import AFVOER_METRICS, Control
 from ribasim_nl.lumping.gkw_hydamo import pump_flow_rates
 from ribasim_nl.parametrization.basin_tables import (
     apply_basin_level_overrides,
-    clear_ungated_outlet_levels,
     sync_min_upstream_levels_with_profile_bottoms,
 )
 from ribasim_nl.parametrization.manning_level import sync_parameterized_manning_basin_levels
@@ -109,7 +108,6 @@ apply_basin_level_overrides(model=model, basin_level_overrides=basin_level_overr
 
 # %%
 # Write model
-clear_ungated_outlet_levels(model)
 
 sync_min_upstream_levels_with_profile_bottoms(model=model)
 assert model.basin.area.df is not None

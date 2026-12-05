@@ -1,5 +1,4 @@
 # %%
-from typing import cast
 
 import geopandas as gpd
 import pandas as pd
@@ -9,10 +8,12 @@ from ribasim_nl.link_profiles import add_link_profile_ids
 from ribasim_nl.lumping.gkw_hydamo import read_authority
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
-from shapely.geometry import LineString
+from ribasim_nl.peilbeheer import valid_levels
 
 from ribasim_nl import CloudStorage, Model, Network
 
+# the distance [m] upstream of a structure at which its peilgebied is looked up, see `upstream_peilgebied_levels`
+PEILGEBIED_DISTANCE = 30
 cloud = CloudStorage()
 authority = "BrabantseDelta"
 short_name = "wbd"
@@ -104,9 +105,9 @@ peilgebieden_df["streefpeil"] = peilgebieden_df["WS_ZOMERPEIL"]
 mask = peilgebieden_df["streefpeil"].isna()
 peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df[mask]["WS_VAST_PEIL"]
 
-# if nodata and onderpeil is nodata, fill with bovenpeil
+# if nodata and onderpeil is nodata, fill with bovenpeil, which is the WS_MINIMUM where the two are swapped, as in MV4a
 mask = peilgebieden_df["streefpeil"].isna()
-peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df[mask]["WS_MAXIMUM"]
+peilgebieden_df.loc[mask, "streefpeil"] = peilgebieden_df.loc[mask, ["WS_MAXIMUM", "WS_MINIMUM"]].max(axis=1)
 peilgebieden_df[peilgebieden_df["streefpeil"].notna()].to_file(peilgebieden_path_editted)
 
 # %%# OUTLET en Pump frome excel sturingsbestand
@@ -131,47 +132,10 @@ static_data.add_series(node_type="Pump", series=max_cap, fill_na=True)
 
 
 # %% Add peilen van peilenkaart to pumps en outlets
-def add_min_upstream_level_from_peilenkaart(node_type):
-    assert static_data.outlet is not None
-    if node_type == "Outlet":
-        node_df = static_data.outlet[static_data.outlet.min_upstream_level.isna()]
-    else:
-        node_df = getattr(static_data, node_type.lower())
-
-    node_ids = node_df.node_id.to_numpy()
-    levels = []
-
-    for node_id in node_ids:
-        node = getattr(model, node_type.lower())[node_id]
-        tolerance = 30  # afstand voor zoeken bovenstrooms
-
-        line_to_node = cast(LineString, model.link.df.set_index("to_node_id").at[node.node_id, "geometry"])
-        distance_to_interpolate = line_to_node.length - tolerance
-        if distance_to_interpolate < 0:
-            distance_to_interpolate = 0
-
-        containing_point = line_to_node.interpolate(distance_to_interpolate)
-        peilgebieden_select_df = peilgebieden_df[peilgebieden_df.contains(containing_point)]
-
-        if not peilgebieden_select_df.empty:
-            peilgebied = peilgebieden_select_df.iloc[0]
-            if peilgebied["streefpeil"] != 0 and peilgebied["streefpeil"] < 30:
-                level = peilgebied["streefpeil"]
-            else:
-                level = None
-        else:
-            level = None
-
-        levels.append(level)
-
-    series = pd.Series(levels, index=node_ids, name="min_upstream_level")
-    series.index.name = "node_id"
-    static_data.add_series(node_type=node_type, series=series, fill_na=True)
-
-
-# Aanroepen voor beide types
-add_min_upstream_level_from_peilenkaart("Outlet")
-add_min_upstream_level_from_peilenkaart("Pump")
+# a level of 0 is real: unknown levels are empty, and the winter or lower levels with it are 0.10 to 0.60 m lower
+peilgebieden_df["level"] = valid_levels(peilgebieden_df["streefpeil"])
+static_data.fill_min_upstream_level_from_peilgebieden("Outlet", peilgebieden_df, PEILGEBIED_DISTANCE)
+static_data.fill_min_upstream_level_from_peilgebieden("Pump", peilgebieden_df, PEILGEBIED_DISTANCE)
 
 # %% Bepaal de basin streefpeilen door minimale upstream level van stuwen en gemalen. Duikers in basin worden gelijk gezet aan basinpeil
 static_data.reset_data_frame(node_type="Basin")

@@ -247,14 +247,3 @@ def apply_level_boundary_overrides(model: Model, level_by_node_id: dict[int, flo
         mask = static_df.node_id == node_id
         assert mask.any(), f"LevelBoundary {node_id} not in the static table"
         static_df.loc[mask, "level"] = level
-
-
-def clear_ungated_outlet_levels(model: Model) -> None:
-    """Remove the min_upstream_level and max_downstream_level of outlets without a weir (meta_gestuwd "False")."""
-    outlet_node_df = model.filter_nodes("Outlet")
-    static_df = model.outlet.static.df
-    assert static_df is not None
-    node_ids = outlet_node_df[outlet_node_df["meta_gestuwd"] == "False"].index
-    mask = static_df["node_id"].isin(node_ids)
-    static_df.loc[mask, "min_upstream_level"] = pd.NA
-    static_df.loc[mask, "max_downstream_level"] = pd.NA
