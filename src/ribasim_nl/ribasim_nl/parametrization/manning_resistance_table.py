@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from pathlib import Path
 from typing import cast
 
@@ -86,6 +87,8 @@ def trapezoid(top_width: float, depth: float, profile_slope: float) -> tuple[flo
 # Default profile of ManningResistances without DAMO profile or BGT water, see `update_manning_resistance_static`
 DEFAULT_PROFILE_WIDTH = 25.0
 DEFAULT_PROFILE_SLOPE = 1.0
+# Manning roughness of the ManningResistances of `update_manning_resistance_static` [s/m^(1/3)]
+DEFAULT_MANNING_N = 0.04
 # Depth at which BGT widths apply, that of the primary Basin profiles, and the slope of the sides of their profile
 WATER_PROFILE_DEPTH = 2.0
 WATER_PROFILE_SLOPE = 2.0
@@ -164,10 +167,40 @@ def update_manning_resistance_reach(model: Model, water_area_df: gpd.GeoDataFram
     model.manning_resistance.static.df = DataFrame[ManningResistanceStaticSchema](static_df)
 
 
+def use_water_profiles(model: Model, node_ids: Collection[int], manning_n: float = DEFAULT_MANNING_N) -> None:
+    """Give ManningResistances with a placeholder profile the width of the BGT water along their links.
+
+    Like the ManningResistances without a DAMO profile of `update_manning_resistance_static`, they get the default
+    profile and `manning_n`, after which `update_manning_resistance_reach` gives them the width of the BGT water along
+    their links once these are routed. They keep their length.
+
+    :param model: model to update in place
+    :param node_ids: the ManningResistances
+    :param manning_n: Manning roughness [s/m^(1/3)]
+    """
+    static_df = model.manning_resistance.static.df
+    assert static_df is not None
+    static_df = static_df.copy()
+    node_ids = set(node_ids)
+    rows = static_df["node_id"].isin(node_ids)
+    missing = node_ids - set(static_df.loc[rows, "node_id"])
+    assert not missing, f"ManningResistances without a static row: {sorted(missing)}"
+    assert not static_df.loc[rows, "node_id"].duplicated().any(), "ManningResistances with more than one static row"
+    if "meta_profile_source" not in static_df.columns:
+        static_df["meta_profile_source"] = None
+    static_df.loc[rows, ["profile_width", "profile_slope", "manning_n", "meta_profile_source"]] = [
+        DEFAULT_PROFILE_WIDTH,
+        DEFAULT_PROFILE_SLOPE,
+        manning_n,
+        "default",
+    ]
+    model.manning_resistance.static.df = DataFrame[ManningResistanceStaticSchema](static_df)
+
+
 def update_manning_resistance_static(
     model: Model,
     profiles_gpkg: Path | None = None,
-    manning_n: float = 0.04,
+    manning_n: float = DEFAULT_MANNING_N,
     water_area_df: gpd.GeoDataFrame | None = None,
 ) -> None:
     """Generate the ManningResistance static table, with the profile from the first source that has one.
