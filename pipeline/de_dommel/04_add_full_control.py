@@ -54,7 +54,7 @@ flow_control_nodes = [n("DO78-st2"), n("DO79 stuw Damianen"), n("DO79 stuw Wolve
 
 supply_nodes = [n("KS52-st2"), n("DSH0019985"), n("DO28-st1"), n("DSH0021558"), n("DSH0023156"), n("DSH0019826"), n("ow:DO23_1"), n("up:RS186-KSY1"), n("inlaat-keersop")]
 
-drain_nodes = [n("DL62-st1"), n("DSH0018205"), n("DSH0017161"), n("DO84-gm1"), n("DSH0016456"), n("DSH0016725"), n("DSH0016469"), n("KS48-st1"), n("ow:DL1_43"), n("ow:KS50_0"), n("ow:KS52_6"), n("ow:KS40_16"), n("ow:DO28_3"), n("ow:DO23_0"), n("ow:DO53_0"), n("ow:DO86_0")]
+drain_nodes = [n("DL62-st1"), n("DSH0018205"), n("DSH0017161"), n("DO84-gm1"), n("DSH0016456"), n("DSH0016725"), n("DSH0016469"), n("KS48-st1"), n("ow:KS50_0"), n("ow:KS52_6"), n("ow:KS40_16"), n("ow:DO28_3"), n("ow:DO23_0"), n("ow:DO53_0"), n("ow:DO86_0")]
 
 flushing_nodes = {}
 
@@ -93,8 +93,6 @@ outlet_ids = [
 
 for node_id in dict.fromkeys(outlet_ids):
     model.update_node(node_id=node_id, node_type="Outlet")
-
-model.update_node(node_id=n("ow:DL1_43"), node_type="Outlet")
 
 # Deze knoop is geen gestuurd kunstwerk maar open doorstroming.
 model.update_node(node_id=n("DO1-dr1"), node_type="ManningResistance")
