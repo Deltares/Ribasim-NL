@@ -228,12 +228,8 @@ class Model(ribasim.Model):
         self._flow_results = None
         return result
 
-    def update_state(self, time_stamp: pd.Timestamp | None = None) -> None:
-        """Update basin.state with results or final basin_state (outstate)
-
-        Args:
-            time_stamp (pd.Timestamp | None, optional): Timestamp in results to update basin.state with . Defaults to None.
-        """
+    def update_state(self) -> None:
+        """Update basin.state with the final state of the results, basin_state.nc (outstate)."""
         if not self.results_path.exists():
             raise ValueError(
                 f"Results directory does not exist for model at {self.filepath}. "
@@ -244,11 +240,7 @@ class Model(ribasim.Model):
                 f"basin_state.nc not found at {self.basin_outstate.filepath}. "
                 "The model run may have failed before writing output state."
             )
-        if time_stamp is None:
-            df = self.basin_outstate.df
-        else:
-            df = self.basin_results.df.loc[time_stamp][["node_id", "level"]]
-            df = df.reset_index(drop=True)
+        df = self.basin_outstate.df
         df.index += 1
         df.index.name = "fid"
 
