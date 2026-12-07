@@ -6,7 +6,8 @@ values. If the series is measured on a single link, the Observation node observe
 node of that link. If it adds and subtracts the flows of multiple links, it observes a Junction with that flow, the
 net flow of the nodes beyond its link towards its Basin, see `ribasim_nl.flow_paths.Routes.flow_rate_links`. These
 nodes are found by their water authority and key, see `read_coupling`, and Junctions by their type and location. Other
-Observation nodes are not linked, as a reminder; `meta_koppeling` says why.
+Observation nodes are not linked, as a reminder; `meta_koppeling` says why. The series of the pumps of a pumping
+station are compared as one, by their sum, see `_combine_pumps`.
 
 Series are linked before the Basin trees of a model are merged, see `ribasim_nl.flow_paths.merge_basin_trees`, which
 keeps the observed Junctions, and the others again after, see `link_observations`, as a merged tree can combine the
@@ -63,6 +64,11 @@ INTERCHANGEABLE_TYPES = {"Outlet": "Pump", "Pump": "Outlet"}
 SUM_OPERATIONS = ("optellen", "optellen_en_negatief_maken")
 # Operations of the koppeltabel after which the measurement has the sign of the model flow
 NEGATE_OPERATIONS = ("negatief_maken", "optellen_en_negatief_maken")
+# The name of a series of one pump of a pumping station, which Amstel, Gooi en Vecht measures per pump, like
+# KGM00029_P001, or KGM00469_P001_TPI, see `_combine_pumps`
+PUMP_SERIES = re.compile(r"(?P<station>.+)_P\d+(?:_.+)?")
+# Measured flows of at most this [m3/s] are taken as 0, see `add_observation_nodes`
+ZERO_FLOW = 0.01
 
 
 def _points(value: object) -> list[shapely.Point]:
@@ -122,6 +128,40 @@ def _keys(value: object, count: int) -> list[NodeKey | None]:
     return keys
 
 
+def _combine_pumps(rows: list[dict]) -> list[dict]:
+    """Combine the series of the pumps of a pumping station, see `PUMP_SERIES`, into one series named after it.
+
+    The koppeltabel couples each pump to the node of the station, so the station is compared with the sum of the
+    series of its pumps, in the column `series`, see `add_observation_nodes`. It takes the place of its first pump.
+
+    :param rows: series of `read_coupling`, each with the series of its measurements in `series`
+    """
+    stations = [
+        (match["station"], row["Aan/Af"]) if (match := PUMP_SERIES.fullmatch(row["MeetreeksC"])) else None
+        for row in rows
+    ]
+    pumps: dict[tuple[str, str], list[dict]] = {}
+    for station, row in zip(stations, rows, strict=True):
+        if station is not None:
+            pumps.setdefault(station, []).append(row)
+    names = {(row["MeetreeksC"], row["Aan/Af"]) for row in rows}
+
+    combined = []
+    for station, row in zip(stations, rows, strict=True):
+        if station is None or len(pumps[station]) == 1:
+            combined.append(row)
+        elif row is pumps[station][0]:
+            assert station not in names, f"{station} is both a pumping station and a series"
+            for pump in pumps[station][1:]:
+                for column in ("negate", "ends", "signs", "koppeling"):
+                    assert pump[column] == row[column], (
+                        f"{pump['MeetreeksC']} and {row['MeetreeksC']} differ in {column}"
+                    )
+            series = [name for pump in pumps[station] for name in pump["series"]]
+            combined.append(row | {"MeetreeksC": station[0], "series": series})
+    return combined
+
+
 def read_coupling(authority: str) -> gpd.GeoDataFrame:
     """The series of an authority, with the nodes to observe of their links.
 
@@ -130,8 +170,8 @@ def read_coupling(authority: str) -> gpd.GeoDataFrame:
 
     :return: a table with columns MeetreeksC, Aan/Af, negate (whether the measurement has the opposite sign of the
         flow_rate), ends (the `LinkEnd` per link, or None if the series does not add the flows of the links or a link
-        has no node to observe), signs (per link the sign of its flow in the series), koppeling (why ends is None) and
-        geometry of the measurement location
+        has no node to observe), signs (per link the sign of its flow in the series), koppeling (why ends is None),
+        series (the measured series it sums, see `_combine_pumps`) and geometry of the measurement location
     """
     coupling = pd.read_excel(COUPLING_XLSX, engine="calamine")
     coupling = coupling[coupling["Waterschap"] == authority]
@@ -171,10 +211,11 @@ def read_coupling(authority: str) -> gpd.GeoDataFrame:
                 "ends": ends,
                 "signs": signs,
                 "koppeling": koppeling,
+                "series": [row["MeetreeksC"]],
                 "geometry": location,
             }
         )
-    return gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:28992")
+    return gpd.GeoDataFrame(_combine_pumps(rows), geometry="geometry", crs="EPSG:28992")
 
 
 def read_measurements() -> dict[str, pd.DataFrame]:
@@ -389,6 +430,9 @@ def add_observation_nodes(
 ) -> Model:
     """Add Observation nodes for the series in `coupling`, see `read_coupling` and `read_measurements`.
 
+    A series with measured flows of at most `ZERO_FLOW` over the period of the model gives a warning: the measurement
+    may have failed, or the structure may be out of use.
+
     :param model: Ribasim model
     :param coupling: series with the node to observe
     :param measurements: measured discharges
@@ -413,10 +457,15 @@ def add_observation_nodes(
             _link(model, observation.node_id, node_id, graph)
 
         measured = measurements["Aanvoer" if row["Aan/Af"] == "Aanvoer" else "Afvoer"]
-        if row["MeetreeksC"] not in measured.columns:
-            LOG.warning(f"No measurements of {row['MeetreeksC']}")
+        missing = [name for name in row["series"] if name not in measured.columns]
+        if missing:
+            LOG.warning(f"No measurements of {', '.join(missing)}")
             continue
-        series = measured[row["MeetreeksC"]].loc[period].dropna()
+        # the sum of the pumps of a station on the days that any of them is measured, as some are measured since a
+        # later day, see `_combine_pumps`
+        series = measured[row["series"]].loc[period].sum(axis=1, min_count=1).dropna()
+        if not series.empty and series.abs().max() <= ZERO_FLOW:
+            LOG.warning(f"The measured flow of {row['MeetreeksC']} is 0 over the run, at most {ZERO_FLOW} m3/s")
         times.append(
             pd.DataFrame(
                 {
