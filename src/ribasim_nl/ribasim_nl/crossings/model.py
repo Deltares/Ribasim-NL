@@ -153,6 +153,16 @@ def routing_processor(
     return post_processed_data, crossings
 
 
+def drop_identical_crossings(crossings: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Keep the first of the crossings that differ only in their location, after `routing_processor`.
+
+    These are one connection: a water line that crosses the boundary between the same two areas several times, or
+    whose crossing is found several times. Outside the model counts as an area.
+    """
+    identical = ["hydroobject", "peilgebied_from", "peilgebied_to", "stuw", "gemaal"]
+    return crossings.drop_duplicates(subset=identical).reset_index(drop=True)
+
+
 def assign_node_ids(crossings: gpd.GeoDataFrame, refill_streefpeil: bool = False) -> gpd.GeoDataFrame:
     """Number the basins in order of first appearance of their area, and the crossings after them, in their order.
 
@@ -918,6 +928,7 @@ def boezem_model(
     post_processed_data["aggregation_areas"] = read_layer(crossings_path, "aggregation_area").to_crs(CRS)
 
     post_processed_data, crossings = routing_processor(post_processed_data, crossings)
+    crossings = drop_identical_crossings(crossings)
     crossings = assign_node_ids(crossings, refill_streefpeil=options.refill_streefpeil)
     links = create_links(crossings)
     nodes, links = create_nodes(crossings, links)

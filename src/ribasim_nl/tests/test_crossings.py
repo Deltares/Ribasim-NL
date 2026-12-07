@@ -5,7 +5,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
-from ribasim_nl.crossings.model import Options, boezem_model, colors, to_object
+from ribasim_nl.crossings.model import Options, boezem_model, colors, drop_identical_crossings, to_object
 from ribasim_nl.crossings.parse import ParseCrossings, sort_index_2024, sort_values_2024
 from ribasim_nl.crossings.postprocess import apply_edits, derive_edits
 from ribasim_nl.crossings.shortest_path import connect_components, shortest_paths
@@ -138,6 +138,26 @@ def test_boezem_model(tmp_path: Path, postprocessed: Path):
     assert model.basin.state.df["meta_categorie"].tolist() == ["doorgaand", "hoofdwater"]
     assert model.pump.static.df["meta_func_afvoer"].tolist() == [1]
     assert set(checks) >= {"sinks", "sources", "boezem", "inlaten_uitlaten_boezems"}
+
+
+def test_drop_identical_crossings():
+    """Crossings that differ only in their location are one connection, also those of the model boundary."""
+    crossings = gpd.GeoDataFrame(
+        {
+            "hydroobject": ["h1", "h1", "h1", "h1", "h1", "h2", "h3", "h3"],
+            "peilgebied_from": ["A", "A", "B", "A", "A", "A", None, None],
+            "peilgebied_to": ["B", "B", "A", "B", "B", "B", "A", "A"],
+            "stuw": [None, None, None, "s1", None, None, None, None],
+            "gemaal": [None, None, None, None, "g1", None, None, None],
+        },
+        geometry=[Point(x, 0) for x in range(8)],
+        crs=CRS,
+    )
+    kept = drop_identical_crossings(crossings)
+    # the second crossing of h1 from A to B and the second of h3 from outside into A are gone; the reverse crossing,
+    # those with a structure and that of another hydro-object stay
+    assert [point.x for point in kept.geometry] == [0, 2, 3, 4, 5, 6]
+    assert kept.index.tolist() == list(range(6))
 
 
 def test_colors():
