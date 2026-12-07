@@ -170,8 +170,10 @@ BOEZEM_BASIN = n("RIJNLANDSBOEZEM_dummy_id_281/286")  # streefpeil -0.61 m NAP
 # The Basins next to the gemalen are about 1 cm lower than that Basin. With the min_upstream_level of -0.61 m NAP
 # they had, the gemalen would only pump a fraction of their steps, so it is a safety limit below the streefpeil.
 BOEZEM_MIN_UPSTREAM_LEVEL = -0.65
-# The levels at which the steps switch on, tuned to the measured discharges in summer, see
-# https://github.com/Deltares/Ribasim-NL/issues/1062. In winter they follow the streefpeil of the Basin.
+# The levels at which the steps switch on, tuned to the measured discharges, see
+# https://github.com/Deltares/Ribasim-NL/issues/1062 and https://github.com/Deltares/Ribasim-NL/pull/1126. In winter
+# they follow the streefpeil of the Basin. The steps of Spaarndam, Halfweg and Gouda are their pumps, of the capacity
+# on gemalen.nl.
 # (node_id, name, levels [m+NAP] at which the steps switch on, flow rates [m3/s] below and above them, hysteresis [m])
 BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float], float | list[float]], ...] = (
     (
@@ -182,9 +184,21 @@ BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float], float | list[floa
         [0.005, *[DEFAULT_LEVEL_STEP_HYSTERESIS] * 5],
     ),
     # Halfweg switches on before Spaarndam
-    (n("464-036-00021"), "Spaarndam", [-0.6], [0.0, 32.0], DEFAULT_LEVEL_STEP_HYSTERESIS),
-    (n("loc:113030,489579"), "Halfweg", [-0.615], [0.0, 33.0], DEFAULT_LEVEL_STEP_HYSTERESIS),
-    (n("433-036-00021"), "Gouda", [-0.59, -0.57], [0.0, 34.5, 40.0], [0.005, DEFAULT_LEVEL_STEP_HYSTERESIS]),
+    (n("464-036-00021"), "Spaarndam", [-0.6, -0.59], [0.0, 15.75, 31.5], DEFAULT_LEVEL_STEP_HYSTERESIS),
+    (
+        n("loc:113030,489579"),
+        "Halfweg",
+        [-0.625, -0.62, -0.615],
+        [0.0, 11.0, 22.0, 33.0],
+        DEFAULT_LEVEL_STEP_HYSTERESIS,
+    ),
+    (
+        n("433-036-00021"),
+        "Gouda",
+        [-0.61, -0.59, -0.57],
+        [0.0, 13.33, 26.66, 40.0],
+        DEFAULT_LEVEL_STEP_HYSTERESIS,
+    ),
 )
 for node_id, name, levels, flow_rates, hysteresis in BOEZEMGEMALEN:
     pump_name = ribasim_model.node.df.at[node_id, "name"]
