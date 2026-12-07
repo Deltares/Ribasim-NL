@@ -17,6 +17,7 @@ from ribasim_nl.rws_kunstwerken import (
     FLOW_DEMAND_TABLE,
     PARALLEL_KWK,
     SUBTRACT_PROPERTY,
+    TABLE_HEADERS,
     discrete_control_tables,
     flow_demand_tables,
     has_discrete_control,
@@ -146,6 +147,13 @@ def update_kwk(kwk, kwk_df: pd.DataFrame) -> None:
 
     # find existing node_id in model
     node_id = model.find_node_id(meta_code_waterbeheerder=str(kwk_properties["Kunstwerkcode"]))
+
+    # a storm surge barrier between two Basins is open water without control, see `open_storm_surge_barriers`
+    if model.node.df.at[node_id, "node_type"] == "ManningResistance":
+        assert kwk_properties["Ribasim type"] == "ManningResistance", f"{kwk.naam} is open water, unlike its sheet"
+        assert not TABLE_HEADERS & set(kwk_df["Eigenschap"]), f"{kwk.naam} is open water, but its sheet has a table"
+        model.node.df.loc[node_id, "name"] = kwk.naam
+        return
 
     # prepare static-data for updating node
     node_type = kwk_properties["Ribasim type"]

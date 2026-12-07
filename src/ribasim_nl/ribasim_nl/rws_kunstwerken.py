@@ -14,6 +14,9 @@ a node by its key, see `ribasim_nl.keys`.
 
 A structure in `PARALLEL_KWK` is next to another structure, between the same Basins, so it has no place of its own in
 the network. `5_model_netwerk` leaves it out, and `6_model_sturing` adds it.
+
+A storm surge barrier between two Basins is open water, see `open_storm_surge_barriers`. `5_model_netwerk` makes it a
+ManningResistance, and `6_model_sturing` checks that its sheet says so, without control.
 """
 
 from collections.abc import Iterable, Mapping
@@ -65,6 +68,8 @@ LISTEN_VARIABLES = ("level", "flow_rate")
 # Node types between Basins that do not control the flow, so a DiscreteControl may listen across them
 FREE_FLOW_NODE_TYPES = {"Basin", "ManningResistance", "LinearResistance", "Junction"}
 YES_NO = {"ja": True, "nee": False}
+# The NIS `soort` of a storm surge barrier, see `open_storm_surge_barriers`
+STORM_SURGE_BARRIER = "Stormvloedkeringen"
 
 
 class ParallelKwk(NamedTuple):
@@ -180,6 +185,40 @@ def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLE
         assert structure.xy is not None and line.distance(Point(structure.xy)) < 5.0, f"{code} is not in its chamber"
         chambers.append(line)
     return pd.concat([links, gpd.GeoDataFrame(geometry=chambers, crs=links.crs)], ignore_index=True)
+
+
+class OpenBarrier(NamedTuple):
+    """A storm surge barrier between two Basins, at a network node on their boundary, see `open_storm_surge_barriers`."""
+
+    code: str
+    name: str
+    node_id: int
+    upstream: int  # basin_id
+    downstream: int  # basin_id
+
+
+def open_storm_surge_barriers(kunstwerken: gpd.GeoDataFrame, network: Network) -> list[OpenBarrier]:
+    """The storm surge barriers between two Basins, which are open water.
+
+    A storm surge barrier stands open except during storm surges, so between two Basins it is open water: a
+    ManningResistance at the network node nearest to it, on their boundary. A ManningResistance cannot border a
+    LevelBoundary, so a barrier at the sea keeps its sheet, like the Haringvlietsluizen, which let out the Rhine.
+
+    :param kunstwerken: structures with the NIS `soort`, `code`, `naam` and location, as in `4_kunstwerken`
+    :param network: network with the `basin_id` of the Basin areas, see `Network.overlay`
+    """
+    barriers = kunstwerken[kunstwerken["soort"] == STORM_SURGE_BARRIER]
+    nodes = network.nodes
+    found = []
+    for code, name, point in zip(barriers["code"], barriers["naam"], barriers.geometry, strict=True):
+        distance = nodes.distance(point)
+        node_id = int(distance.index[int(distance.argmin())])
+        upstream, downstream = network.get_upstream_downstream(node_id, "basin_id", max_iters=4)
+        if upstream is not None and downstream is not None:
+            found.append(OpenBarrier(str(code), str(name), node_id, int(upstream), int(downstream)))
+    node_ids = [barrier.node_id for barrier in found]
+    assert len(set(node_ids)) == len(node_ids), f"Storm surge barriers at the same network node: {found}"
+    return found
 
 
 def line_along(lines: Iterable[LineString], start: Point, end: Point) -> LineString:
