@@ -59,6 +59,8 @@ ribasim_model.link.add(manning_node, ribasim_model.basin[n("peilgebied_1000-01/1
 
 # the Schermerboezem flows north through Den Helder, towards the gemalen there, see #1061
 ribasim_model.reverse_direction_at_node(n("loc:115228,547712"))
+# the spuisluis next to gemaal Kadoelen drains to the IJ, against the direction of its hydro-objects, see #1100
+ribasim_model.reverse_direction_at_node(n("ow:OAF-CS-4809_98769"))
 
 # reset pump capacity for each pump
 assert ribasim_model.pump.static.df is not None

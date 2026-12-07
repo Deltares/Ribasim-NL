@@ -6,6 +6,7 @@ from ribasim.nodes import basin, observation, outlet
 from ribasim_nl.keys import NodeKey
 from ribasim_nl.observations import (
     LinkEnd,
+    _combine_pumps,
     _keys,
     _points,
     _signs,
@@ -75,6 +76,7 @@ def test_add_observation_nodes():
             ],
             "signs": [[1], [1, 1], [1], None, [1]],
             "koppeling": ["", "", "", "combines 2 links with link1*link2", ""],
+            "series": [["outlet"], ["sum"], ["elders"], ["netto"], ["gemaal"]],
         },
         geometry=[Point(12, 3), Point(20, 1), Point(100, 0), Point(50, 0), Point(12, -3)],
         crs="EPSG:28992",
@@ -133,6 +135,7 @@ def test_observe_node_by_key():
                 "ends": [[LinkEnd("Outlet", Point(50, 0), "Basin", True, key)]],
                 "signs": [[1]],
                 "koppeling": [""],
+                "series": [["stuw"]],
             },
             geometry=[Point(50, 45)],
             crs="EPSG:28992",
@@ -164,6 +167,81 @@ def test_observe_node_by_key():
 def test_keys():
     assert _keys('[["Rijnland", "KGM-1"], null]', 2) == [NodeKey("Rijnland", "KGM-1"), None]
     assert _keys(float("nan"), 2) == [None, None]
+
+
+def test_combine_pumps():
+    """The series of the pumps of a pumping station become one series of the station, in the place of its first."""
+
+    def row(name: str, aan_af: str = "Afvoer", key: str = "KGM1") -> dict:
+        ends = [LinkEnd("Pump", Point(0, 0), "Basin", True, NodeKey("AmstelGooienVecht", key))]
+        return {
+            "MeetreeksC": name,
+            "Aan/Af": aan_af,
+            "negate": False,
+            "ends": ends,
+            "signs": [1],
+            "koppeling": "",
+            "series": [name],
+        }
+
+    rows = [row("stuw"), row("KGM1_P001"), row("KGM2_P001", key="KGM2"), row("KGM1_P002_TPI"), row("KGM1_P003")]
+    combined = _combine_pumps([*rows, row("KGM1_P001", "Aanvoer")])
+    assert [(r["MeetreeksC"], r["Aan/Af"], r["series"]) for r in combined] == [
+        ("stuw", "Afvoer", ["stuw"]),
+        ("KGM1", "Afvoer", ["KGM1_P001", "KGM1_P002_TPI", "KGM1_P003"]),
+        # a station with one measured pump keeps the name of its series
+        ("KGM2_P001", "Afvoer", ["KGM2_P001"]),
+        ("KGM1_P001", "Aanvoer", ["KGM1_P001"]),
+    ]
+    assert combined[1]["ends"] == rows[1]["ends"]
+    # the pumps of a station are coupled to the same links
+    with pytest.raises(AssertionError, match="differ in ends"):
+        _combine_pumps([row("KGM1_P001"), row("KGM1_P002", key="KGM2")])
+
+
+def test_add_observation_nodes_sum(caplog: pytest.LogCaptureFixture) -> None:
+    """A series of a pumping station is the sum of its pumps, on the days that any of them is measured."""
+    model = Model(starttime="2020-01-01", endtime="2020-01-04", crs="EPSG:28992")
+    for node_id, x in ((1, 0), (3, 20)):
+        model.basin.add(
+            Node(node_id, Point(x, 0)), [basin.Profile(level=[0.0, 1.0], area=[100.0, 100.0]), basin.State(level=[0.5])]
+        )
+    model.outlet.add(Node(2, Point(10, 0), meta_key="KGM1"), [outlet.Static(flow_rate=[1.0])])
+    model.link.add(model.basin[1], model.outlet[2])
+    model.link.add(model.outlet[2], model.basin[3])
+
+    end = LinkEnd("Outlet", Point(10, 0), "Basin", True, NodeKey("Waterschap", "KGM1"))
+    coupling = gpd.GeoDataFrame(
+        {
+            "MeetreeksC": ["KGM1", "dicht"],
+            "Aan/Af": ["Afvoer", "Afvoer"],
+            "negate": [False, False],
+            "ends": [[end], [end]],
+            "signs": [[1], [1]],
+            "koppeling": ["", ""],
+            "series": [["KGM1_P001", "KGM1_P002"], ["dicht"]],
+        },
+        geometry=[Point(10, 1), Point(10, -1)],
+        crs="EPSG:28992",
+    )
+    time = pd.date_range("2020-01-01", "2020-01-04", name="time")
+    measured = {
+        "KGM1_P001": [1.0, None, 1.0, None],
+        "KGM1_P002": [None, None, 2.0, 0.5],
+        "dicht": [0.0, 0.01, -0.01, 0.0],
+    }
+    measurements = {"Aanvoer": pd.DataFrame(index=time), "Afvoer": pd.DataFrame(measured, index=time)}
+
+    with caplog.at_level("WARNING", logger="ribasim_nl.observations"):
+        model = add_observation_nodes(model, coupling, measurements, own="Waterschap")
+    time_df = model.observation.time.df
+    (station,) = model.node.df.index[model.node.df["name"] == "KGM1"]
+    values = time_df[time_df["node_id"] == station].set_index("time")["value"]
+    assert values.to_dict() == {time[0]: 1.0, time[2]: 3.0, time[3]: 0.5}
+    # only the series that is 0 over the run gives a warning
+    assert [r.getMessage() for r in caplog.records] == [
+        "The measured flow of dicht is 0 over the run, at most 0.01 m3/s"
+    ]
 
 
 def basin_tree_model(towards_basin: bool) -> Model:
@@ -209,6 +287,7 @@ def net_flow_coupling(signs: list[int]) -> gpd.GeoDataFrame:
             ],
             "signs": [signs],
             "koppeling": [""],
+            "series": [["netto"]],
         },
         geometry=[Point(25, 0)],
         crs="EPSG:28992",
