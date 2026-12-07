@@ -67,7 +67,9 @@ DORKWERD_PUMP_NODE_ID = n("KGM-E-11350")
 # supply. See https://github.com/Deltares/Ribasim-NL/issues/1060 and https://github.com/Deltares/Ribasim-NL/pull/1076
 DORKWERD_LISTEN_KEY = "up:KGM-V-13440"
 DORKWERD_LISTEN_NODE_ID = n(DORKWERD_LISTEN_KEY)
-DORKWERD_THRESHOLD_LOW = 0.533 - LEVEL_THRESHOLD_RANGE / 2
+# It switches on 0.5 cm below the target level, not at the bottom of the band, as the main inlet of the Veenkoloniën,
+# see https://github.com/Deltares/Ribasim-NL/issues/1120
+DORKWERD_THRESHOLD_LOW = 0.533 - 0.005
 DORKWERD_THRESHOLD_HIGH = 0.533 + LEVEL_THRESHOLD_RANGE / 2
 DORKWERD_MIN_UPSTREAM_LEVEL = -0.97
 DORKWERD_MAX_DOWNSTREAM_LEVEL = 0.63

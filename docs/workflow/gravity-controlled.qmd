@@ -54,6 +54,7 @@ The Pumps get the capacity of their pumping station in the [GKW-HyDAMO package](
 ManningResistances get the DAMO profile of their link if it lies across one of their links.
 Without a profile of their own watercourse, they get a trapezoid with the width of the BGT water along their links, see `ribasim_nl.parametrization.manning_resistance_table`; the source is in `meta_profile_source`.
 When the links are routed along the waterways in the last step, their BGT width follows the routed links.
+In that step, the ManningResistances within a boezem, between two main water Basins with the same target level, get a Manning roughness of 0.01, as in the level controlled models, so that the boezem holds one level, see `set_boezem_manning_n`.
 
 ## 4. Control
 

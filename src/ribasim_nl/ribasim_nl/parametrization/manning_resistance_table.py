@@ -11,6 +11,8 @@ from pandera.typing import DataFrame
 from ribasim.schemas import ManningResistanceStaticSchema
 
 from ribasim_nl.bgt_water import BGT_WATER, read_bgt_water
+from ribasim_nl.coupling_level_network import first_non_junction
+from ribasim_nl.flow_paths import Routes
 from ribasim_nl.model import Model
 from ribasim_nl.parametrization.conversions import round_to_precision
 from ribasim_nl.parametrization.empty_table import empty_table_df
@@ -94,6 +96,10 @@ WATER_PROFILE_DEPTH = 2.0
 WATER_PROFILE_SLOPE = 2.0
 # Sources of profiles that depend on the course of the links, see `update_manning_resistance_reach`
 REACH_SOURCES = {"BGT", "default"}
+# Manning roughness of the ManningResistances within a boezem, see `set_boezem_manning_n` [s/m^(1/3)]
+BOEZEM_MANNING_N = 0.01
+# Target levels that differ less than this are the same, as they are given in cm [m]
+SAME_TARGET_LEVEL_TOLERANCE = 0.005
 
 
 def _links_by_node(model: Model, node_ids: pd.Series) -> dict[int, list[shapely.LineString]]:
@@ -165,6 +171,51 @@ def update_manning_resistance_reach(model: Model, water_area_df: gpd.GeoDataFram
     links = _links_by_node(model, static_df.loc[rows, "node_id"])
     _set_water_profiles(static_df, rows, links, water_area_df)
     model.manning_resistance.static.df = DataFrame[ManningResistanceStaticSchema](static_df)
+
+
+def boezem_manning_resistances(model: Model) -> list[int]:
+    """The ManningResistances within a boezem: between two main water Basins with the same target level.
+
+    The main water Basins have `meta_categorie` hoofdwater, the boezem in the level controlled models and the KRW water
+    bodies in the gravity controlled ones. Their neighbours are found through Junctions, see `first_non_junction`, and
+    their target level is `meta_streefpeil` of `Basin / area`.
+    """
+    node_type = model.node.df["node_type"]
+    is_main_water = node_type.eq("Basin") & model.node.df["meta_categorie"].eq("hoofdwater")
+    area_df = model.basin.area.df
+    assert area_df is not None
+    assert not area_df["node_id"].duplicated().any(), "Expected one Basin area per Basin"
+    target_level = area_df.set_index("node_id")["meta_streefpeil"]
+    routes = Routes(model)
+    node_ids = []
+    for node_id in model.filter_nodes("ManningResistance").index:
+        upstream = first_non_junction(routes, node_id, upstream=True)[0]
+        downstream = first_non_junction(routes, node_id, upstream=False)[0]
+        if upstream is None or downstream is None or not (is_main_water[upstream] and is_main_water[downstream]):
+            continue
+        difference = abs(target_level.get(upstream, np.nan) - target_level.get(downstream, np.nan))
+        if difference < SAME_TARGET_LEVEL_TOLERANCE:
+            node_ids.append(int(node_id))
+    return node_ids
+
+
+def set_boezem_manning_n(model: Model, manning_n: float = BOEZEM_MANNING_N) -> None:
+    """Give the ManningResistances within a boezem, see `boezem_manning_resistances`, a low Manning roughness.
+
+    A boezem holds one level, which its pumping stations and inlets keep. With the roughness of a watercourse, the
+    water it carries needs a gradient of up to 10 cm over the Friese boezem and the Eemskanaal, so that the inlets reach
+    the limit of their downstream level before the far end of the boezem reaches its target level, see
+    https://github.com/Deltares/Ribasim-NL/issues/1120. The level controlled models have this roughness outside the
+    storage Basins, see `ribasim_nl.workflow.set_manning_resistance_outside_bergend`.
+
+    :param model: model to update in place
+    :param manning_n: Manning roughness [s/m^(1/3)]
+    """
+    static_df = model.manning_resistance.static.df
+    assert static_df is not None
+    rows = static_df["node_id"].isin(boezem_manning_resistances(model))
+    assert not static_df.loc[rows, "node_id"].duplicated().any(), "ManningResistances with more than one static row"
+    static_df.loc[rows, "manning_n"] = manning_n
 
 
 def use_water_profiles(model: Model, node_ids: Collection[int], manning_n: float = DEFAULT_MANNING_N) -> None:
