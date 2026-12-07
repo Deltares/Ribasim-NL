@@ -22,7 +22,11 @@ from ribasim_nl.layout import tidy_layout
 from ribasim_nl.model import Model
 from ribasim_nl.network_snapping import LineReader
 from ribasim_nl.observations import add_observations, link_observations
-from ribasim_nl.parametrization.manning_resistance_table import read_manning_water, update_manning_resistance_reach
+from ribasim_nl.parametrization.manning_resistance_table import (
+    read_manning_water,
+    set_boezem_manning_n,
+    update_manning_resistance_reach,
+)
 from ribasim_nl.performance import write_performance
 from ribasim_nl.ribasim_parametrization import write_steady_state_regression_models
 from ribasim_nl.rwzi import attach_rwzi_junctions, merge_rwzi_model
@@ -134,7 +138,8 @@ def finish_regional_model(
 
     The layout only changes the geometry, after all parametrization: the Basin areas are made valid, without slivers
     (see `Model.clean_basin_area`), `snap` routes the links along the waterways known for the authority, after which
-    the BGT profile of ManningResistances follows their new links (see `update_manning_resistance_reach`), the RWZIs
+    the BGT profile of ManningResistances follows their new links (see `update_manning_resistance_reach`), those within
+    a boezem get a low roughness, so that it holds one level (see `set_boezem_manning_n`), the RWZIs
     discharge on the links into their Basins, along the waterway to them (see #860 and `attach_rwzi_junctions`), and
     nodes and links are moved apart, with the Junctions on the BGT water, see `ribasim_nl.layout.tidy_layout`. The
     inflows and outflows of each Basin share one Junction tree, see `merge_basin_trees`, through which more series can
@@ -153,6 +158,7 @@ def finish_regional_model(
     model.clean_basin_area()
     model = snap(model)
     update_manning_resistance_reach(model, read_manning_water(model))
+    set_boezem_manning_n(model)
     # the RWZIs that discharge into a Basin of another model are attached in the coupled model
     model = attach_rwzi_junctions(model, read_lines=read_lines)
     model = add_observations(model, authority)
