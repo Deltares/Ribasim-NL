@@ -831,6 +831,7 @@ stages:
       - data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_boezemmodel_2024_12_0
       - data/HollandsNoorderkwartier/verwerkt/Feedback Formulier/feedback_formulier_HollandsNoorderkwartier.xlsx
       - data/HollandsNoorderkwartier/verwerkt/Splitting_basins/Opgeknipte_basin_3.gpkg
+      - data/HollandsNoorderkwartier/verwerkt/Splitting_basins/Opgeknipte_basin_1800-01.gpkg
     outs:
       - data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_feedback
   feedback_hollandse_delta:
