@@ -207,7 +207,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h1>observations</h1>
 <p><code>observations</code></p>
 <p>Add Observation nodes with measured discharges to a model.</p>
-<p>The measurement series and the model links they are compared with are taken from the koppeltabel that is also used by <code>ribasim_nl.analyse_results</code>. Each series gets an Observation node at the measurement location, with the measured values. If the series is measured on a single link, the Observation node observes the <code>flow_rate</code> of the connector node of that link. If it adds and subtracts the flows of multiple links, it observes a Junction with that flow, the net flow of the nodes beyond its link towards its Basin, see <code>ribasim_nl.flow_paths.Routes.flow_rate_links</code>. These nodes are found by their water authority and key, see <code>read_coupling</code>, and Junctions by their type and location. Other Observation nodes are not linked, as a reminder; <code>meta_koppeling</code> says why.</p>
+<p>The measurement series and the model links they are compared with are taken from the koppeltabel that is also used by <code>ribasim_nl.analyse_results</code>. Each series gets an Observation node at the measurement location, with the measured values. If the series is measured on a single link, the Observation node observes the <code>flow_rate</code> of the connector node of that link. If it adds and subtracts the flows of multiple links, it observes a Junction with that flow, the net flow of the nodes beyond its link towards its Basin, see <code>ribasim_nl.flow_paths.Routes.flow_rate_links</code>. These nodes are found by their water authority and key, see <code>read_coupling</code>, and Junctions by their type and location. Other Observation nodes are not linked, as a reminder; <code>meta_koppeling</code> says why. The series of the pumps of a pumping station are compared as one, by their sum, see <code>_combine_pumps</code>.</p>
 <p>Series are linked before the Basin trees of a model are merged, see <code>ribasim_nl.flow_paths.merge_basin_trees</code>, which keeps the observed Junctions, and the others again after, see <code>link_observations</code>, as a merged tree can combine the inflows and outflows of a Basin. If no Junction combines exactly the nodes of a series, nodes that are close together then get one, see <code>ribasim_nl.flow_paths.combine_nodes</code>.</p>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
@@ -273,6 +273,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    own<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Add Observation nodes for the series in <code>coupling</code>, see <code>read_coupling</code> and <code>read_measurements</code>.</p>
+<p>A series with measured flows of at most <code>ZERO_FLOW</code> over the period of the model gives a warning: the measurement may have failed, or the structure may be out of use.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
 <table class="caption-top table">
@@ -492,9 +493,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-3">Returns</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 2%">
+<col style="width: 1%">
 <col style="width: 4%">
-<col style="width: 93%">
+<col style="width: 94%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -507,7 +508,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td></td>
 <td>gpd.GeoDataFrame</td>
-<td>a table with columns MeetreeksC, Aan/Af, negate (whether the measurement has the opposite sign of the flow_rate), ends (the <code>LinkEnd</code> per link, or None if the series does not add the flows of the links or a link has no node to observe), signs (per link the sign of its flow in the series), koppeling (why ends is None) and geometry of the measurement location</td>
+<td>a table with columns MeetreeksC, Aan/Af, negate (whether the measurement has the opposite sign of the flow_rate), ends (the <code>LinkEnd</code> per link, or None if the series does not add the flows of the links or a link has no node to observe), signs (per link the sign of its flow in the series), koppeling (why ends is None), series (the measured series it sums, see <code>_combine_pumps</code>) and geometry of the measurement location</td>
 </tr>
 </tbody>
 </table>
