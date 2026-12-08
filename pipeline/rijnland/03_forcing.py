@@ -195,7 +195,7 @@ BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float], float | list[floa
     (
         n("433-036-00021"),
         "Gouda",
-        [-0.61, -0.59, -0.57],
+        [-0.59, -0.57, -0.55],
         [0.0, 13.33, 26.66, 40.0],
         DEFAULT_LEVEL_STEP_HYSTERESIS,
     ),
