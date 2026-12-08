@@ -52,7 +52,8 @@ cloud = CloudStorage()
 
 # Structures of a verdeelsleutel, which 5_model_netwerk adds, that are replaced by their own sheet
 # Keersluis Limmel gets a DiscreteControl that closes it at a high Maas, see https://github.com/Deltares/Ribasim-NL/issues/922
-VERDEELSLEUTEL_KWK_FROM_SHEET = ["61F-001-01"]
+# Gemaal Ternaaien4 supplies the Albertkanaal, and Sluis Lommel gets a FlowDemand, see https://github.com/Deltares/Ribasim-NL/issues/1038
+VERDEELSLEUTEL_KWK_FROM_SHEET = ["61F-001-01", "750028686", "776214280"]
 
 
 # %% functies
