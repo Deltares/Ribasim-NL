@@ -17,9 +17,13 @@ from shapely.ops import linemerge, unary_union
 
 from ribasim_nl import Model
 from ribasim_nl.keys import KEY_COLUMN, nonempty
+from ribasim_nl.parametrization.manning_resistance_table import use_water_profiles
 
 # the key of a part of a Basin that is split from a file ends in the ID of the part in the file, see `split_part_key`
 _SPLIT_PART_SUFFIX = re.compile(r"/\d+$")
+
+# the distance in m within which the boundaries of two split basin polygons coincide
+_COINCIDENT_DISTANCE = 0.01
 
 
 def split_part_key(basin_key: str, part_id: int) -> str:
@@ -72,78 +76,42 @@ class SplitBasins:
         return self.model
 
     def add_manning_nodes_between_splitted_basins(self, newly_created_basins: list[int]):
-        """Add ManningResistance nodes between split basin polygons that share a boundary face. A ManningResistance node is added at the centroid of the shared boundary face and connected to the two basins with links. This ensures that water can flow between the newly created basins. They are added on each face. This may be redundant, but this will improve recognizability of the model and is not expected to cause performance issues, since the number of basins that are split and the number of shared faces is expected to be low."""
-        # only manning nodes have to be added between basins which touch each other
-        # find the touching parts, determine the node_ids of the basins that touch each other and determine the centroid of the touching part where the manning node will be added
+        """Add a ManningResistance node on each face that two split basin polygons share.
+
+        The node is at the centroid of the face, with links from the one basin and to the other. Faces longer than the
+        `geometry_tolerance` count, also where the two boundaries have different vertices, and pairs that overlap by
+        more than its square are skipped. Each face gets its own node, so that the flow between open waters stays
+        recognizable. They get the width of the BGT water along their links once these are routed, see
+        `use_water_profiles`.
+        """
         assert self.model.basin.area.df is not None
 
         basin_area = self.model.basin.area.df.loc[self.model.basin.area.df.node_id.isin(newly_created_basins)]
-        basin_area = basin_area.dissolve(by="node_id")
+        basin_geometry = typing.cast(dict[int, BaseGeometry], basin_area.dissolve(by="node_id").geometry.to_dict())
 
         manning_data = manning_resistance.Static(length=[1000], manning_n=[0.04], profile_width=[10], profile_slope=[3])
+        manning_node_ids = []
 
-        if self.printing:
-            print(
-                f"Split basin {self.basin_node_id_to_split}: "
-                f"checking ManningResistance connections for {newly_created_basins}"
-            )
         for from_basin_id, to_basin_id in combinations(newly_created_basins, 2):
-            from_basin_geometry = typing.cast(BaseGeometry, basin_area.at[from_basin_id, "geometry"])
-            to_basin_geometry = typing.cast(BaseGeometry, basin_area.at[to_basin_id, "geometry"])
+            from_basin_geometry = basin_geometry[from_basin_id]
+            to_basin_geometry = basin_geometry[to_basin_id]
+            if from_basin_geometry.distance(to_basin_geometry) > _COINCIDENT_DISTANCE:
+                continue
 
-            touches = from_basin_geometry.touches(to_basin_geometry)
-            touching_geometry = from_basin_geometry.boundary.intersection(to_basin_geometry.boundary)
-            touching_faces = self._touching_faces(touching_geometry)
-            shared_face_length = sum(touching_face.length for touching_face in touching_faces)
             overlap_area = from_basin_geometry.intersection(to_basin_geometry).area
-            # ``touches`` can be False for geometries that share linework but have tiny topology artefacts.
-            # Accept those cases when there is a real shared face and the area overlap is negligible.
-            within_tolerance = (
-                shared_face_length > self.geometry_tolerance
-                and overlap_area <= self.geometry_tolerance * self.geometry_tolerance
-            )
-
-            if self.printing:
-                print(
-                    f"Split basin {self.basin_node_id_to_split}: pair {from_basin_id}-{to_basin_id}: "
-                    f"touches={touches}, distance={from_basin_geometry.distance(to_basin_geometry):.6f}, "
-                    f"relate={from_basin_geometry.relate(to_basin_geometry)}, "
-                    f"boundary_intersection={touching_geometry.geom_type}, "
-                    f"empty={touching_geometry.is_empty}, length={touching_geometry.length:.6f}, "
-                    f"faces={len(touching_faces)}, overlap_area={overlap_area:.6f}, "
-                    f"within_tolerance={within_tolerance}"
-                )
-
-            if not touches and not within_tolerance:
-                if self.printing and not touching_geometry.is_empty:
-                    print(
-                        f"Split basin {self.basin_node_id_to_split}: skipping pair {from_basin_id}-{to_basin_id} "
-                        "because touches=False and the shared boundary is outside the geometry tolerance."
-                    )
-                continue
-            if self.printing and not touches and within_tolerance:
-                print(
-                    f"Split basin {self.basin_node_id_to_split}: accepting pair {from_basin_id}-{to_basin_id} "
-                    f"using geometry_tolerance={self.geometry_tolerance}."
-                )
-
-            if touching_geometry.is_empty:
+            if overlap_area > self.geometry_tolerance**2:
                 if self.printing:
                     print(
-                        f"Split basin {self.basin_node_id_to_split}: skipping pair {from_basin_id}-{to_basin_id} "
-                        "because the boundary intersection is empty."
+                        f"Split basin {self.basin_node_id_to_split}: skipping pair {from_basin_id}-{to_basin_id}, "
+                        f"which overlaps by {overlap_area:.1f} m2."
                     )
                 continue
 
-            # create Manning node at the centroid of each touching face and connect it to the two basins
-            if not touching_faces:
-                if self.printing:
-                    print(
-                        f"Split basin {self.basin_node_id_to_split}: skipping pair {from_basin_id}-{to_basin_id} "
-                        f"because boundary intersection type {touching_geometry.geom_type} is not handled."
-                    )
-                continue
-
+            # boundaries that coincide can have different vertices, which leaves only points of their exact intersection
+            shared_boundary = to_basin_geometry.boundary.intersection(from_basin_geometry.buffer(_COINCIDENT_DISTANCE))
+            touching_faces = [
+                face for face in self._touching_faces(shared_boundary) if face.length > self.geometry_tolerance
+            ]
             for touching_face in touching_faces:
                 manning_node = self.model.manning_resistance.add(
                     Node(geometry=touching_face.centroid),
@@ -151,12 +119,16 @@ class SplitBasins:
                 )
                 self.model.link.add(self.model.basin[from_basin_id], manning_node)
                 self.model.link.add(manning_node, self.model.basin[to_basin_id])
+                manning_node_ids.append(manning_node.node_id)
                 if self.printing:
                     print(
                         f"Split basin {self.basin_node_id_to_split}: added ManningResistance "
-                        f"between {from_basin_id}-{to_basin_id} at {touching_face.centroid.wkt}"
+                        f"between {from_basin_id}-{to_basin_id} on a face of {touching_face.length:.1f} m"
                     )
 
+        # the placeholder profile is far narrower than most boezems, see #1127
+        if manning_node_ids:
+            use_water_profiles(self.model, manning_node_ids)
         return self.model
 
     def _touching_faces(self, geometry: BaseGeometry) -> list[LineString]:
