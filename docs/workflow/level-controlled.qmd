@@ -59,6 +59,7 @@ Where HKV corrected the delivered data by hand, it applies these corrections, `v
 ### 3. The input model
 
 `pipeline/00e_crossings_to_ribasim.py` makes the input model `modellen/<water board>_boezemmodel_<version>`: the aggregation areas become Basins, and the crossings connector nodes.
+Crossings that differ only in their location are one connector node, such as a hydro-object that crosses the boundary between the same two areas several times.
 The feedback forms and scripts refer to its nodes by their [key](../dev/node-keys.qmd), which follows from the crossing or the area of the node.
 :::
 ::: {.g-col-12 .g-col-lg-7}
