@@ -28,7 +28,14 @@ from ribasim_nl.control import (
 )
 from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.network_snapping import line_reader, read_hydro_objects, snap_model
-from ribasim_nl.regional_model import ENDTIME, STARTTIME, add_inflows, add_lhm_forcing, finish_regional_model
+from ribasim_nl.regional_model import (
+    ENDTIME,
+    STARTTIME,
+    add_inflows,
+    add_lhm_forcing,
+    check_basin_meta_categorie,
+    finish_regional_model,
+)
 from ribasim_nl.ribasim_feedback_processor import RibasimFeedbackProcessor
 from ribasim_nl.settings import settings
 from ribasim_nl.structure_locations import Crossings, move_to_structures
@@ -149,17 +156,6 @@ def process_feedback_form(paths: WaterBoardPaths, use_validation: bool = True) -
     return model
 
 
-def check_basin_meta_categorie(model: Model) -> None:
-    """Raise if not all basins have a meta_categorie."""
-    basin_node_df = model.filter_nodes("Basin")
-    missing_node_ids = basin_node_df.loc[basin_node_df["meta_categorie"].isna()].index.tolist()
-    if missing_node_ids:
-        raise ValueError(
-            "Not all basins have a meta_categorie assigned. "
-            f"Missing meta_categorie for basin node IDs: {missing_node_ids}"
-        )
-
-
 def keep_model_supply_basins(processor: RibasimFeedbackProcessor, model: Model) -> None:
     """Keep only the Basins of the model in the aanvoer settings of the feedback form, for `set_aanvoer_flags`."""
     basin_keys = set(model.basin.node.df[KEY_COLUMN])
@@ -236,7 +232,6 @@ def set_boundary_conditions(
     :param level_boundary_levels: level of the LevelBoundaries when draining and when supplying [m NAP]
     :return: the model with forcing
     """
-    check_basin_meta_categorie(model)
     model = add_lhm_forcing(model, paths.model_dir("forcing"), sprinkling="secondary")
 
     drain_level, supply_level = level_boundary_levels

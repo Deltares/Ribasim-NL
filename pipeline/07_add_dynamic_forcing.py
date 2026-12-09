@@ -47,14 +47,6 @@ for authority in authorities:
     dst_model_dir = cloud.model_dir(authority, "dynamic_model")
     dst_toml_file = dst_model_dir / toml_file.name
     model = Model.read(toml_file)
-
-    # add categorie to basin / state
-    series = model.basin.node.df["meta_categorie"]
-    uncategorized_basins = series[series.isna()].index.values
-    if len(uncategorized_basins) > 0:
-        print(f"uncategorized basins: {uncategorized_basins}, will be set to doorgaand")
-        model.node.df.loc[uncategorized_basins, "meta_categorie"] = "doorgaand"
-
     model = add_lhm_forcing(
         model,
         dst_model_dir,

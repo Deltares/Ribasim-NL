@@ -269,8 +269,6 @@ def split_basin_definitions(
         else:
             df_cat = df_cat[[basin_metacol]]
         nodes = nodes.join(df_cat, how="left").reset_index(drop=False)
-    # TODO: fix upstream - some basin nodes have NaN in meta_categorie; they won't be assigned offline forcing
-    nodes = nodes.dropna(subset=[basin_metacol])
     _validate_meta_basin_column(nodes, basin_metacol, expected_values=primary_values | secondary_values)
     basin_definition = getattr(ribasim_model.basin, basin_split).df.copy()
     basin_definition_primair, basin_definition_secondair = _split_basin_definition(
