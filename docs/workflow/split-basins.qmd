@@ -47,7 +47,7 @@ This workflow is intended to be run from the `pipeline/<water board>/01_feedback
    - the Ribasim model,
    - the path to the split basin polygons,
    - the `node_id` of the basin that must be replaced,
-   - optionally, a `geometry_tolerance` for small geometry mismatches. The default is `1.0`,
+   - optionally, a `geometry_tolerance` in m: shared faces must be longer, and parts may overlap by its square at most. The default is `1.0`,
    - optionally, `printing=True` to print extra information while splitting. The default is `False`.
 4. Run `splitter.run()` and assign the returned model back to the model variable.
 
@@ -71,7 +71,7 @@ The script expects at least the following inputs to be available:
 - a Ribasim model,
 - a polygon layer containing the pre-split basin parts,
 - the `node_id` of the original basin that will be replaced,
-- optionally, a `geometry_tolerance` to accept small geometry mismatches when detecting shared basin boundaries. The default is `1.0`,
+- optionally, a `geometry_tolerance` in m: shared faces must be longer, and parts may overlap by its square at most. The default is `1.0`,
 - optionally, `printing=True` to print extra information while splitting,
 - existing basin tables for the original basin, such as:
   - `model.basin.profile`
@@ -116,8 +116,8 @@ A new straight `LineString` is created between the connector node and the repres
 ### 4. Add ManningResistance nodes between split basins
 
 The new basin polygons are compared pairwise.
-When two new basins touch, the script determines their shared boundary face.
-If polygons do not strictly touch because of small topology artefacts, the script can still accept the pair when there is a clear shared boundary within the `geometry_tolerance`.
+Their shared faces are the parts of their boundaries within 1 cm of each other, so also where the two boundaries have different vertices.
+Faces up to the `geometry_tolerance` long, such as where two polygons meet in a corner, and pairs that overlap by more than its square are skipped.
 For each shared face, a ManningResistance node is added at the centroid of that face.
 
 The ManningResistance node is connected as:
@@ -125,14 +125,8 @@ The ManningResistance node is connected as:
 1. from the first new basin to the ManningResistance node,
 2. from the ManningResistance node to the second new basin.
 
-The current default ManningResistance static values are:
-
-- `length`: `1000`
-- `manning_n`: `0.04`
-- `profile_width`: `10`
-- `profile_slope`: `3`
-
-In Wetterskip Fryslân, those between boezem Basins later get the width of the BGT water along their links, see [Level controlled](level-controlled.qmd#the-regional-model).
+The ManningResistance nodes get a `length` of `1000` m and a `manning_n` of `0.04`.
+Once their links are routed along the waterways, they get the width of the BGT water along their links, see `use_water_profiles` in `ribasim_nl.parametrization.manning_resistance_table` and [Level controlled](level-controlled.qmd#the-regional-model).
 This results in multiple manning nodes when there are multiple faces, which is done on purpose as otherwise it may look like water doesn't flow between open water bodies.
 Small line fragments on the same continuous face are merged first, so they do not create unnecessary extra ManningResistance nodes.
 

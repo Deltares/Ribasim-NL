@@ -183,6 +183,9 @@ to_supply = (
     n("KGM-Q-25184"),
     n("ow:OAF-A-10491_169622"),
     n("KGM-Q-25146"),
+    # the inlaat from the Amstelmeerboezem into the VRNK-boezem near Aartswoud; draining the Amstelmeerboezem through it
+    # made the water go round, since De Waakzaamheid pumps the VRNK-boezem out into the Amstelmeerboezem, see #1127
+    n("ow:OAF-J-119_86555"),
 )
 from_to_node_function_table = set_node_functions(
     from_to_node_function_table, to_supply=to_supply, to_flow_control=to_flow_control, to_drain=to_drain
