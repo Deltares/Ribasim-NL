@@ -185,6 +185,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#ribasim_nl.regional_model.add_inflows" id="toc-ribasim_nl.regional_model.add_inflows" class="nav-link" data-scroll-target="#ribasim_nl.regional_model.add_inflows">add_inflows</a></li>
   <li><a href="#ribasim_nl.regional_model.add_lhm_forcing" id="toc-ribasim_nl.regional_model.add_lhm_forcing" class="nav-link" data-scroll-target="#ribasim_nl.regional_model.add_lhm_forcing">add_lhm_forcing</a></li>
+  <li><a href="#ribasim_nl.regional_model.check_basin_meta_categorie" id="toc-ribasim_nl.regional_model.check_basin_meta_categorie" class="nav-link" data-scroll-target="#ribasim_nl.regional_model.check_basin_meta_categorie">check_basin_meta_categorie</a></li>
   <li><a href="#ribasim_nl.regional_model.finish_regional_model" id="toc-ribasim_nl.regional_model.finish_regional_model" class="nav-link" data-scroll-target="#ribasim_nl.regional_model.finish_regional_model">finish_regional_model</a></li>
   <li><a href="#ribasim_nl.regional_model.read_lhm_budgets" id="toc-ribasim_nl.regional_model.read_lhm_budgets" class="nav-link" data-scroll-target="#ribasim_nl.regional_model.read_lhm_budgets">read_lhm_budgets</a></li>
   </ul></li>
@@ -222,10 +223,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Add the meteo of the LHM, and its groundwater budgets as drainage, infiltration and surface runoff.</td>
 </tr>
 <tr class="odd">
+<td><a href="#ribasim_nl.regional_model.check_basin_meta_categorie">check_basin_meta_categorie</a></td>
+<td>Raise if not all basins have a meta_categorie.</td>
+</tr>
+<tr class="even">
 <td><a href="#ribasim_nl.regional_model.finish_regional_model">finish_regional_model</a></td>
 <td>Lay out, write, validate and run the model, use its final state as initial state, and check its results.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.regional_model.read_lhm_budgets">read_lhm_budgets</a></td>
 <td>The daily LHM budgets that cover the simulation period, at the time at which their day starts.</td>
 </tr>
@@ -377,17 +382,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 </section>
 </section>
+<section id="ribasim_nl.regional_model.check_basin_meta_categorie" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.regional_model.check_basin_meta_categorie">check_basin_meta_categorie</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>regional_model.check_basin_meta_categorie(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Raise if not all basins have a meta_categorie.</p>
+</section>
 <section id="ribasim_nl.regional_model.finish_regional_model" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.regional_model.finish_regional_model">finish_regional_model</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>regional_model.finish_regional_model(</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    toml_file,</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    authority,</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    snap,</span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    read_lines,</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    steady_state_regression<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>regional_model.finish_regional_model(</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    toml_file,</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    authority,</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    snap,</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    read_lines,</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    steady_state_regression<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Lay out, write, validate and run the model, use its final state as initial state, and check its results.</p>
 <p>The layout only changes the geometry, after all parametrization: the Basin areas are made valid, without slivers (see <code>Model.clean_basin_area</code>), <code>snap</code> routes the links along the waterways known for the authority, after which the BGT profile of ManningResistances follows their new links (see <code>update_manning_resistance_reach</code>), those within a boezem get a low roughness, so that it holds one level (see <code>set_boezem_manning_n</code>), the RWZIs discharge on the links into their Basins, along the waterway to them (see #860 and <code>attach_rwzi_junctions</code>), and nodes and links are moved apart, with the Junctions on the BGT water, see <code>ribasim_nl.layout.tidy_layout</code>. The inflows and outflows of each Basin share one Junction tree, see <code>merge_basin_trees</code>, through which more series can be observed, see <code>ribasim_nl.observations</code>, which gives the nodes of a series a Junction of their own where the tree has none. Then the model gets the summer and winter levels of the peilgebieden of the authority, see <code>ribasim_nl.seasonal_levels</code>. The results get <code>performance.xlsx</code> and <code>output_controle.gpkg</code>.</p>
 <section id="parameters-2" class="level4 doc-section doc-section-parameters">
@@ -469,7 +479,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.regional_model.read_lhm_budgets" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.regional_model.read_lhm_budgets">read_lhm_budgets</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>regional_model.read_lhm_budgets(path<span class="op">=</span>LHM_BUDGETS)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>regional_model.read_lhm_budgets(path<span class="op">=</span>LHM_BUDGETS)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The daily LHM budgets that cover the simulation period, at the time at which their day starts.</p>
 <p>The day before <code>STARTTIME</code> is included, since it lasts until <code>LHM_DAY_START</code> on the first day. As Basin forcing is constant between its times, the forcing of an LHM day applies over the same period as in the LHM, without using rain that falls later. The forcing then changes at <code>LHM_DAY_START</code> and the other forcing at midnight, which made the solver of the regional models about 6% slower.</p>
 
