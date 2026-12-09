@@ -1,7 +1,10 @@
 # %%
 import numpy as np
 import pandas as pd
+from pandera.typing.geopandas import GeoDataFrame
+from ribasim.geometry.link import LinkSchema
 
+from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.model import Model
 
 
@@ -34,6 +37,35 @@ def reindex_nodes(model: Model, node_index: pd.Series) -> Model:
             except KeyError as e:
                 raise KeyError(f"node_id {e} in table {node_type} / {attr} not a node_id node-table") from e
     return model
+
+
+def number_by_key(model: Model) -> pd.Series:
+    """Number the nodes and links of a model in the order of the keys of its nodes, so that its IDs follow from them.
+
+    For a model that is built from source data, whose row order would otherwise give the IDs. Later steps treat nodes
+    in the order of their IDs in places, and add nodes with the next free ID, so this order then follows from the
+    keys too. See docs/dev/node-keys.qmd.
+
+    The nodes get the IDs 1, 2, ... in the order of their key, `meta_key`, and the links in the order of the new IDs
+    of their nodes. The end of a link without a node, which a script that follows removes or connects, gets an ID
+    before those of the nodes, so that no node that is added gets it.
+
+    :return: the new ID by the old ID of each node and link end
+    """
+    node, link = model.node.df, model.link.df
+    keys = node[KEY_COLUMN]
+    assert keys.notna().all() and keys.is_unique, "Numbering by key needs a unique key for each node"
+    without_node = pd.Index(np.union1d(link["from_node_id"], link["to_node_id"])).difference(node.index)
+    old_ids = without_node.append(keys.sort_values(kind="stable").index)
+    new_ids = pd.Series(np.arange(1, len(old_ids) + 1, dtype="int32"), index=old_ids)
+    reindex_nodes(model, new_ids)
+    model.node.df = model.node.df.sort_index()
+
+    link = model.link.df
+    link = link.iloc[np.lexsort((link["to_node_id"].to_numpy(), link["from_node_id"].to_numpy()))].copy()
+    link.index = pd.Index(np.arange(1, len(link) + 1, dtype="int32"), name="link_id")
+    model.link.df = GeoDataFrame[LinkSchema](link)
+    return new_ids
 
 
 def prefix_index(model: Model, prefix_id: int, max_digits: int = 4) -> Model:

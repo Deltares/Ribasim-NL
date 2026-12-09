@@ -20,6 +20,7 @@ from ribasim_nl.lumping.hydamo import read_areas, read_boundaries, read_network_
 from ribasim_nl.lumping.model import lumped_model, read_krw
 from ribasim_nl.lumping.network import lump_network
 from ribasim_nl.lumping.utils import read_layer
+from ribasim_nl.reset_index import number_by_key
 
 from ribasim_nl import CloudStorage
 
@@ -72,4 +73,5 @@ for authority in authorities:
     hydroobject = gpd.read_file(hydamo_gpkg, layer=layers["hydroobject"])
     model.node.df[KEY_COLUMN], _ = lumped_keys(model.node.df, model.link.df, hydroobject)
     model.validate_keys()
+    number_by_key(model)
     model.write(cloud.model_dir(authority, "2024_6_3") / "model.toml")
