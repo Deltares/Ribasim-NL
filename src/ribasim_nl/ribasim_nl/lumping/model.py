@@ -79,20 +79,24 @@ NODE_TYPES = [
 
 
 def read_krw(path: Path) -> gpd.GeoDataFrame:
-    """The KRW water bodies: the layer `krw_line` buffered by 10 m, and the layer `krw_vlak`.
+    """The KRW water bodies of all layers of `path`: the lines buffered by 10 m, followed by the polygons.
 
-    As in 2024, other layers, such as `krw_polygon`, are not used.
+    The deliveries name their layers differently, such as `krw_line` or `krw_lijn`, and `krw_vlak` or `krw_polygon`.
+    Only `krw_line` and `krw_vlak` used to be read, which left out the canals of most authorities, such as the
+    Eemskanaal, see https://github.com/Deltares/Ribasim-NL/pull/1126.
     """
-    layers = list(pyogrio.list_layers(path)[:, 0])
-    parts = []
-    if "krw_line" in layers:
-        lines = gpd.read_file(path, layer="krw_line").explode(index_parts=True)
-        lines["geometry"] = lines.geometry.buffer(10, join_style="bevel")
-        parts.append(lines)
-    if "krw_vlak" in layers:
-        parts.append(gpd.read_file(path, layer="krw_vlak").explode(index_parts=True))
-    assert parts, f"no layer krw_line or krw_vlak in {path}"
-    krw = pd.concat(parts)[["owmident", "owmnaam", "owmtype", "geometry"]].reset_index(drop=True)
+    lines, polygons = [], []
+    for layer in pyogrio.list_layers(path)[:, 0]:
+        part = gpd.read_file(path, layer=layer).explode(index_parts=True)
+        is_line = part.geom_type == "LineString"
+        assert (is_line | part.geom_type.eq("Polygon")).all(), (
+            f"{layer} of {path} has other geometries than lines and polygons"
+        )
+        part.loc[is_line, "geometry"] = part.geometry[is_line].buffer(10, join_style="bevel")
+        lines.append(part[is_line])
+        polygons.append(part[~is_line])
+    assert lines or polygons, f"no layers in {path}"
+    krw = pd.concat(lines + polygons)[["owmident", "owmnaam", "owmtype", "geometry"]].reset_index(drop=True)
     krw.columns = ["meta_krw_id", "meta_krw_name", "meta_krw_type", "geometry"]
     return gpd.GeoDataFrame(krw, geometry="geometry")
 

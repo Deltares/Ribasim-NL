@@ -289,13 +289,13 @@ BOEZEM_CONTROLS: tuple[tuple[int, str, list[tuple[float, float]], LevelControlOp
     (
         n("loc:206421,592530"),
         "uitlaat: Dokkumer Nieuwe Zijlen schutsluis",
-        [(-1.0, 0), (-0.54, 0), (-0.53, 0), (-0.51, 0), (-0.41, 40)],
+        [(-1.0, 0), (-0.54, 0), (-0.53, 0), (-0.51, 0), (-0.48, 0), (-0.44, 40)],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
     (
         n("loc:206360,592679"),
         "uitlaat: Dokkumer Nieuwe Zijlen stuw",
-        [(-1.0, 0), (-0.53, 0), (-0.52, 5.8), (-0.51, 22), (-0.45, 40), (-0.40, 60)],
+        [(-1.0, 0), (-0.53, 0), (-0.52, 5.8), (-0.51, 22), (-0.48, 40), (-0.44, 60)],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
 )
@@ -314,7 +314,7 @@ BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float]], ...] = (
     ),
     # The Woudagemaal, a steam pumping station, only pumps in emergencies, when the other gemalen fall short, with all
     # its pumps
-    (n("KGM0000014"), "uitlaat: Woudagemaal", [-0.39], [0.0, 66.66]),
+    (n("KGM0000014"), "uitlaat: Woudagemaal", [-0.40], [0.0, 66.66]),
 )
 for node_id, name, levels, flow_rates in BOEZEMGEMALEN:
     set_discrete_level_control(

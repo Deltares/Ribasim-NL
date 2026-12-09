@@ -179,12 +179,12 @@ BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float], float | list[floa
     (
         n("448-036-00021|RIJNLANDSBOEZEM_dummy_id_280>"),
         "Katwijk",
-        [-0.59, -0.585, -0.575, -0.57, -0.565, -0.56],
+        [-0.59, -0.58, -0.575, -0.57, -0.565, -0.56],
         [0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 94.0],
         [0.005, *[DEFAULT_LEVEL_STEP_HYSTERESIS] * 5],
     ),
     # Halfweg switches on before Spaarndam
-    (n("464-036-00021"), "Spaarndam", [-0.6, -0.59], [0.0, 15.75, 31.5], DEFAULT_LEVEL_STEP_HYSTERESIS),
+    (n("464-036-00021"), "Spaarndam", [-0.59, -0.58], [0.0, 15.75, 31.5], DEFAULT_LEVEL_STEP_HYSTERESIS),
     (
         n("loc:113030,489579"),
         "Halfweg",
