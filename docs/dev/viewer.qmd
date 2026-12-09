@@ -274,7 +274,7 @@ pixi run viewer-dev
 Changes to the TypeScript code reload the page automatically.
 `pixi run viewer-build` checks types, runs the tests, and builds the viewer into `docs/viewer-app`.
 `pixi run viewer-test` only runs the tests: the `viewer/src/*.test.ts` files, which Node runs as they are, without dependencies.
-So the modules they test have only type imports, and the tests import them by file name.
+So the modules they import have only erasable syntax, without parameter properties for instance, and import no packages.
 `pixi run docs` and `pixi run docs-render` run it before rendering the docs.
 Add `?data=<url>` to the viewer page URL to load the data from another location, and `&base_data=<url>&diff=<url>` to compare it with another model, for instance `?data=http://localhost:5173/` to use the development server.
 Only the default MinIO host, the docs site itself and `localhost` are accepted.

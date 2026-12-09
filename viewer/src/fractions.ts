@@ -1,7 +1,6 @@
 /**
  * The water of a Basin and of the flow over a link by its source, as fractions of a tracer set, for the stacked charts
- * of the panel. This module has only type imports and erasable syntax, so Node runs its tests on it as it is, see
- * fractions.test.ts.
+ * of the panel. This module has only erasable syntax, so Node runs its tests on it as it is, see fractions.test.ts.
  */
 
 /**
@@ -125,7 +124,7 @@ export function origin(graph: FlowGraph, node: number, link: number, passed = ne
  * in a group without a single Basin connects its neighbors upstream with those downstream, so its other links can
  * bring water.
  */
-export function mixInputs(graph: FlowGraph, node: number, link: number): FlowNeighbor[] {
+function mixInputs(graph: FlowGraph, node: number, link: number): FlowNeighbor[] {
   const neighbors = graph.neighbors(node);
   if (graph.inStatic(node) || graph.nodeType(node) === "UserDemand") return neighbors.filter(({ inflow }) => inflow === 1);
   return neighbors.filter((neighbor) => neighbor.link !== link);

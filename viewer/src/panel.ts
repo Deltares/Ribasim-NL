@@ -1,5 +1,5 @@
 import uPlot from "uplot";
-import { CATEGORICAL, formatNumber, formatTicks, NEUTRAL } from "./colors";
+import { CATEGORICAL, formatNumber, formatTicks, NEUTRAL } from "./colors.ts";
 import {
   readColumns,
   readRow,
@@ -10,8 +10,9 @@ import {
   type ResultSet,
   type Row,
   type TableEntry,
-} from "./data";
-import { describeResult, statusLabel } from "./diff";
+} from "./data.ts";
+import { describeResult, statusLabel } from "./diff.ts";
+import { el, icon } from "./dom.ts";
 import {
   basinFlowParts,
   basinFractions,
@@ -34,11 +35,11 @@ import {
   type Fractions,
   type TracerSet,
   type UsedWaters,
-} from "./fractions";
-import { LevelDiagram, type LevelSeries, type LevelSide } from "./levels";
-import { flowGraph, idLabel, type Network, pastJunctions } from "./network";
-import { fitFacts, loadFits, loadObservedLinks, type Fits } from "./observations";
-import { addSubstances } from "./timebar";
+} from "./fractions.ts";
+import { LevelDiagram, type LevelSeries, type LevelSide } from "./levels.ts";
+import { flowGraph, idLabel, type Network, pastJunctions } from "./network.ts";
+import { fitFacts, loadFits, loadObservedLinks, type Fits } from "./observations.ts";
+import { addSubstances } from "./timebar.ts";
 
 export type Selection = { kind: "node" | "link"; id: number };
 
@@ -57,17 +58,6 @@ const BASIN_CHARTS: [string, string[]][] = [
   ],
 ];
 
-/** Create an element; children are added as text nodes so data is never parsed as HTML. */
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = Object.assign(document.createElement(tag), props);
-  element.append(...children);
-  return element;
-}
-
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (value instanceof Date) {
@@ -77,6 +67,15 @@ function formatValue(value: unknown): string {
   if (typeof value === "number" && !Number.isInteger(value)) return String(Number(value.toPrecision(6)));
   return String(value);
 }
+
+/** A note below a chart or table. */
+const note = (...text: string[]) => el("p", { className: "note" }, ...text);
+
+/** The message in place of content that failed to load. */
+const failure = (error: unknown) => el("p", { className: "error" }, `Failed to load: ${error}`);
+
+/** The time of a row, in milliseconds. */
+const rowTime = (row: Row) => (row.time as Date).getTime();
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === "" || Number.isNaN(value);
 
@@ -105,7 +104,7 @@ function dataTable(rows: Row[]): HTMLElement {
   }
   const table = el("div", { className: "table-scroll" }, el("table", { className: "data" }, el("thead", {}, head), body));
   if (rows.length <= MAX_TABLE_ROWS) return table;
-  return el("div", {}, table, el("p", { className: "note" }, `Showing ${MAX_TABLE_ROWS} of ${rows.length} rows.`));
+  return el("div", {}, table, note(`Showing ${MAX_TABLE_ROWS} of ${rows.length} rows.`));
 }
 
 const SERIES_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2"];
@@ -123,26 +122,14 @@ const OPEN_ICON = "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4";
 // Room for the legend of a large chart to grow a line, when it shows the time under the cursor
 const LEGEND_SLACK = 20;
 
-/** An icon of a path in a 16 by 16 box, drawn in the color of the text. */
-export function icon(path: string): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const line = document.createElementNS(svg.namespaceURI, "path");
-  const set = (element: Element, attributes: Record<string, string>) =>
-    Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
-  set(svg, { viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true" });
-  set(line, { d: path, fill: "none", stroke: "currentColor", "stroke-width": "1.5" });
-  svg.append(line);
-  return svg;
-}
-
 /**
  * A chart in the panel, with a button in its corner that opens it large, see `openChart`. uPlot copies its options, so
  * they also make the large chart.
  */
 function chartElement(options: uPlot.Options, data: uPlot.AlignedData): HTMLElement {
   const plot = new uPlot(options, data);
-  const open = el("button", { type: "button", className: "chart-open", title: "Open large" }, icon(OPEN_ICON));
-  open.setAttribute("aria-label", "Open the chart large");
+  const label = { title: "Open large", ariaLabel: "Open the chart large" };
+  const open = el("button", { type: "button", className: "chart-open", ...label }, icon(OPEN_ICON));
   open.addEventListener("click", () => openChart(open, plot, options, data));
   return el("div", { className: "chart" }, plot.root, open);
 }
@@ -203,7 +190,7 @@ function timeChart(rows: Row[], width: number, only?: string[]): HTMLElement | n
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
   const data: uPlot.AlignedData = [
-    rows.map((row) => (row.time as Date).getTime() / 1000),
+    rows.map((row) => rowTime(row) / 1000),
     ...columns.map((column) => rows.map((row) => value(row, column))),
   ];
   const colors = columns.filter((column) => !column.endsWith(BASE));
@@ -407,10 +394,10 @@ function stackedChart(times: Date[], layers: Layer[], width: number, lines: Char
 
 /** The rows of a time table in effect at each time step: the last at or before it. */
 function lastRowPerStep(rows: Row[], times: Date[]): (Row | undefined)[] {
-  const sorted = [...rows].sort((a, b) => (a.time as Date).getTime() - (b.time as Date).getTime());
+  const sorted = [...rows].sort((a, b) => rowTime(a) - rowTime(b));
   let row = -1;
   return times.map((time) => {
-    while (row + 1 < sorted.length && (sorted[row + 1].time as Date).getTime() <= time.getTime()) row++;
+    while (row + 1 < sorted.length && rowTime(sorted[row + 1]) <= time.getTime()) row++;
     return row >= 0 ? sorted[row] : undefined;
   });
 }
@@ -443,7 +430,7 @@ function lazySection(title: string, load: () => Promise<(Node | string)[]>, open
     try {
       content.replaceChildren(...(await load()));
     } catch (error) {
-      content.replaceChildren(el("p", { className: "error" }, `Failed to load: ${error}`));
+      content.replaceChildren(failure(error));
     }
   });
   details.open = open;
@@ -459,20 +446,34 @@ function tableSection(entry: TableEntry, nodeId: number, width: number, title = 
   });
 }
 
-/** Rows of both models merged on time, with the base columns suffixed. */
-function mergeOnTime(head: Row[], base: Row[]): Row[] {
+/** Rows of a table, and the columns that each of them adds to the row of its time, see `mergeOnTime`. */
+interface TimeTable {
+  rows: Row[];
+  columns: (row: Row) => Row;
+}
+
+/** One row per time of the rows of several tables, sorted by time. */
+function mergeOnTime(tables: TimeTable[]): Row[] {
   const byTime = new Map<number, Row>();
-  const add = (rows: Row[], suffix: string) => {
+  for (const { rows, columns } of tables) {
     for (const row of rows) {
-      const time = (row.time as Date).getTime();
+      const time = rowTime(row);
       let merged = byTime.get(time);
       if (!merged) byTime.set(time, (merged = { time: row.time }));
-      for (const [key, value] of Object.entries(row)) if (key !== "time") merged[`${key}${suffix}`] = value;
+      Object.assign(merged, columns(row));
     }
-  };
-  add(head, "");
-  add(base, BASE);
-  return [...byTime.values()].sort((a, b) => (a.time as Date).getTime() - (b.time as Date).getTime());
+  }
+  return [...byTime.values()].sort((a, b) => rowTime(a) - rowTime(b));
+}
+
+/** Rows of both models merged on time, with the base columns suffixed. */
+function mergeWithBase(head: Row[], base: Row[]): Row[] {
+  const suffixed = ({ time: _, ...columns }: Row) =>
+    Object.fromEntries(Object.entries(columns).map(([key, value]) => [`${key}${BASE}`, value]));
+  return mergeOnTime([
+    { rows: head, columns: (row) => row },
+    { rows: base, columns: suffixed },
+  ]);
 }
 
 function charts(rows: Row[], width: number, specs: [string, string[]][]): (Node | string)[] {
@@ -504,7 +505,7 @@ function cumulativeVolume(rows: Row[], columns: string[]): Row[] {
     const time = rows[i].time as Date;
     if (i > first) {
       const previous = rows[i - 1];
-      const start = (previous.time as Date).getTime();
+      const start = rowTime(previous);
       const newYear = Date.UTC(time.getUTCFullYear(), 0, 1);
       // Reset on 1 January, then count only the part of the interval in the new year
       const resets = start < newYear;
@@ -544,9 +545,6 @@ interface FlowChart {
   observed?: Float64Array;
   notes?: HTMLElement[];
 }
-
-/** A note below a chart. */
-const note = (...text: string[]) => el("p", { className: "note" }, ...text);
 
 export class Panel {
   private readonly element: HTMLElement;
@@ -643,7 +641,7 @@ export class Panel {
     const changes = [...(diff?.changes ?? []), ...(result ? [result] : [])];
     if (!changes.length) {
       const status = diff ? `${diff.status[0].toUpperCase()}${diff.status.slice(1)}.` : "Unchanged.";
-      return [el("p", { className: "note" }, status)];
+      return [note(status)];
     }
     return [el("h3", {}, "Changes"), el("ul", {}, ...changes.map((change) => el("li", {}, change)))];
   }
@@ -671,7 +669,7 @@ export class Panel {
     // Nodes and links are renumbered, so also unchanged ones can have another id in the base model
     const baseId = (kind === "flow" ? this.network.baseLinkId : this.network.baseNodeId).get(id);
     if (baseId === undefined) return head;
-    return mergeOnTime(head, await readRowsById(base[kind].by_id, idColumn, baseId));
+    return mergeWithBase(head, await readRowsById(base[kind].by_id, idColumn, baseId));
   }
 
   /** The concentration of a substance in a Basin, merged with that of the base model when both have it. */
@@ -683,7 +681,7 @@ export class Panel {
     const base = this.comparison?.base.results?.concentration;
     const baseId = this.network.baseNodeId.get(id);
     if (!base || diff?.status === "removed" || baseId === undefined) return head;
-    return mergeOnTime(head, await read(base, baseId));
+    return mergeWithBase(head, await read(base, baseId));
   }
 
   /**
@@ -711,7 +709,7 @@ export class Panel {
             const rows = await this.concentrationRows(id, substance, diff);
             if (request === latest) chart.replaceChildren(...charts(rows, width, [[`${label} (${units})`, [substance]]]));
           } catch (error) {
-            if (request === latest) chart.replaceChildren(el("p", { className: "error" }, `Failed to load: ${error}`));
+            if (request === latest) chart.replaceChildren(failure(error));
           }
         };
         this.showSubstance = (substance) => void show(substance);
@@ -726,7 +724,7 @@ export class Panel {
   private perStep(rows: Row[], column: string): Float64Array {
     const values = new Float64Array(this.times.length).fill(Number.NaN);
     for (const row of rows) {
-      const step = this.steps.get((row.time as Date).getTime());
+      const step = this.steps.get(rowTime(row));
       const value = row[column];
       if (step !== undefined && typeof value === "number") values[step] = value;
     }
@@ -764,8 +762,8 @@ export class Panel {
         };
         select.addEventListener("change", () => void show());
         void show();
-        const note = this.comparison ? [el("p", { className: "note" }, "Of this model, not of the base model.")] : [];
-        return [el("label", { className: "substance" }, "Tracer set ", select), content, ...note];
+        const notes = this.comparison ? [note("Of this model, not of the base model.")] : [];
+        return [el("label", { className: "substance" }, "Tracer set ", select), content, ...notes];
       },
       true,
     );
@@ -790,7 +788,7 @@ export class Panel {
   /** What the layer of the water without a label is, if it is shown. */
   private static otherNote(layers: Layer[], untraced = ""): HTMLElement[] {
     if (!layers.some(({ label }) => label === OTHER)) return [];
-    return [el("p", { className: "note" }, `${OTHER} is the water without any of these labels${untraced}.`)];
+    return [note(`${OTHER} is the water without any of these labels${untraced}.`)];
   }
 
   /** What the derived tracers of a set are, if they are shown, see `TracerSet`. */
@@ -798,7 +796,7 @@ export class Panel {
     return layers.flatMap(({ label }) => {
       const derived = set.derived?.[label];
       if (!derived) return [];
-      return [el("p", { className: "note" }, `${label} is the ${derived.tracer} tracer minus ${derived.minus.join(" and ")}.`)];
+      return [note(`${label} is the ${derived.tracer} tracer minus ${derived.minus.join(" and ")}.`)];
     });
   }
 
@@ -1286,7 +1284,7 @@ export class Panel {
     const series = await Promise.all(links.map((id) => readRowsById(results.flow.by_id, "link_id", id)));
     const total = new Map<number, Row>();
     for (const row of series.flat()) {
-      const time = (row.time as Date).getTime();
+      const time = rowTime(row);
       const sum = total.get(time);
       if (sum) sum.flow_rate = (sum.flow_rate as number) + (row.flow_rate as number);
       else total.set(time, { time: row.time, flow_rate: row.flow_rate });
@@ -1341,23 +1339,14 @@ export class Panel {
           this.simulatedRows(results, observedType, observedId, variable, outflows),
           baseObserved === undefined ? [] : this.simulatedRows(base, observedType, baseObserved, variable, baseOutflows),
         ]);
-        const byTime = new Map<number, Row>();
-        const add = (rows: Row[], column: string, value: (row: Row) => unknown) => {
-          for (const row of rows) {
-            const time = (row.time as Date).getTime();
-            let merged = byTime.get(time);
-            if (!merged) byTime.set(time, (merged = { time: row.time }));
-            merged[column] = value(row);
-          }
-        };
-        add(
-          observations.filter((observation) => observation.variable === variable),
-          "observed",
-          (observation) => observation.value,
-        );
-        add(simulated, "simulated", (result) => result[variable]);
-        add(baseSimulated, `simulated${BASE}`, (result) => result[variable]);
-        const rows = [...byTime.values()].sort((a, b) => (a.time as Date).getTime() - (b.time as Date).getTime());
+        const rows = mergeOnTime([
+          {
+            rows: observations.filter((observation) => observation.variable === variable),
+            columns: (observation) => ({ observed: observation.value }),
+          },
+          { rows: simulated, columns: (result) => ({ simulated: result[variable] }) },
+          { rows: baseSimulated, columns: (result) => ({ [`simulated${BASE}`]: result[variable] }) },
+        ]);
         const chart = timeChart(rows, width, columns);
         const title = `${variable} of ${observedType} #${observedId}`;
         const fit = (model: Fits | null, id: number | undefined) => inBase(model?.get(variable), id);
@@ -1371,7 +1360,7 @@ export class Panel {
         ];
       }),
     );
-    return [...sections.flat(), ...(results ? [] : [el("p", { className: "note" }, "No simulation results.")])];
+    return [...sections.flat(), ...(results ? [] : [note("No simulation results.")])];
   }
 
   /** One chart with the flow rate of each link, merged on time. */
@@ -1379,20 +1368,11 @@ export class Panel {
     const flow = this.manifest.results!.flow;
     const shown = links.slice(0, MAX_LINK_SERIES);
     const series = await Promise.all(shown.map(([id]) => readRowsById(flow.by_id, "link_id", id)));
-    const byTime = new Map<number, Row>();
-    series.forEach((rows, i) => {
-      for (const row of rows) {
-        const time = (row.time as Date).getTime();
-        let merged = byTime.get(time);
-        if (!merged) byTime.set(time, (merged = { time: row.time }));
-        merged[shown[i][1]] = row.flow_rate;
-      }
-    });
-    const rows = [...byTime.values()].sort((a, b) => (a.time as Date).getTime() - (b.time as Date).getTime());
+    const rows = mergeOnTime(series.map((rows, i) => ({ rows, columns: (row) => ({ [shown[i][1]]: row.flow_rate }) })));
     const chart = timeChart(rows, width);
     const cumulative = cumulativeChart(rows, width, shown.map(([, label]) => label));
-    const note = links.length > shown.length ? [el("p", { className: "note" }, `Showing ${shown.length} of ${links.length} links.`)] : [];
-    return chart ? [el("h4", {}, "Flow rate (m³ s⁻¹)"), chart, ...cumulative, ...note] : ["No results for these links."];
+    const notes = links.length > shown.length ? [note(`Showing ${shown.length} of ${links.length} links.`)] : [];
+    return chart ? [el("h4", {}, "Flow rate (m³ s⁻¹)"), chart, ...cumulative, ...notes] : ["No results for these links."];
   }
 
   /** Where the panel is on the page, or null if it is hidden. */
@@ -1424,7 +1404,7 @@ export class Panel {
       const attributes = attributeTable(await row, await base);
       if (token === this.token) container.replaceChildren(attributes);
     } catch (error) {
-      if (token === this.token) container.replaceChildren(el("p", { className: "error" }, `Failed to load: ${error}`));
+      if (token === this.token) container.replaceChildren(failure(error));
     }
   }
 

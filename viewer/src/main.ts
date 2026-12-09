@@ -12,8 +12,8 @@ import * as maplibregl from "maplibre-gl";
 // maplibre resolves its worker at runtime, which bundlers cannot follow
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { Protocol } from "pmtiles";
-import { BASEMAPS, basemapStyle, DEFAULT_BASEMAP, withOverlays } from "./basemaps";
-import { ColorScale, formatLabel, formatNumber, normalize } from "./colors";
+import { BASEMAPS, basemapStyle, DEFAULT_BASEMAP, withOverlays } from "./basemaps.ts";
+import { ColorScale, formatLabel, formatNumber, normalize, rgb, type RGBA } from "./colors.ts";
 import {
   fileUrl,
   loadSource,
@@ -23,7 +23,7 @@ import {
   type Notice,
   type ResultKind,
   type RunInfo,
-} from "./data";
+} from "./data.ts";
 import {
   CONTEXT_COLOR,
   DIFF_CSS,
@@ -33,8 +33,9 @@ import {
   diffSummary,
   ResultColors,
   statusColors,
-} from "./diff";
-import { isId } from "./matching";
+} from "./diff.ts";
+import { el, icon } from "./dom.ts";
+import { isId } from "./matching.ts";
 import {
   ALWAYS_SHOWN_TYPES,
   authorityName,
@@ -47,10 +48,10 @@ import {
   type Group,
   type LayerData,
   type Network,
-} from "./network";
-import { ObservationList, Observations, type ListedObservation, type ObservationChoice } from "./observations";
-import { icon, Panel, type Selection } from "./panel";
-import { ResultFrames, type FrameKind } from "./results";
+} from "./network.ts";
+import { ObservationList, Observations, type ListedObservation, type ObservationChoice } from "./observations.ts";
+import { Panel, type Selection } from "./panel.ts";
+import { ResultFrames } from "./results.ts";
 import {
   findPlaces,
   parseId,
@@ -62,7 +63,7 @@ import {
   type SearchOption,
   type SearchResults,
   type TextIndex,
-} from "./search";
+} from "./search.ts";
 import {
   ARROW_ICON,
   ARROW_SIZE_PX,
@@ -76,24 +77,24 @@ import {
   nodeIconPng,
   type Color,
   type IconAtlas,
-} from "./styles";
-import { TimeBar, type FlowStyle, type Kind } from "./timebar";
+} from "./styles.ts";
+import { TimeBar, type FlowStyle, type Kind } from "./timebar.ts";
 
 const HIDDEN_BY_DEFAULT = new Set(["ContinuousControl", "DiscreteControl", "PidControl", "control", "listen"]);
 // The hovered and selected feature keep their colors, which tell node types, flows and differences apart, and get
 // a red outline that stands out from the base map, the black edges of the Basin areas and the status colors
 const OUTLINE: Color = [235, 0, 40];
-const OUTLINE_CSS = "rgb(235, 0, 40)";
+const OUTLINE_CSS = rgb(OUTLINE);
 // A white edge keeps the outline visible on red flows or levels and on a dark base map
 const OUTLINE_CASING: Color = [255, 255, 255];
 const OUTLINE_PX = 2.5;
 const OUTLINE_CASING_PX = 1.5;
 const HOVER_OPACITY = 0.5;
 // Slate ink for the edge of the Observation nodes colored by their fit
-const INK: [number, number, number, number] = [30, 42, 50, 255];
+const INK: RGBA = [30, 42, 50, 255];
 // A quiet base map when comparing models, so the status colors stand out
 const COMPARISON_BASEMAP = "grey";
-const NO_DATA: [number, number, number, number] = [170, 170, 170, 255];
+const NO_DATA: RGBA = [170, 170, 170, 255];
 const DASHED = [new PathStyleExtension({ dash: true })];
 // Hides the differences that are filtered out in the Differences box
 const FILTER = new DataFilterExtension({ filterSize: 1 });
@@ -121,6 +122,8 @@ const LABEL_SIZE_PX = 11;
 const LABEL_CHAR_PX = 6.5;
 const LABEL_PADDING_PX: [number, number] = [2, 1];
 const LABEL_OFFSET_PX: [number, number] = [0, -12];
+// The Basin / areas as features of the map, for their feature states
+const BASIN_AREAS = { source: "basin_area", sourceLayer: "basin_area" };
 // Sources and layers kept when the base map style changes
 const OVERLAY_SOURCES = new Set(["basin_area", "basin_area_base", "waterboards"]);
 // The status ring around a differing node, relative to the icon size; when zoomed out the rings of dense
@@ -142,13 +145,6 @@ const PLACE_MAX_ZOOM = 13;
 const PLACE_ZOOM = 12;
 // A map pin, the symbol of the places in the search
 const PIN_ICON = "M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 0 0-9 0c0 3.8 4.5 8 4.5 8zM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z";
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
 
 function hashParams(): URLSearchParams {
   return new URLSearchParams(location.hash.slice(1));
@@ -204,6 +200,9 @@ function writeSelectionToHash(selection: Selection | null, network: Network): vo
   writeHash({ node, link: selection?.kind === "link" ? String(selection.id) : null });
 }
 
+/** The node or link type of the features of the result frames of each kind. */
+const FRAME_TYPES: Record<Kind, string> = { flow: "flow", basin: "Basin", observation: "Observation" };
+
 /** Per-feature colors, widths and values of the current time step, indexed like the features of a layer group. */
 interface Coloring {
   colors: Uint8Array;
@@ -235,6 +234,11 @@ function coloring(
     if (!Number.isNaN(t)) widths[index] = minWidth + t ** FLOW_WIDTH_POWER * (maxWidth - minWidth);
   });
   return { colors, widths, values: localValues, version };
+}
+
+/** A deck.gl accessor of the color of each feature, from four RGBA bytes per feature. */
+function colorAt(colors: Uint8Array): (object: unknown, info: { index: number }) => Uint8Array {
+  return (_, { index }) => colors.subarray(index * 4, index * 4 + 4);
 }
 
 /** The index of each feature of the result frames in its node or link group, or -1. */
@@ -394,7 +398,7 @@ class Viewer {
     });
     this.addMapLayers();
     // Search and layer list share a column; the options of the search cover the boxes below it
-    const sidebar = el("div", "sidebar");
+    const sidebar = el("div", { className: "sidebar" });
     sidebar.append(this.searchControl());
     if (comparison) {
       sidebar.append(
@@ -569,7 +573,6 @@ class Viewer {
   private colorDiffAreas(): void {
     if (!this.comparison) return;
     const { diff } = this.comparison;
-    const target = { source: "basin_area", sourceLayer: "basin_area" };
     const results = this.resultColors?.basin;
     const ids = new Set([...(results?.diff.differences.keys() ?? []), ...diff.nodes.keys()]);
     for (const id of ids) {
@@ -582,7 +585,7 @@ class Viewer {
         : nodeDiff && !this.filter.hiddenStatuses.has(nodeDiff.status)
           ? DIFF_CSS[nodeDiff.status]
           : results!.css(id);
-      this.map.setFeatureState({ ...target, id }, { diff: color });
+      this.map.setFeatureState({ ...BASIN_AREAS, id }, { diff: color });
     }
   }
 
@@ -626,20 +629,17 @@ class Viewer {
   }
 
   /** The index of each feature of a frame in its node or link group, or -1, and the ids of the features. */
-  private async frameIndex(frames: ResultFrames, kind: FrameKind): Promise<[Int32Array, Int32Array]> {
+  private async frameIndex(frames: ResultFrames, kind: Kind): Promise<[Int32Array, Int32Array]> {
     const { network } = this;
     const ids = await frames.featureIds(kind);
-    if (kind === "flow") {
-      const index = ids.map((id) => {
-        const row = network.linkRow.get(id);
-        return row !== undefined && network.linkType[row] === "flow" ? network.linkLocal[row] : -1;
-      });
-      return [index, ids];
-    }
-    const type = kind === "basin" ? "Basin" : "Observation";
+    const [rows, types, local] =
+      kind === "flow"
+        ? [network.linkRow, network.linkType, network.linkLocal]
+        : [network.nodeRow, network.nodeType, network.nodeLocal];
+    const type = FRAME_TYPES[kind];
     const index = ids.map((id) => {
-      const row = network.nodeRow.get(id);
-      return row !== undefined && network.nodeType[row] === type ? network.nodeLocal[row] : -1;
+      const row = rows.get(id);
+      return row !== undefined && types[row] === type ? local[row] : -1;
     });
     return [index, ids];
   }
@@ -685,7 +685,7 @@ class Viewer {
         if (shown && !shown[i]) return;
         const id = this.network.nodeId[row];
         const value = colored.values[i];
-        const color = Number.isFinite(value) ? `rgb(${colored.colors.subarray(i * 4, i * 4 + 3).join(",")})` : null;
+        const color = Number.isFinite(value) ? rgb(colored.colors.subarray(i * 4, i * 4 + 4)) : null;
         entries.push({ id, name: observations.name(id), value, color });
       });
     }
@@ -747,18 +747,17 @@ class Viewer {
   }
 
   private colorBasinAreas(scale: ColorScale | null, values: Float32Array | null): void {
-    const target = { source: "basin_area", sourceLayer: "basin_area" };
     this.basinAreaColors = scale && values ? { scale, values } : null;
     if (!scale || !values) {
       if (!this.basinAreasColored) return;
-      this.map.removeFeatureState(target);
+      this.map.removeFeatureState(BASIN_AREAS);
       this.basinAreasColored = false;
-      if (this.selection?.kind === "node") this.map.setFeatureState({ ...target, id: this.selection.id }, { selected: true });
+      if (this.selection?.kind === "node") this.map.setFeatureState({ ...BASIN_AREAS, id: this.selection.id }, { selected: true });
       return;
     }
     // The areas of storing Basins stay uncolored, since they would show through the flowing Basins they overlap
     this.resultIndex!.basinIds.forEach((id, i) => {
-      if (!this.network.storingBasins.has(id)) this.map.setFeatureState({ ...target, id }, { color: scale.css(values[i]) });
+      if (!this.network.storingBasins.has(id)) this.map.setFeatureState({ ...BASIN_AREAS, id }, { color: scale.css(values[i]) });
     });
     this.basinAreasColored = true;
   }
@@ -771,12 +770,7 @@ class Viewer {
     // A new style can drop feature states and layer visibility, so restore them
     this.map.once("styledata", () => {
       this.render();
-      if (this.selection?.kind === "node") {
-        this.map.setFeatureState(
-          { source: "basin_area", sourceLayer: "basin_area", id: this.selection.id },
-          { selected: true },
-        );
-      }
+      if (this.selection?.kind === "node") this.map.setFeatureState({ ...BASIN_AREAS, id: this.selection.id }, { selected: true });
       if (this.basinAreaColors) {
         this.basinAreasColored = false;
         this.colorBasinAreas(this.basinAreaColors.scale, this.basinAreaColors.values);
@@ -955,13 +949,7 @@ class Viewer {
       _pathType: "open",
       positionFormat: "XY",
       visible: this.visible.get(group.type),
-      getColor:
-        coloring && flowStyle === "color"
-          ? (_: unknown, { index }: { index: number }) =>
-              coloring.colors.subarray(index * 4, index * 4 + 4) as unknown as Color
-          : diffColors
-            ? (_: unknown, { index }: { index: number }) => diffColors.subarray(index * 4, index * 4 + 4) as unknown as Color
-            : style.color,
+      getColor: coloring && flowStyle === "color" ? colorAt(coloring.colors) : diffColors ? colorAt(diffColors) : style.color,
       widthUnits: "pixels",
       getWidth: typeof width === "number" ? width : (_: unknown, { index }: { index: number }) => width[index],
       widthMinPixels: typeof width === "number" ? 1 : 0,
@@ -988,9 +976,7 @@ class Viewer {
       iconMapping: this.icons.mapping,
       getIcon: () => ARROW_ICON,
       ...this.filterProps(this.filterValues.get(group)),
-      getColor: diffColors
-        ? (_: unknown, { index }: { index: number }) => diffColors.subarray(index * 4, index * 4 + 4) as unknown as Color
-        : (LINK_STYLES[group.type] ?? DEFAULT_LINK_STYLE).color,
+      getColor: diffColors ? colorAt(diffColors) : (LINK_STYLES[group.type] ?? DEFAULT_LINK_STYLE).color,
       sizeUnits: "meters",
       getSize: ARROW_SIZE_M,
       sizeMaxPixels: ARROW_SIZE_PX,
@@ -1003,7 +989,7 @@ class Viewer {
    */
   private updateLabels(): void {
     const coloring = this.flowColoring;
-    const flow = this.network.linkGroups.find((group) => group.type === "flow");
+    const flow = this.group("flow");
     const labels: Label[] = [];
     if (coloring && flow && this.visible.get("flow") && this.map.getZoom() >= LABEL_MIN_ZOOM) {
       const bounds = this.map.getBounds();
@@ -1160,7 +1146,7 @@ class Viewer {
       const row = feature.kind === "link" ? network.linkRow.get(feature.id) : undefined;
       if (row === undefined) return [];
       const local = network.linkLocal[row];
-      const group = local < 0 ? undefined : network.linkGroups.find((g) => g.type === network.linkType[row]);
+      const group = local < 0 ? undefined : this.group(network.linkType[row]);
       const widths = group ? this.linkWidth(group) : CONTEXT_LINK_WIDTH_PX;
       const width = Math.max(1, typeof widths === "number" ? widths : widths[local]);
       const lines: [string, Color, number][] = [
@@ -1205,8 +1191,7 @@ class Viewer {
         id: "fit-Observation",
         data: group.data,
         visible: this.visible.get(group.type),
-        getFillColor: (_: unknown, { index }: { index: number }) =>
-          colored.colors.subarray(index * 4, index * 4 + 4) as unknown as Color,
+        getFillColor: colorAt(colored.colors),
         stroked: true,
         getLineColor: INK,
         lineWidthUnits: "pixels",
@@ -1339,11 +1324,11 @@ class Viewer {
   select(selection: Selection | null): void {
     const previous = this.selection;
     if (previous?.kind === "node") {
-      this.map.setFeatureState({ source: "basin_area", sourceLayer: "basin_area", id: previous.id }, { selected: false });
+      this.map.setFeatureState({ ...BASIN_AREAS, id: previous.id }, { selected: false });
     }
     this.selection = selection;
     if (selection?.kind === "node") {
-      this.map.setFeatureState({ source: "basin_area", sourceLayer: "basin_area", id: selection.id }, { selected: true });
+      this.map.setFeatureState({ ...BASIN_AREAS, id: selection.id }, { selected: true });
     }
     if (this.map.getLayer("basin_area_selected")) this.map.setFilter("basin_area_selected", this.selectedAreaFilter());
     writeSelectionToHash(selection, this.network);
@@ -1432,35 +1417,30 @@ class Viewer {
       return row;
     });
     sync();
-    const header = el("label", "section");
-    header.append(all, el("h4", "", title));
-    return [header, ...rows];
+    return [el("label", { className: "section" }, all, el("h4", {}, title)), ...rows];
   }
 
   private nodeSymbol(nodeType: string): HTMLElement {
     const png = nodeIconPng(nodeType);
     if (png && nodeType in this.icons.mapping) {
-      const image = el("img", "symbol");
-      image.src = png;
-      image.alt = "";
-      return image;
+      return el("img", { className: "symbol", src: png, alt: "" });
     }
-    const swatch = el("span", "swatch");
-    swatch.style.background = `rgb(${(NODE_STYLES[nodeType] ?? DEFAULT_NODE_COLOR).join(",")})`;
+    const swatch = el("span", { className: "swatch" });
+    swatch.style.background = rgb(NODE_STYLES[nodeType] ?? DEFAULT_NODE_COLOR);
     return swatch;
   }
 
   private linkSymbol(linkType: string): HTMLElement {
     const style = LINK_STYLES[linkType] ?? DEFAULT_LINK_STYLE;
-    const symbol = el("span", "line-swatch");
-    symbol.style.borderTop = `2px ${style.dashed ? "dashed" : "solid"} rgb(${style.color.join(",")})`;
+    const symbol = el("span", { className: "line-swatch" });
+    symbol.style.borderTop = `2px ${style.dashed ? "dashed" : "solid"} ${rgb(style.color)}`;
     return symbol;
   }
 
   /** A choice of the authority whose nodes and links are shown, see `setAuthority`. */
   private authorityControl(): HTMLElement[] {
-    const select = el("select", "authority");
-    select.title = "Show the nodes and links of one authority, with the links to other authorities and their nodes";
+    const title = "Show the nodes and links of one authority, with the links to other authorities and their nodes";
+    const select = el("select", { className: "authority", title });
     select.append(
       new Option("All", "", false, this.authority === null),
       ...networkAuthorities(this.network).map(
@@ -1468,15 +1448,15 @@ class Viewer {
       ),
     );
     select.addEventListener("change", () => this.setAuthority(select.value === "" ? null : Number(select.value)));
-    return [el("h4", "", "Water authority"), select];
+    return [el("h4", {}, "Water authority"), select];
   }
 
   private layerControl(): HTMLDetailsElement {
     const { network } = this;
-    const details = el("details", "layers");
+    const details = el("details", { className: "layers" });
     // On phones the list would cover most of the map
     details.open = !matchMedia("(max-width: 600px)").matches;
-    details.append(el("summary", "", "Layers"), ...this.authorityControl());
+    details.append(el("summary", {}, "Layers"), ...this.authorityControl());
     const nodes = network.nodeGroups.map(({ type, rows }) => ({
       key: type,
       label: type,
@@ -1493,23 +1473,23 @@ class Viewer {
       ...this.layerSection("Nodes", nodes),
       ...this.layerSection("Links", links),
       ...this.layerSection("Areas", [
-        { key: "basin_area", label: "Basin / area", symbol: el("span", "area-swatch") },
+        { key: "basin_area", label: "Basin / area", symbol: el("span", { className: "area-swatch" }) },
         ...(this.manifest.files.waterboards ? [{ key: "waterboards", label: "Water boards" }] : []),
       ]),
     );
     const context = this.network.context;
     if (context) {
-      const symbol = el("span", "swatch");
-      symbol.style.background = `rgb(${CONTEXT_COLOR.slice(0, 3).join(",")})`;
+      const symbol = el("span", { className: "swatch" });
+      symbol.style.background = rgb(CONTEXT_COLOR);
       const count = context.nodes.rows.length + context.links.rows.length;
       details.append(...this.layerSection("Comparison", [{ key: "unchanged", label: "Unchanged", symbol, count }]));
     }
-    const basemap = el("select", "basemap");
+    const basemap = el("select", { className: "basemap" });
     basemap.append(...Object.entries(BASEMAPS).map(([id, { label }]) => new Option(label, id, false, id === this.basemap)));
     basemap.addEventListener("change", () => {
       this.setBasemap(basemap.value).catch((error) => console.error("Failed to change the base map", error));
     });
-    details.append(el("h4", "", "Base map"), basemap);
+    details.append(el("h4", {}, "Base map"), basemap);
     return details;
   }
 
@@ -1641,16 +1621,9 @@ function preliminaryElement(): HTMLElement | null {
   } catch {
     // Show the banner
   }
-  const element = el("div", "notice preliminary");
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 16 16");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", WARNING_ICON);
-  icon.append(path);
-  const text = el("span");
-  text.append(el("b", "", "Preliminary results"), " from a model under active development");
-  const hide = Object.assign(el("button", "", "×"), { type: "button", title: "Hide" });
-  hide.setAttribute("aria-label", "Hide");
+  const text = el("span", {}, el("b", {}, "Preliminary results"), " from a model under active development");
+  const hide = el("button", { type: "button", title: "Hide", ariaLabel: "Hide" }, "×");
+  const element = el("div", { className: "notice preliminary" }, icon(WARNING_ICON), text, hide);
   hide.addEventListener("click", () => {
     element.remove();
     try {
@@ -1659,17 +1632,16 @@ function preliminaryElement(): HTMLElement | null {
       // Hidden for this visit only
     }
   });
-  element.append(icon, text, hide);
   return element;
 }
 
 /** A warning about the shown model, with a link to its latest version that keeps the view and selection. */
 function noticeElement(notice: Notice): HTMLElement {
-  const element = el("div", "notice", notice.text);
+  const element = el("div", { className: "notice" }, notice.text);
   if (notice.link) {
     const { text, query } = notice.link;
     const href = () => `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
-    const link = Object.assign(el("a", "", text), { href: href() });
+    const link = el("a", { href: href() }, text);
     // The hash has changed since if the view or selection did
     link.addEventListener("click", () => (link.href = href()));
     element.append(" ", link);
@@ -1679,31 +1651,20 @@ function noticeElement(notice: Notice): HTMLElement {
 
 /** A map control next to the scale bar that says when the model was run, from which commit, and with which core. */
 function runInfoControl(run: RunInfo): maplibregl.IControl {
-  const element = document.createElement("div");
-  element.className = "maplibregl-ctrl run-info";
+  const element = el("div", { className: "maplibregl-ctrl run-info" });
   // Ribasim logs local times with milliseconds, minutes are enough
   const time = (value: string) => value.slice(0, 16).replace("T", " ");
   const parts: (Node | string)[] = [];
   if (run.end) parts.push(`Run finished ${time(run.end)}`);
   else if (run.start) parts.push(`Run started ${time(run.start)}`);
   if (run.commit) {
-    const link = Object.assign(document.createElement("a"), {
-      href: `${COMMIT_URL}${run.commit}`,
-      target: "_blank",
-      rel: "noopener",
-      textContent: run.commit.slice(0, 7),
-      title: run.dirty ? "Run with uncommitted changes to this commit" : "The commit the model was built and run with",
-    });
+    const title = run.dirty ? "Run with uncommitted changes to this commit" : "The commit the model was built and run with";
+    const link = el("a", { href: `${COMMIT_URL}${run.commit}`, target: "_blank", rel: "noopener", title }, run.commit.slice(0, 7));
     parts.push(parts.length ? " · commit " : "Commit ", link, run.dirty ? " + changes" : "");
   }
   if (run.core) {
-    const link = Object.assign(document.createElement("a"), {
-      href: run.core.commit,
-      target: "_blank",
-      rel: "noopener",
-      textContent: run.core.version,
-      title: `The Ribasim core the model was run with, built from ${run.core.branch}`,
-    });
+    const title = `The Ribasim core the model was run with, built from ${run.core.branch}`;
+    const link = el("a", { href: run.core.commit, target: "_blank", rel: "noopener", title }, run.core.version);
     parts.push(parts.length ? " · core " : "Core ", link);
   }
   element.append(...parts);
@@ -1717,10 +1678,10 @@ async function main(): Promise<void> {
   const root = document.getElementById("ribasim-viewer");
   if (!root) throw new Error("Missing #ribasim-viewer element");
   root.classList.add("ribasim-viewer");
-  const status = el("div", "status", "Loading model…");
-  const container = el("div", "map");
+  const status = el("div", { className: "status" }, "Loading model…");
+  const container = el("div", { className: "map" });
   // The warnings stack at the top of the map
-  const notices = el("div", "notices");
+  const notices = el("div", { className: "notices" });
   const preliminary = preliminaryElement();
   if (preliminary) notices.append(preliminary);
   root.append(container, status, notices);

@@ -1,4 +1,4 @@
-import type { ResultVariable } from "./data";
+import type { ResultVariable } from "./data.ts";
 
 export type RGBA = [number, number, number, number];
 
@@ -21,9 +21,14 @@ export const CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4
 // Neutral greys for categories without an identity, like the water without a label
 export const NEUTRAL = { dark: "#898781", light: "#c3c2b7" };
 
+/** The CSS color of the red, green and blue bytes of a color, ignoring its alpha. */
+export function rgb(color: ArrayLike<number>): string {
+  return `rgb(${color[0]},${color[1]},${color[2]})`;
+}
+
 const parseHex = (hex: string): [number, number, number] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
-export function palette(variable: ResultVariable): string[] {
+function palette(variable: ResultVariable): string[] {
   if (variable.palette) return variable.palette;
   return variable.scale === "diverging" || variable.scale === "symlog" ? RED_BLUE : VIRIDIS;
 }
@@ -72,7 +77,7 @@ export class ColorScale {
 
   css(value: number): string | null {
     const rgba = new Uint8Array(4);
-    return this.write(value, rgba, 0) ? `rgb(${rgba[0]},${rgba[1]},${rgba[2]})` : null;
+    return this.write(value, rgba, 0) ? rgb(rgba) : null;
   }
 
   gradient(): string {

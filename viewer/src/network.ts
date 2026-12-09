@@ -6,10 +6,10 @@ import {
   type FeatureDiff,
   type FileEntry,
   type Manifest,
-} from "./data";
-import type { FlowGraph, FlowNeighbor } from "./fractions";
-import { matchLinks, nodeRef, nodesByRef, nodesFromBase } from "./matching";
-import { searchedColumns, TextIndex, type FeatureKind } from "./search";
+} from "./data.ts";
+import type { FlowGraph, FlowNeighbor } from "./fractions.ts";
+import { matchLinks, nodeRef, nodesByRef, nodesFromBase } from "./matching.ts";
+import { searchedColumns, TextIndex, type FeatureKind } from "./search.ts";
 
 /**
  * deck.gl binary layer data. Layers must get the same object on every render,
@@ -39,12 +39,9 @@ export interface Group {
 export const ALWAYS_SHOWN_TYPES = new Set(["Observation", "observation"]);
 
 /** Features that are the same in both models of a comparison, drawn faintly for context. */
-export interface Context {
+interface Context {
   nodes: Group;
   links: Group;
-  /** Index within the context group, by node or link row */
-  nodeLocal: Map<number, number>;
-  linkLocal: Map<number, number>;
 }
 
 export interface Network {
@@ -91,7 +88,7 @@ export interface Network {
 }
 
 /** The water authorities by their `waterbeheercode`, see `ribasim_nl.aquo`. */
-export const AUTHORITIES: Record<number, string> = {
+const AUTHORITIES: Record<number, string> = {
   2: "Wetterskip Fryslân",
   7: "Rijn en IJssel",
   9: "Rivierenland",
@@ -115,10 +112,10 @@ export const AUTHORITIES: Record<number, string> = {
   60: "Limburg",
   80: "Rijkswaterstaat",
 };
-export const RIJKSWATERSTAAT = 80;
+const RIJKSWATERSTAAT = 80;
 
 /** The `waterbeheercode` of the authority of a node: node ids are that code times 100 000 plus its id there. */
-export function authorityOf(nodeId: number): number {
+function authorityOf(nodeId: number): number {
   return Math.floor(Math.abs(nodeId) / 100_000);
 }
 
@@ -155,13 +152,16 @@ export function authorityRows(network: Network, code: number): { nodes: Uint8Arr
   return { nodes, links };
 }
 
+/** Add a value to the list of a key. */
+function addTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
 function rowsByType(types: string[]): Map<string, number[]> {
   const groups = new Map<string, number[]>();
-  types.forEach((type, row) => {
-    let rows = groups.get(type);
-    if (!rows) groups.set(type, (rows = []));
-    rows.push(row);
-  });
+  types.forEach((type, row) => addTo(groups, type, row));
   return new Map([...groups].sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -238,26 +238,27 @@ function mergedRows(head: unknown[], base: unknown[] | undefined, removed: (id: 
   return { fileRow, pick };
 }
 
+/** Called with the row and the index in its group of each feature of a group. */
 type SetLocal = (row: number, i: number) => void;
 
-function nodeGroup(type: string, rows: number[], nodeX: Float32Array, nodeY: Float32Array, local: SetLocal): Group {
+function nodeGroup(type: string, rows: number[], nodeX: Float32Array, nodeY: Float32Array, local?: SetLocal): Group {
   const positions = new Float32Array(rows.length * 2);
   rows.forEach((row, i) => {
     positions[2 * i] = nodeX[row];
     positions[2 * i + 1] = nodeY[row];
-    local(row, i);
+    local?.(row, i);
   });
   const data = { length: rows.length, attributes: { getPosition: { value: positions, size: 2 } } };
   return { type, rows: Int32Array.from(rows), data };
 }
 
-function linkGroup(type: string, rows: number[], coords: ArrayLike<number>[], local: SetLocal): Group {
+function linkGroup(type: string, rows: number[], coords: ArrayLike<number>[], local?: SetLocal): Group {
   const startIndices = new Uint32Array(rows.length);
   let vertices = 0;
   rows.forEach((row, i) => {
     startIndices[i] = vertices;
     vertices += coords[row].length / 2;
-    local(row, i);
+    local?.(row, i);
   });
   const positions = new Float32Array(vertices * 2);
   const arrowPositions = new Float32Array(rows.length * 2);
@@ -332,17 +333,12 @@ function neighborsOfJunctions(network: Network) {
   if (neighbors) return neighbors;
   neighbors = { upstream: new Map(), downstream: new Map() };
   const isJunction = (id: number) => network.nodeType[network.nodeRow.get(id) ?? -1] === "Junction";
-  const add = (map: Map<number, number[]>, key: number, value: number) => {
-    const list = map.get(key);
-    if (list) list.push(value);
-    else map.set(key, [value]);
-  };
   network.linkId.forEach((_, row) => {
     if (network.linkType[row] !== "flow") return;
     const from = network.fromNodeId[row];
     const to = network.toNodeId[row];
-    if (isJunction(to)) add(neighbors.upstream, to, from);
-    if (isJunction(from)) add(neighbors.downstream, from, to);
+    if (isJunction(to)) addTo(neighbors.upstream, to, from);
+    if (isJunction(from)) addTo(neighbors.downstream, from, to);
   });
   junctionNeighbors.set(network, neighbors);
   return neighbors;
@@ -389,19 +385,14 @@ export function flowGraph(network: Network, inStatic: ReadonlySet<number>): Flow
   if (!links) {
     links = { neighbors: new Map(), ends: new Map() };
     const { neighbors, ends } = links;
-    const add = (node: number, neighbor: FlowNeighbor) => {
-      const list = neighbors.get(node);
-      if (list) list.push(neighbor);
-      else neighbors.set(node, [neighbor]);
-    };
     network.linkId.forEach((link, row) => {
       // Removed links of the base model have negated ids
       if (network.linkType[row] !== "flow" || link < 0) return;
       const from = network.fromNodeId[row];
       const to = network.toNodeId[row];
       ends.set(link, { from, to });
-      add(from, { node: to, link, inflow: -1 });
-      add(to, { node: from, link, inflow: 1 });
+      addTo(neighbors, from, { node: to, link, inflow: -1 });
+      addTo(neighbors, to, { node: from, link, inflow: 1 });
     });
     flowLinks.set(network, links);
   }
@@ -421,11 +412,7 @@ export function flowGraph(network: Network, inStatic: ReadonlySet<number>): Flow
 function outflows(links: Columns["links"]): Map<number, number[]> {
   const result = new Map<number, number[]>();
   links.link_id.forEach((id, row) => {
-    if (links.link_type[row] !== "flow") return;
-    const from = Number(links.from_node_id[row]);
-    let ids = result.get(from);
-    if (!ids) result.set(from, (ids = []));
-    ids.push(Number(id));
+    if (links.link_type[row] === "flow") addTo(result, Number(links.from_node_id[row]), Number(id));
   });
   return result;
 }
@@ -489,15 +476,11 @@ export async function loadNetwork(manifest: Manifest, comparison: Comparison | n
 
   let context: Context | null = null;
   if (diff) {
-    const contextNodeLocal = new Map<number, number>();
-    const contextLinkLocal = new Map<number, number>();
     const unchangedNodes = [...nodeId.keys()].filter((row) => !nodeGrouped(row));
     const unchangedLinks = [...linkId.keys()].filter((row) => !linkGrouped(row));
     context = {
-      nodes: nodeGroup("unchanged", unchangedNodes, nodeX, nodeY, (row, i) => contextNodeLocal.set(row, i)),
-      links: linkGroup("unchanged", unchangedLinks, coords, (row, i) => contextLinkLocal.set(row, i)),
-      nodeLocal: contextNodeLocal,
-      linkLocal: contextLinkLocal,
+      nodes: nodeGroup("unchanged", unchangedNodes, nodeX, nodeY),
+      links: linkGroup("unchanged", unchangedLinks, coords),
     };
   }
 

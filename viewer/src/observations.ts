@@ -1,6 +1,7 @@
-import { FIT, FIT_AROUND_ZERO, formatNumber } from "./colors";
-import { readColumns, type ObservationResults, type ResultVariable } from "./data";
-import type { Selection } from "./panel";
+import { FIT, FIT_AROUND_ZERO, formatNumber } from "./colors.ts";
+import { loadOnce, readColumns, type ObservationResults, type ResultVariable } from "./data.ts";
+import { el } from "./dom.ts";
+import type { Selection } from "./panel.ts";
 
 /**
  * How well the results fit the measurements of one variable of an Observation node, see
@@ -19,7 +20,7 @@ export interface Fit {
 /** The fits by observed variable, then by Observation node id. */
 export type Fits = Map<string, Map<number, Fit>>;
 
-export type Metric = "kge" | "nse" | "bias" | "difference";
+type Metric = "kge" | "nse" | "bias" | "difference";
 
 /** A way to color the Observation nodes: a metric of an observed variable, or its change from the base model. */
 export interface ObservationChoice {
@@ -53,31 +54,25 @@ const loaded = new WeakMap<ObservationResults, Promise<Fits>>();
 
 /** The fits of the Observation nodes of a model, loaded once. */
 export function loadFits(results: ObservationResults): Promise<Fits> {
-  let fits = loaded.get(results);
-  if (!fits) {
-    const columns = ["node_id", "name", "variable", "days", "nse", "kge", "bias"] as const;
-    fits = readColumns(results.metrics, [...columns]).then((table) => {
-      const byVariable: Fits = new Map();
-      table.node_id.forEach((id, i) => {
-        const variable = String(table.variable[i]);
-        let byNode = byVariable.get(variable);
-        if (!byNode) byVariable.set(variable, (byNode = new Map()));
-        const name = table.name[i];
-        byNode.set(Number(id), {
-          // Missing values are read as null
-          name: name === null || name === undefined ? null : String(name),
-          days: number(table.days[i]),
-          nse: number(table.nse[i]),
-          kge: number(table.kge[i]),
-          bias: number(table.bias[i]),
-        });
+  return loadOnce(loaded, results, async () => {
+    const table = await readColumns(results.metrics, ["node_id", "name", "variable", "days", "nse", "kge", "bias"]);
+    const byVariable: Fits = new Map();
+    table.node_id.forEach((id, i) => {
+      const variable = String(table.variable[i]);
+      let byNode = byVariable.get(variable);
+      if (!byNode) byVariable.set(variable, (byNode = new Map()));
+      const name = table.name[i];
+      byNode.set(Number(id), {
+        // Missing values are read as null
+        name: name === null || name === undefined ? null : String(name),
+        days: number(table.days[i]),
+        nse: number(table.nse[i]),
+        kge: number(table.kge[i]),
+        bias: number(table.bias[i]),
       });
-      return byVariable;
     });
-    fits.catch(() => loaded.delete(results));
-    loaded.set(results, fits);
-  }
-  return fits;
+    return byVariable;
+  });
 }
 
 const loadedLinks = new WeakMap<ObservationResults, Promise<Map<number, number[]>>>();
@@ -87,23 +82,17 @@ const loadedLinks = new WeakMap<ObservationResults, Promise<Map<number, number[]
  * exports have none.
  */
 export function loadObservedLinks(results: ObservationResults): Promise<Map<number, number[]>> {
-  let links = loadedLinks.get(results);
-  if (!links) {
-    links = results.links
-      ? readColumns(results.links, ["node_id", "link_id"]).then((table) => {
-          const byNode = new Map<number, number[]>();
-          table.node_id.forEach((id, i) => {
-            const ids = byNode.get(Number(id)) ?? [];
-            ids.push(Number(table.link_id[i]));
-            byNode.set(Number(id), ids);
-          });
-          return byNode;
-        })
-      : Promise.resolve(new Map());
-    links.catch(() => loadedLinks.delete(results));
-    loadedLinks.set(results, links);
-  }
-  return links;
+  return loadOnce(loadedLinks, results, async () => {
+    const byNode = new Map<number, number[]>();
+    if (!results.links) return byNode;
+    const table = await readColumns(results.links, ["node_id", "link_id"]);
+    table.node_id.forEach((id, i) => {
+      const ids = byNode.get(Number(id)) ?? [];
+      ids.push(Number(table.link_id[i]));
+      byNode.set(Number(id), ids);
+    });
+    return byNode;
+  });
 }
 
 /** A metric of a fit as it is colored, with the bias in percent. */
@@ -245,16 +234,6 @@ export interface ListedObservation {
   name: string | null;
   value: number;
   color: string | null;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = Object.assign(document.createElement(tag), props);
-  element.append(...children);
-  return element;
 }
 
 /** A box with the Observation nodes sorted by the shown choice, best or worst first, that selects one when clicked. */
