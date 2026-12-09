@@ -5,7 +5,7 @@ from ribasim_nl.control import (
     add_controllers_to_uncontrolled_connector_nodes,
     cap_supply_and_drain_flow_rates,
     mark_level_update_protected,
-    mark_threshold_update_protected,
+    set_discrete_level_control,
 )
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.run_model import write_steady_state_scenarios
@@ -67,10 +67,12 @@ DORKWERD_PUMP_NODE_ID = n("KGM-E-11350")
 # supply. See https://github.com/Deltares/Ribasim-NL/issues/1060 and https://github.com/Deltares/Ribasim-NL/pull/1076
 DORKWERD_LISTEN_KEY = "up:KGM-V-13440"
 DORKWERD_LISTEN_NODE_ID = n(DORKWERD_LISTEN_KEY)
-DORKWERD_THRESHOLD_LOW = 0.533 - LEVEL_THRESHOLD_RANGE / 2
-DORKWERD_THRESHOLD_HIGH = 0.533 + LEVEL_THRESHOLD_RANGE / 2
+# Dorkwerd supplies in steps of its three pumps of 10 m3/s, gemalen.nl: one below 0.533 m NAP, two below 0.52 m NAP and
+# three below 0.508 m NAP, see https://github.com/Deltares/Ribasim-NL/pull/1126
+DORKWERD_LEVELS = [0.508, 0.52, 0.533]
+DORKWERD_FLOW_RATES = [30.0, 20.0, 10.0, 0.0]
 DORKWERD_MIN_UPSTREAM_LEVEL = -0.97
-DORKWERD_MAX_DOWNSTREAM_LEVEL = 0.63
+DORKWERD_MAX_DOWNSTREAM_LEVEL = 0.65
 
 # Sluizen die geen rol hebben in de waterverdeling (aanvoer/afvoer), maar wel in het model zitten
 EXCLUDE_NODES = {
@@ -126,47 +128,19 @@ def configure_always_on_pumps(model: Model) -> None:
 
 
 def configure_dorkwerd_control(model: Model) -> None:
-    control_links = model.link.df[
-        model.link.df["link_type"].eq("control") & model.link.df["to_node_id"].eq(DORKWERD_PUMP_NODE_ID)
-    ]
-    if len(control_links) != 1:
-        raise ValueError(
-            f"Expected exactly one control link for Dorkwerd pump {DORKWERD_PUMP_NODE_ID}, found {len(control_links)}"
-        )
-
-    control_node_id = int(control_links.iloc[0].from_node_id)
-    assert model.discrete_control.variable.df is not None
-    variable_mask = model.discrete_control.variable.df["node_id"].eq(control_node_id)
-    assert model.discrete_control.condition.df is not None
-    condition_mask = model.discrete_control.condition.df["node_id"].eq(control_node_id)
-    if variable_mask.sum() != 1:
-        raise ValueError(f"Expected one discrete control variable row for Dorkwerd control {control_node_id}")
-    if condition_mask.sum() != 1:
-        raise ValueError(f"Expected one discrete control condition row for Dorkwerd control {control_node_id}")
-
-    model.discrete_control.variable.df.loc[variable_mask, "listen_node_id"] = DORKWERD_LISTEN_NODE_ID
-    # Ribasim does not update the listen link with the variable
-    links = model.link.df
-    model.link.df = links[~(links["link_type"].eq("listen") & links["to_node_id"].eq(control_node_id))]
-    model.link.add(model.get_node(DORKWERD_LISTEN_NODE_ID), model.get_node(control_node_id))
-    model.discrete_control.condition.df.loc[condition_mask, "threshold_low"] = DORKWERD_THRESHOLD_LOW
-    model.discrete_control.condition.df.loc[condition_mask, "threshold_high"] = DORKWERD_THRESHOLD_HIGH
-    mark_threshold_update_protected(model.discrete_control.condition.df, condition_mask)
-
-    assert model.pump.static.df is not None
-    pump_mask = model.pump.static.df["node_id"].eq(DORKWERD_PUMP_NODE_ID) & model.pump.static.df["control_state"].eq(
-        "aanvoer"
+    """Let Dorkwerd supply in steps on the level of `DORKWERD_LISTEN_KEY`, replacing its DiscreteControl."""
+    set_discrete_level_control(
+        model,
+        DORKWERD_PUMP_NODE_ID,
+        DORKWERD_LISTEN_NODE_ID,
+        level=DORKWERD_LEVELS,
+        flow_rate=DORKWERD_FLOW_RATES,
+        min_upstream_level=DORKWERD_MIN_UPSTREAM_LEVEL,
+        max_downstream_level=DORKWERD_MAX_DOWNSTREAM_LEVEL,
+        name=f"inlaat: {'/'.join(f'{level:g}' for level in DORKWERD_LEVELS)} via {DORKWERD_LISTEN_KEY}",
     )
-    if pump_mask.sum() != 1:
-        raise ValueError(f"Expected one aanvoer row for Dorkwerd pump {DORKWERD_PUMP_NODE_ID}")
-    model.pump.static.df.loc[pump_mask, "min_upstream_level"] = DORKWERD_MIN_UPSTREAM_LEVEL
-    model.pump.static.df.loc[pump_mask, "max_downstream_level"] = DORKWERD_MAX_DOWNSTREAM_LEVEL
-    mark_level_update_protected(model.pump.static.df, pump_mask)
-
-    if DORKWERD_LISTEN_NODE_ID in model.node.df.index:
-        model.node.df.loc[control_node_id, "name"] = (
-            f"inlaat: {DORKWERD_THRESHOLD_HIGH:.3f}/{DORKWERD_MAX_DOWNSTREAM_LEVEL:.2f} via {DORKWERD_LISTEN_KEY}"
-        )
+    assert model.pump.static.df is not None
+    mark_level_update_protected(model.pump.static.df, model.pump.static.df["node_id"].eq(DORKWERD_PUMP_NODE_ID))
 
 
 # %%
@@ -448,7 +422,7 @@ cap_supply_and_drain_flow_rates(
 )
 
 # %%
-# Dorkwerd apart overrulen: stuur op de Manning-keten, begrens lokaal op 0.63 m.
+# Dorkwerd apart overrulen: stuur op de Manning-keten, begrens lokaal op 0.65 m.
 configure_dorkwerd_control(model)
 
 assert model.node.df.at[n("bnd:13"), "node_type"] == "LevelBoundary"
