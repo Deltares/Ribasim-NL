@@ -284,7 +284,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#ribasim_nl.split_basins.SplitBasins.add_manning_nodes_between_splitted_basins">add_manning_nodes_between_splitted_basins</a></td>
-<td>Add ManningResistance nodes between split basin polygons that share a boundary face. A ManningResistance node is added at the centroid of the shared boundary face and connected to the two basins with links. This ensures that water can flow between the newly created basins. They are added on each face. This may be redundant, but this will improve recognizability of the model and is not expected to cause performance issues, since the number of basins that are split and the number of shared faces is expected to be low.</td>
+<td>Add a ManningResistance node on each face that two split basin polygons share.</td>
 </tr>
 <tr class="even">
 <td><a href="#ribasim_nl.split_basins.SplitBasins.create_new_basins">create_new_basins</a></td>
@@ -305,7 +305,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>split_basins.SplitBasins.add_manning_nodes_between_splitted_basins(</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    newly_created_basins,</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Add ManningResistance nodes between split basin polygons that share a boundary face. A ManningResistance node is added at the centroid of the shared boundary face and connected to the two basins with links. This ensures that water can flow between the newly created basins. They are added on each face. This may be redundant, but this will improve recognizability of the model and is not expected to cause performance issues, since the number of basins that are split and the number of shared faces is expected to be low.</p>
+<p>Add a ManningResistance node on each face that two split basin polygons share.</p>
+<p>The node is at the centroid of the face, with links from the one basin and to the other. Faces longer than the <code>geometry_tolerance</code> count, also where the two boundaries have different vertices, and pairs that overlap by more than its square are skipped. Each face gets its own node, so that the flow between open waters stays recognizable. They get the width of the BGT water along their links once these are routed, see <code>use_water_profiles</code>.</p>
 </section>
 <section id="ribasim_nl.split_basins.SplitBasins.create_new_basins" class="level5">
 <h5 class="anchored" data-anchor-id="ribasim_nl.split_basins.SplitBasins.create_new_basins">create_new_basins</h5>

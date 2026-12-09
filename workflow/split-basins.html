@@ -417,7 +417,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>the Ribasim model,</li>
 <li>the path to the split basin polygons,</li>
 <li>the <code>node_id</code> of the basin that must be replaced,</li>
-<li>optionally, a <code>geometry_tolerance</code> for small geometry mismatches. The default is <code>1.0</code>,</li>
+<li>optionally, a <code>geometry_tolerance</code> in m: shared faces must be longer, and parts may overlap by its square at most. The default is <code>1.0</code>,</li>
 <li>optionally, <code>printing=True</code> to print extra information while splitting. The default is <code>False</code>.</li>
 </ul></li>
 <li>Run <code>splitter.run()</code> and assign the returned model back to the model variable.</li>
@@ -439,7 +439,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>a Ribasim model,</li>
 <li>a polygon layer containing the pre-split basin parts,</li>
 <li>the <code>node_id</code> of the original basin that will be replaced,</li>
-<li>optionally, a <code>geometry_tolerance</code> to accept small geometry mismatches when detecting shared basin boundaries. The default is <code>1.0</code>,</li>
+<li>optionally, a <code>geometry_tolerance</code> in m: shared faces must be longer, and parts may overlap by its square at most. The default is <code>1.0</code>,</li>
 <li>optionally, <code>printing=True</code> to print extra information while splitting,</li>
 <li>existing basin tables for the original basin, such as:
 <ul>
@@ -478,20 +478,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="add-manningresistance-nodes-between-split-basins" class="level3">
 <h3 class="anchored" data-anchor-id="add-manningresistance-nodes-between-split-basins">4. Add ManningResistance nodes between split basins</h3>
-<p>The new basin polygons are compared pairwise. When two new basins touch, the script determines their shared boundary face. If polygons do not strictly touch because of small topology artefacts, the script can still accept the pair when there is a clear shared boundary within the <code>geometry_tolerance</code>. For each shared face, a ManningResistance node is added at the centroid of that face.</p>
+<p>The new basin polygons are compared pairwise. Their shared faces are the parts of their boundaries within 1 cm of each other, so also where the two boundaries have different vertices. Faces up to the <code>geometry_tolerance</code> long, such as where two polygons meet in a corner, and pairs that overlap by more than its square are skipped. For each shared face, a ManningResistance node is added at the centroid of that face.</p>
 <p>The ManningResistance node is connected as:</p>
 <ol type="1">
 <li>from the first new basin to the ManningResistance node,</li>
 <li>from the ManningResistance node to the second new basin.</li>
 </ol>
-<p>The current default ManningResistance static values are:</p>
-<ul>
-<li><code>length</code>: <code>1000</code></li>
-<li><code>manning_n</code>: <code>0.04</code></li>
-<li><code>profile_width</code>: <code>10</code></li>
-<li><code>profile_slope</code>: <code>3</code></li>
-</ul>
-<p>In Wetterskip Fryslân, those between boezem Basins later get the width of the BGT water along their links, see <a href="../workflow/level-controlled.html#the-regional-model">Level controlled</a>. This results in multiple manning nodes when there are multiple faces, which is done on purpose as otherwise it may look like water doesn’t flow between open water bodies. Small line fragments on the same continuous face are merged first, so they do not create unnecessary extra ManningResistance nodes.</p>
+<p>The ManningResistance nodes get a <code>length</code> of <code>1000</code> m and a <code>manning_n</code> of <code>0.04</code>. Once their links are routed along the waterways, they get the width of the BGT water along their links, see <code>use_water_profiles</code> in <code>ribasim_nl.parametrization.manning_resistance_table</code> and <a href="../workflow/level-controlled.html#the-regional-model">Level controlled</a>. This results in multiple manning nodes when there are multiple faces, which is done on purpose as otherwise it may look like water doesn’t flow between open water bodies. Small line fragments on the same continuous face are merged first, so they do not create unnecessary extra ManningResistance nodes.</p>
 </section>
 <section id="remove-the-original-basin" class="level3">
 <h3 class="anchored" data-anchor-id="remove-the-original-basin">5. Remove the original basin</h3>
