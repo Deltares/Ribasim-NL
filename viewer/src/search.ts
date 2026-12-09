@@ -1,7 +1,6 @@
-/**
- * Search the nodes and links of a model by their id, name and codes, and the Netherlands for places. Only type
- * imports, so Node runs its tests as they are, see `search.test.ts`.
- */
+/** Search the nodes and links of a model by their id, name and codes, and the Netherlands for places. */
+
+import { el } from "./dom.ts";
 
 export type FeatureKind = "node" | "link";
 
@@ -226,13 +225,6 @@ const SHORTCUT = "/";
 /** Input types whose keys enter no text, so the shortcut still works while they have the focus */
 const NO_TEXT_INPUTS = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
-
 /** Whether the keys typed in an element enter text, like in the limits of a color scale. */
 function takesText(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return !NO_TEXT_INPUTS.has(target.type);
@@ -262,11 +254,8 @@ export class SearchBox {
     { placeholder, title, prepare }: { placeholder: string; title: string; prepare: () => void },
   ) {
     this.sources = sources;
-    this.input = el("input", "search");
-    Object.assign(this.input, { type: "search", placeholder, title, autocomplete: "off", spellcheck: false });
-    this.list = el("div", "search-list");
-    this.list.id = "search-list";
-    this.list.hidden = true;
+    this.input = el("input", { className: "search", type: "search", placeholder, title, autocomplete: "off", spellcheck: false });
+    this.list = el("div", { className: "search-list", id: "search-list", hidden: true });
     this.list.setAttribute("role", "listbox");
     this.input.setAttribute("role", "combobox");
     this.input.setAttribute("aria-controls", this.list.id);
@@ -281,10 +270,8 @@ export class SearchBox {
     this.input.addEventListener("keydown", (event) => this.onKey(event));
     document.addEventListener("keydown", (event) => this.onShortcut(event));
     // The shortcut in the empty search box, while it does not have the focus
-    const key = el("kbd", "search-key", SHORTCUT);
-    key.setAttribute("aria-hidden", "true");
-    this.element = el("div", "search-box");
-    this.element.append(this.input, key, this.list);
+    const key = el("kbd", { className: "search-key", ariaHidden: "true" }, SHORTCUT);
+    this.element = el("div", { className: "search-box" }, this.input, key, this.list);
   }
 
   /**
@@ -384,13 +371,13 @@ export class SearchBox {
     this.options = [];
     for (const [title, found] of [["", this.features], ["Places", this.places]] as const) {
       if (!found?.options.length) continue;
-      if (title) children.push(el("div", "search-heading", title));
+      if (title) children.push(el("div", { className: "search-heading" }, title));
       for (const option of found.options) children.push(this.optionElement(option, this.options.push(option) - 1));
-      if (found.more > 0) children.push(el("div", "note", `and ${found.more.toLocaleString()} more`));
+      if (found.more > 0) children.push(el("div", { className: "note" }, `and ${found.more.toLocaleString()} more`));
     }
     const query = this.input.value;
     if (!this.options.length && this.features?.query === query && this.places?.query === query) {
-      children.push(el("div", "note", "No nodes, links or places found"));
+      children.push(el("div", { className: "note" }, "No nodes, links or places found"));
     }
     this.list.replaceChildren(...children);
     if (this.options[this.active]) this.input.setAttribute("aria-activedescendant", `search-option-${this.active}`);
@@ -401,13 +388,12 @@ export class SearchBox {
 
   private optionElement(option: SearchOption, index: number): HTMLElement {
     const active = index === this.active;
-    const row = el("div", active ? "search-option active" : "search-option");
-    row.id = `search-option-${index}`;
-    row.title = option.detail ? `${option.label}\n${option.detail}` : option.label;
+    const title = option.detail ? `${option.label}\n${option.detail}` : option.label;
+    const row = el("div", { className: active ? "search-option active" : "search-option", id: `search-option-${index}`, title });
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", String(active));
-    row.append(option.symbol ?? el("span"), el("span", "search-label", option.label));
-    if (option.detail) row.append(el("span", "search-detail", option.detail));
+    row.append(option.symbol ?? el("span"), el("span", { className: "search-label" }, option.label));
+    if (option.detail) row.append(el("span", { className: "search-detail" }, option.detail));
     row.addEventListener("click", () => this.choose(option));
     return row;
   }

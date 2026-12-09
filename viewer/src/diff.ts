@@ -1,4 +1,4 @@
-import { ColorScale, formatNumber, GREYS } from "./colors";
+import { ColorScale, formatNumber, GREYS, rgb, type RGBA } from "./colors.ts";
 import {
   DIFF_STATUSES,
   withoutComparison,
@@ -7,37 +7,26 @@ import {
   type ModelDiff,
   type ResultDiff,
   type ResultKind,
-} from "./data";
-import { idLabel, type Group, type Network } from "./network";
-import type { Selection } from "./panel";
-
-export type Rgba = [number, number, number, number];
+} from "./data.ts";
+import { el } from "./dom.ts";
+import { idLabel, type Group, type Network } from "./network.ts";
+import type { Selection } from "./panel.ts";
 
 /**
  * Colorblind-safe colors of the Okabe-Ito palette. Changed is reddish purple rather than sky blue, which would
  * be lost among the water on the base map and the blue Basins and flow links.
  */
-export const DIFF_COLORS: Record<DiffStatus, Rgba> = {
+const DIFF_COLORS: Record<DiffStatus, RGBA> = {
   added: [0, 158, 115, 255],
   removed: [213, 94, 0, 255],
   changed: [204, 121, 167, 255],
 };
 export const DIFF_CSS: Record<DiffStatus, string> = Object.fromEntries(
-  DIFF_STATUSES.map((status) => [status, `rgb(${DIFF_COLORS[status].slice(0, 3).join(",")})`]),
+  DIFF_STATUSES.map((status) => [status, rgb(DIFF_COLORS[status])]),
 ) as Record<DiffStatus, string>;
-export const CONTEXT_COLOR: Rgba = [140, 140, 140, 120];
+export const CONTEXT_COLOR: RGBA = [140, 140, 140, 120];
 // Features listed in the summary per status, more would make the list slow and useless
 const MAX_LISTED = 500;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = Object.assign(document.createElement(tag), props);
-  element.append(...children);
-  return element;
-}
 
 /** Which differences are shown on the map, set with the checkboxes of the Differences box. */
 export class DiffFilter {
@@ -83,7 +72,7 @@ export class ResultColors {
 
   css(id: number): string | null {
     const rgba = new Uint8Array(4);
-    return this.write(id, rgba, 0) ? `rgb(${rgba[0]},${rgba[1]},${rgba[2]})` : null;
+    return this.write(id, rgba, 0) ? rgb(rgba) : null;
   }
 }
 
@@ -126,7 +115,7 @@ export function describeDiff(diff: FeatureDiff, max = 4): string {
 }
 
 /** A dot in the color of a status. */
-export function statusDot(status: DiffStatus): HTMLElement {
+function statusDot(status: DiffStatus): HTMLElement {
   const dot = el("span", { className: "dot" });
   dot.style.background = DIFF_CSS[status];
   return dot;

@@ -1,4 +1,4 @@
-import { readNumbers, type FrameSet, type Results } from "./data";
+import { loadOnce, readNumbers, type FrameSet, type Results } from "./data.ts";
 
 const MAX_CACHED_GROUPS = 24;
 
@@ -23,13 +23,8 @@ export class ResultFrames {
 
   /** Feature ids in the order of the values in a frame. */
   featureIds(kind: FrameKind): Promise<Int32Array> {
-    let ids = this.ids.get(kind);
-    if (!ids) {
-      const set = this.set(kind);
-      ids = readNumbers(set.by_time, set.id, 0, set.count, Int32Array);
-      this.ids.set(kind, ids);
-    }
-    return ids;
+    const set = this.set(kind);
+    return loadOnce(this.ids, kind, () => readNumbers(set.by_time, set.id, 0, set.count, Int32Array));
   }
 
   private group(kind: FrameKind, variable: string, group: number): Promise<Float32Array> {

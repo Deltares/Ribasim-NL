@@ -1,6 +1,6 @@
 /**
  * Match the nodes and links of the base model of a comparison with those of the head model, like
- * `ribasim_nl.webmap_diff`. No imports, so Node runs its tests as they are, see `matching.test.ts`.
+ * `ribasim_nl.webmap_diff`. Node runs its tests on it as it is, see `matching.test.ts`.
  */
 
 /**

@@ -8,8 +8,8 @@ import {
 } from "hyparquet";
 import type { AsyncBuffer, FileMetaData } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
-import { formatUnits } from "./colors";
-import type { TracerSet } from "./fractions";
+import { formatUnits } from "./colors.ts";
+import type { TracerSet } from "./fractions.ts";
 
 export interface FileEntry {
   path: string;
@@ -52,7 +52,7 @@ export interface ResultSet extends FrameSet {
   by_id: FileEntry;
 }
 
-export interface ConcentrationResults extends ResultSet {
+interface ConcentrationResults extends ResultSet {
   /** The sets of tracers that label the water by its source, the default first; older exports have none */
   sets?: TracerSet[];
 }
@@ -341,7 +341,7 @@ function snapshot(md5: unknown): string {
 const loadSnapshot = (md5: string) => loadManifest(new URL(`snapshots/${snapshot(md5)}/`, MODEL_URL), FILES_URL);
 
 /** The DVC hash of the `export_webmap` output in the text of a `dvc.lock`, or null if it is not there. */
-export function exportHash(lock: string): string | null {
+function exportHash(lock: string): string | null {
   const lines = lock.split(/\r?\n/);
   const start = lines.indexOf(`  ${EXPORT_STAGE}:`);
   if (start < 0) return null;
@@ -536,6 +536,24 @@ export async function loadSource(): Promise<Source> {
   return loadMain();
 }
 
+/** A `Map` or `WeakMap` of promises. */
+interface PromiseCache<K, V> {
+  get(key: K): Promise<V> | undefined;
+  set(key: K, value: Promise<V>): unknown;
+  delete(key: K): boolean;
+}
+
+/** The promise of `load` for a key, made once, and again once it failed. */
+export function loadOnce<K, V>(cache: PromiseCache<K, V>, key: K, load: () => Promise<V>): Promise<V> {
+  let value = cache.get(key);
+  if (!value) {
+    value = load();
+    cache.set(key, value);
+    value.catch(() => cache.delete(key));
+  }
+  return value;
+}
+
 interface ParquetFile {
   file: AsyncBuffer;
   metadata: FileMetaData;
@@ -554,19 +572,13 @@ async function fetchWhole(url: string): Promise<AsyncBuffer> {
 
 function openParquet(entry: FileEntry): Promise<ParquetFile> {
   const url = fileUrl(entry);
-  let parquet = parquetFiles.get(url);
-  if (!parquet) {
-    parquet = (async () => {
-      const file =
-        entry.bytes < WHOLE_FILE_BYTES
-          ? await fetchWhole(url)
-          : cachedAsyncBuffer(await asyncBufferFromUrl({ url, byteLength: entry.bytes }));
-      return { file, metadata: await parquetMetadataAsync(file) };
-    })();
-    parquet.catch(() => parquetFiles.delete(url));
-    parquetFiles.set(url, parquet);
-  }
-  return parquet;
+  return loadOnce(parquetFiles, url, async () => {
+    const file =
+      entry.bytes < WHOLE_FILE_BYTES
+        ? await fetchWhole(url)
+        : cachedAsyncBuffer(await asyncBufferFromUrl({ url, byteLength: entry.bytes }));
+    return { file, metadata: await parquetMetadataAsync(file) };
+  });
 }
 
 /** Read complete columns as arrays. */
