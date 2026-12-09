@@ -1,10 +1,11 @@
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pytest
 import xarray as xr
 from ribasim import Node
 from ribasim.nodes import basin
-from ribasim_nl.assign_offline_budgets import AssignOfflineBudgets
+from ribasim_nl.assign_offline_budgets import AssignOfflineBudgets, split_basin_definitions
 from ribasim_nl.set_forcing import (
     EVAPORATION_VAR,
     MM_PER_DAY_TO_M_PER_S,
@@ -85,3 +86,11 @@ def test_forcing_of_basins_without_cell_center():
     np.testing.assert_allclose(df["drainage"], np.array([80, 0, 0]) / 86400)
     np.testing.assert_allclose(df["infiltration"], np.array([0, 16, 0]) / 86400)
     np.testing.assert_array_equal(df["surface_runoff"], 0)
+
+
+def test_split_basin_definitions_requires_categories():
+    """A Basin without a category raises, rather than getting no forcing."""
+    model = forcing_model()
+    model.node.df.loc[3, "meta_categorie"] = None
+    with pytest.raises(ValueError, match="meta_categorie contains missings"):
+        split_basin_definitions(model)
