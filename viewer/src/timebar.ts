@@ -1,6 +1,7 @@
-import { ColorScale } from "./colors";
-import type { ResultVariable, Results } from "./data";
-import type { FrameKind } from "./results";
+import { ColorScale } from "./colors.ts";
+import type { ResultVariable, Results } from "./data.ts";
+import { el } from "./dom.ts";
+import type { FrameKind } from "./results.ts";
 
 /** Flow is shown as a color ramp, or as blue links whose width grows with the magnitude */
 export type FlowStyle = "color" | "width";
@@ -33,13 +34,6 @@ const FRAME_INTERVAL_MS = 150;
 // flow rate is the 98th percentile, which makes all larger flows look the same
 const DEFAULT_LIMITS: Record<string, { lower?: number; upper?: number }> = { "flow/flow_rate": { upper: 100 } };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
-
 /**
  * Add the substances to a list, under their group headings. A long list stays usable under those, and by typing the
  * first letters of a substance.
@@ -49,8 +43,7 @@ export function addSubstances(select: HTMLSelectElement, substances: Record<stri
   for (const [substance, { label, group = "" }] of Object.entries(substances)) {
     let optgroup = groups.get(group);
     if (!optgroup) {
-      optgroup = el("optgroup");
-      optgroup.label = group;
+      optgroup = el("optgroup", { label: group });
       groups.set(group, optgroup);
       select.append(optgroup);
     }
@@ -93,24 +86,14 @@ export class TimeBar {
     const flow = kinds.includes("flow") ? "flow_rate" : null;
     const substance = Object.keys(this.substances)[0] ?? null;
     this.state = { step: 0, basin: null, substance, flow, flowStyle: "width", observation: null, ...initial };
-    const bar = el("div", "timebar");
-    this.play = el("button", "play", "▶");
-    this.play.type = "button";
-    this.play.title = "Play";
+    this.play = el("button", { className: "play", type: "button", title: "Play" }, "▶");
     this.play.addEventListener("click", () => this.togglePlay());
-    this.slider = el("input");
-    this.slider.type = "range";
-    this.slider.min = "0";
-    this.slider.max = String(times.length - 1);
-    this.slider.value = String(this.state.step);
+    this.slider = el("input", { type: "range", min: "0", max: String(times.length - 1), value: String(this.state.step) });
     this.slider.addEventListener("input", () => this.setStep(Number(this.slider.value)));
-    this.date = el("span", "date");
-    const time = el("div", "time");
-    time.append(this.play, this.slider, this.date);
-    const variables = el("div", "variables");
-    variables.append(...kinds.map((kind) => this.selector(kind)));
-    bar.append(time, variables);
-    parent.append(bar);
+    this.date = el("span", { className: "date" });
+    const time = el("div", { className: "time" }, this.play, this.slider, this.date);
+    const variables = el("div", { className: "variables" }, ...kinds.map((kind) => this.selector(kind)));
+    parent.append(el("div", { className: "timebar" }, time, variables));
     this.update();
     for (const kind of kinds) this.renderLegend(kind);
   }
@@ -161,10 +144,7 @@ export class TimeBar {
         select.append(...options);
         continue;
       }
-      const optgroup = el("optgroup");
-      optgroup.label = group.label;
-      optgroup.append(...options);
-      select.append(optgroup);
+      select.append(el("optgroup", { label: group.label }, ...options));
     }
     const { flow, flowStyle } = this.state;
     const substances = kind === "basin" && Object.keys(this.substances).length > 0 ? this.substanceSelector() : null;
@@ -182,12 +162,9 @@ export class TimeBar {
       this.renderLegend(kind);
       void this.onChange();
     });
-    const wrapper = el("label", "", SELECTOR_LABELS[kind]);
-    wrapper.append(select);
-    this.legends[kind] = el("div", "legend");
-    const column = el("div", "variable");
-    column.append(wrapper, ...(substances ? [substances] : []), this.legends[kind]);
-    return column;
+    this.legends[kind] = el("div", { className: "legend" });
+    const label = el("label", {}, SELECTOR_LABELS[kind], select);
+    return el("div", { className: "variable" }, label, ...(substances ? [substances] : []), this.legends[kind]);
   }
 
   /** The list of substances, shown when the Basins are colored by concentration. */
@@ -197,10 +174,7 @@ export class TimeBar {
     select.value = this.state.substance ?? "";
     select.addEventListener("change", () => this.setSubstance(select.value));
     this.substanceSelect = select;
-    const wrapper = el("label", "", "Substance");
-    wrapper.hidden = this.state.basin !== CONCENTRATION;
-    wrapper.append(select);
-    return wrapper;
+    return el("label", { hidden: this.state.basin !== CONCENTRATION }, "Substance", select);
   }
 
   /** Choose a substance, also from elsewhere, which only changes the map if that shows the concentrations. */
@@ -225,27 +199,26 @@ export class TimeBar {
     legend.hidden = !variable;
     if (!variable) return;
     const byWidth = kind === "flow" && this.state.flowStyle === "width";
-    const bar = el("div", byWidth ? "wedge" : "gradient");
+    const bar = el("div", { className: byWidth ? "wedge" : "gradient" });
     if (!byWidth) bar.style.background = new ColorScale(variable).gradient();
     const key = this.limitKey(kind);
     const limit = (i: 0 | 1) => {
-      const input = el("input", "limit");
-      input.type = "number";
-      input.step = "any";
-      input.value = String(Number(variable.domain[i].toPrecision(3)));
-      input.title = i === 0 ? "Lower limit" : "Upper limit";
+      const input = el("input", {
+        className: "limit",
+        type: "number",
+        step: "any",
+        value: String(Number(variable.domain[i].toPrecision(3))),
+        title: i === 0 ? "Lower limit" : "Upper limit",
+      });
       input.addEventListener("change", () => this.setLimit(kind, i, Number(input.value), input));
       return input;
     };
-    const units = el("span", "units", variable.units);
+    const units = el("span", { className: "units" }, variable.units);
     if (variable.scale === "log") units.title = "Colored by the absolute value, on a log scale";
     if (variable.scale === "symlog") units.title = "Colored by the sign, and by the absolute value on a log scale";
-    const labels = el("div", "legend-labels");
-    labels.append(limit(0), units);
+    const labels = el("div", { className: "legend-labels" }, limit(0), units);
     if (this.limits.has(key)) {
-      const reset = el("button", "reset", "reset");
-      reset.type = "button";
-      reset.title = "Reset the limits";
+      const reset = el("button", { className: "reset", type: "button", title: "Reset the limits" }, "reset");
       reset.addEventListener("click", () => {
         this.limits.delete(key);
         this.renderLegend(kind);

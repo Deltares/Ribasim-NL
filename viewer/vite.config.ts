@@ -14,7 +14,7 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
     // maplibre-gl and deck.gl dominate the bundle size
     chunkSizeWarningLimit: 2500,
-    rollupOptions: {
+    rolldownOptions: {
       input: "src/main.ts",
       output: {
         entryFileNames: "viewer.js",

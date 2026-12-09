@@ -1,11 +1,12 @@
 """Parameterisation of water board: Fryslan."""
 
-from typing import Literal, TypedDict
+from typing import TypedDict
 
 import pandas as pd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim_nl.control import (
     set_continuous_level_control,
+    set_discrete_level_control,
     set_flow_rate,
     set_node_functions,
 )
@@ -217,6 +218,9 @@ lb_node_df = ribasim_model.level_boundary.node.df
 ribasim_param.set_static_level_boundaries(
     ribasim_model, lb_node_df.index[lb_node_df["meta_couple_authority"] == "Noordzee"], level=0.0
 )
+# Harlingen drains under gravity at low tide, so its Waddenzee boundary gets the level of the Lauwersmeer, into which
+# the Dokkumer Nieuwe Zijlen drain, see https://github.com/Deltares/Ribasim-NL/pull/1126
+ribasim_param.set_static_level_boundaries(ribasim_model, [n("bnd:ow:OAF-F1021117")], level=-0.93)
 
 # Appelscha uitlaten: no supply, and drain at most 1 m3/s, see #831. They fill the Basins downstream to 9.38 m NAP,
 # above their streefpeil of 9.35 m NAP, so these drain themselves, see #879
@@ -237,15 +241,16 @@ ribasim_model.node.df.loc[appelscha_control_ids, "name"] = "uitlaat: 9.40/9.38 [
 # with the relations of the Landelijk Sobek Model (LSM3), see https://github.com/Deltares/Ribasim-NL/issues/878.
 # The Pikmeer is far from these structures in the model, so the Basins next to them get safety limits around the
 # streefpeil of -0.52 m NAP, with which inlets do not overfill them and drains do not empty them.
-# Makkum, Workum and Hindelopen keep their DiscreteControl. The relations are tuned to the measured discharges, see
-# https://github.com/Deltares/Ribasim-NL/issues/1060 and https://github.com/Deltares/Ribasim-NL/pull/1076.
+# The Hooglandgemaal and Woudagemaal pump in steps of their pumps, of the capacity on gemalen.nl. Makkum, Workum and
+# Hindelopen keep their DiscreteControl. The relations are tuned to the measured discharges, see
+# https://github.com/Deltares/Ribasim-NL/issues/1060, https://github.com/Deltares/Ribasim-NL/pull/1076 and
+# https://github.com/Deltares/Ribasim-NL/pull/1126.
 PIKMEER_BASIN = n("PBH0248142/1")
 
 
 class LevelControlOptions(TypedDict, total=False):
     """The keyword arguments of `set_continuous_level_control` used here."""
 
-    node_type: Literal["Outlet", "Pump"]
     min_upstream_level: float
     max_downstream_level: float
 
@@ -258,13 +263,13 @@ BOEZEM_CONTROLS: tuple[tuple[int, str, list[tuple[float, float]], LevelControlOp
     (
         n("loc:174961,539814"),
         "inlaat: Lemmer/Teroelsterkolk",
-        [(-1.0, 46), (-0.55, 46), (-0.53, 23), (-0.52, 0)],
+        [(-1.0, 46), (-0.54, 46), (-0.525, 23), (-0.52, 0)],
         INLET_LIMIT,
     ),
     (
         n("ow:OAF-F1021392"),
         "inlaat: Tacozijl",
-        [(-1.0, 35), (-0.56, 30), (-0.54, 23), (-0.53, 11), (-0.52, 0)],
+        [(-1.0, 40), (-0.56, 40), (-0.54, 30), (-0.53, 23), (-0.52, 0)],
         INLET_LIMIT,
     ),
     (
@@ -273,38 +278,24 @@ BOEZEM_CONTROLS: tuple[tuple[int, str, list[tuple[float, float]], LevelControlOp
         [(-1.0, 33), (-0.65, 33), (-0.61, 22), (-0.58, 11), (-0.56, 5.5), (-0.54, 3), (-0.53, 0)],
         INLET_LIMIT,
     ),
-    # The Woudagemaal only pumps when the other gemalen fall short
-    (
-        n("KGM0000014"),
-        "uitlaat: Woudagemaal",
-        [(-1.0, 0), (-0.5, 0), (-0.40, 0), (-0.39, 72)],
-        DRAIN_LIMIT,
-    ),
-    (
-        n("loc:153456,543428"),
-        "uitlaat: Hooglandgemaal",
-        [(-1.0, 0), (-0.51, 0), (-0.49, 116), (-0.44, 122.5)],
-        DRAIN_LIMIT,
-    ),
     # The drains below are closed under -0.52 m NAP, so level control takes priority over flushing (doorspoeling).
-    # Harlingen drains the tide-averaged spui to the Waddenzee at mean sea level, so it is a Pump instead of an Outlet.
     (
         n("ow:OAF-F1021117"),
         "uitlaat: Harlingen",
-        [(-1.0, 0), (-0.52, 0), (-0.51, 5.1), (-0.49, 10), (-0.39, 30)],
-        DRAIN_LIMIT | {"node_type": "Pump"},
+        [(-1.0, 0), (-0.52, 0), (-0.515, 5.1), (-0.48, 10), (-0.37, 30)],
+        DRAIN_LIMIT,
     ),
     # The stuw drains before the schutsluis, which only takes the peaks
     (
         n("loc:206421,592530"),
         "uitlaat: Dokkumer Nieuwe Zijlen schutsluis",
-        [(-1.0, 0), (-0.54, 0), (-0.53, 0), (-0.51, 0), (-0.41, 30)],
+        [(-1.0, 0), (-0.54, 0), (-0.53, 0), (-0.51, 0), (-0.48, 0), (-0.44, 40)],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
     (
         n("loc:206360,592679"),
         "uitlaat: Dokkumer Nieuwe Zijlen stuw",
-        [(-1.0, 0), (-0.53, 0), (-0.52, 5.8), (-0.50, 22), (-0.40, 60)],
+        [(-1.0, 0), (-0.53, 0), (-0.52, 5.8), (-0.51, 22), (-0.48, 40), (-0.44, 60)],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
 )
@@ -312,6 +303,28 @@ for node_id, name, points, kwargs in BOEZEM_CONTROLS:
     levels, flow_rates = zip(*points, strict=True)
     set_continuous_level_control(
         ribasim_model, node_id, PIKMEER_BASIN, level=levels, flow_rate=flow_rates, name=name, **kwargs
+    )
+# (node_id, name, levels [m+NAP] at which the steps switch on, flow rates [m3/s] below and above them)
+BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float]], ...] = (
+    (
+        n("loc:153456,543428"),
+        "uitlaat: Hooglandgemaal",
+        [-0.505, -0.50, -0.49, -0.44],
+        [0.0, 30.583, 61.165, 91.75, 122.35],
+    ),
+    # The Woudagemaal, a steam pumping station, only pumps in emergencies, when the other gemalen fall short, with all
+    # its pumps
+    (n("KGM0000014"), "uitlaat: Woudagemaal", [-0.40], [0.0, 66.66]),
+)
+for node_id, name, levels, flow_rates in BOEZEMGEMALEN:
+    set_discrete_level_control(
+        ribasim_model,
+        node_id,
+        PIKMEER_BASIN,
+        level=levels,
+        flow_rate=flow_rates,
+        name=name,
+        min_upstream_level=DRAIN_LIMIT["min_upstream_level"],
     )
 
 # The inlets from the IJsselmeer have no name in the source data, see https://github.com/Deltares/Ribasim-NL/issues/1010,

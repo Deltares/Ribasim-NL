@@ -114,10 +114,27 @@ def test_read_layer_remove_z(tmp_path: Path):
     assert read_layer(path, "other") is None
 
 
-def test_read_krw_without_layers(tmp_path: Path):
+def test_read_krw(tmp_path: Path):
+    # the layers of the deliveries have other names, and the lines come first, buffered by 10 m
     path = tmp_path / "krw.gpkg"
-    gpd.GeoDataFrame({"owmident": ["K1"]}, geometry=[box(0, 0, 1, 1)], crs=CRS).to_file(path, layer="krw_polygon")
-    with pytest.raises(AssertionError, match="no layer krw_line or krw_vlak"):
+    columns = {"owmnaam": ["Kanalen"], "owmtype": ["M3"]}
+    gpd.GeoDataFrame({"owmident": ["P1"], **columns}, geometry=[box(0, 0, 50, 50)], crs=CRS).to_file(
+        path, layer="krw_polygon"
+    )
+    gpd.GeoDataFrame(
+        {"owmident": ["L1"], **columns},
+        geometry=[MultiLineString([[(100, 0), (200, 0)], [(300, 0), (400, 0)]])],
+        crs=CRS,
+    ).to_file(path, layer="krw_lijn")
+    krw = read_krw(path)
+    assert krw["meta_krw_id"].tolist() == ["L1", "L1", "P1"]
+    assert krw.geom_type.eq("Polygon").all()
+    # a 100 m line buffered by 10 m, with round ends
+    assert krw.area.iloc[0] == pytest.approx(100 * 20 + np.pi * 10**2, rel=1e-3)
+    assert krw.area.iloc[2] == pytest.approx(50 * 50)
+
+    gpd.GeoDataFrame({"owmident": ["X1"]}, geometry=[Point(0, 0)], crs=CRS).to_file(path, layer="krw_punt")
+    with pytest.raises(AssertionError, match="other geometries than lines and polygons"):
         read_krw(path)
 
 

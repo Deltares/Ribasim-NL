@@ -5,8 +5,11 @@ import shapely
 from ribasim import Node
 from ribasim.nodes import basin, manning_resistance
 from ribasim_nl.parametrization.manning_resistance_table import (
+    BOEZEM_MANNING_N,
+    boezem_manning_resistances,
     crosses_link,
     reach_water_width,
+    set_boezem_manning_n,
     trapezoid,
     update_manning_resistance_reach,
     update_manning_resistance_static,
@@ -173,3 +176,28 @@ def test_use_water_profiles(model):
 
     with pytest.raises(AssertionError, match="without a static row"):
         use_water_profiles(model, [1])
+
+
+def test_set_boezem_manning_n(model):
+    # Basins 1, 2 and 3 are the boezem at -0.52 m, Basin 4 a polder of another level
+    model.node.df.loc[[1, 2, 3, 4], "meta_categorie"] = ["hoofdwater", "hoofdwater", "hoofdwater", "doorgaand"]
+    model.basin.area.df = gpd.GeoDataFrame(
+        {"node_id": [1, 2, 3, 4], "meta_streefpeil": [-0.52, -0.52, -0.52, -1.2]},
+        geometry=[Point(x, y).buffer(10) for x, y in [(0, 0), (400, 0), (800, 0), (800, 400)]],
+        crs=28992,
+    )
+    # 12 joins Basin 3 through a Junction
+    link_df = model.link.df
+    model.link.df = link_df[~((link_df.from_node_id == 12) & (link_df.to_node_id == 3))]
+    model.junction.add(Node(21, Point(700, 0)))
+    model.link.add(model.manning_resistance[12], model.junction[21])
+    model.link.add(model.junction[21], model.basin[3])
+    assert boezem_manning_resistances(model) == [11, 12]
+
+    # a boezem Basin of another target level, as the edge of a boezem
+    model.basin.area.df.loc[model.basin.area.df.node_id == 1, "meta_streefpeil"] = -0.4
+    assert boezem_manning_resistances(model) == [12]
+
+    set_boezem_manning_n(model)
+    manning_n = model.manning_resistance.static.df.set_index("node_id")["manning_n"]
+    assert manning_n.to_dict() == {11: 0.04, 12: BOEZEM_MANNING_N, 13: 0.04}

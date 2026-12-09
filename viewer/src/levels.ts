@@ -1,4 +1,5 @@
-import { formatNumber } from "./colors";
+import { formatNumber } from "./colors.ts";
+import { svg } from "./dom.ts";
 
 /** A level that can change per time step, like a control limit that depends on the control state. */
 export interface LevelSeries {
@@ -19,7 +20,6 @@ export interface LevelSide {
   limit: LevelSeries | null;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
 const HEIGHT = 230;
 const MARGIN = { top: 10, right: 8, bottom: 22, left: 44 };
 // Space between the two sides, where the connector is drawn
@@ -27,17 +27,6 @@ const GAP = 28;
 const WATER = "#2c7fb8";
 const BOTTOM = "#8c510a";
 const LIMIT = "#000";
-
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number>,
-  text?: string,
-): SVGElementTagNameMap[K] {
-  const element = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
 
 /** Round tick values covering [low, high]. */
 function ticks(low: number, high: number, count = 5): number[] {

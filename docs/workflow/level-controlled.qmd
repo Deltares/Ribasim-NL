@@ -93,6 +93,8 @@ flowchart TD
 The steps the forcing scripts have in common are in `ribasim_nl.workflow`.
 The input model gives each ManningResistance a placeholder profile, 2 m wide.
 Those between the parts of a [split](split-basins.qmd) Basin, and in Wetterskip Fryslân all those between boezem Basins, get the width of the BGT water along their links instead, like those of the [gravity controlled](gravity-controlled.qmd#prepare-and-parameterize) models without a profile of their own, see `use_water_profiles` in `ribasim_nl.parametrization.manning_resistance_table`.
+The DAMO profiles of Wetterskip Fryslân in the [GKW-HyDAMO package](../dev/gkw-hydamo.qmd) are a few metres wide where the boezem is wide, so with those it does not carry its water either.
+As in all regional models, the ManningResistances within a boezem get a Manning roughness of 0.01, see `set_boezem_manning_n`.
 See [control](control.qmd), [forcing](forcing.qmd), [design capacities](design-capacities.qmd) and [layout](layout.qmd).
 The forcing, the foreign inflows and RWZIs, and the final steps that lay out, write and run the model are shared with the [gravity controlled](gravity-controlled.qmd) models, see `ribasim_nl.regional_model`.
 Unlike those, the forcing stage also runs and checks a dry and a wet steady state model, see [Testing](../dev/testing.qmd#result-regression-testing).
