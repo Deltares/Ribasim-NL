@@ -579,11 +579,6 @@
   .ribasim-viewer .panel:not([hidden]) ~ .timebar .variables {
     display: none;
   }
-
-  /* Below the search box and the layer list, which the warnings would cover */
-  .ribasim-viewer .notices {
-    top: 86px;
-  }
 }
 
 .ribasim-viewer .legend .wedge {
@@ -900,6 +895,13 @@
   gap: 6px;
   width: max-content;
   max-width: min(480px, calc(100% - 20px));
+}
+
+/* On phones below the search box and the layer list, which the warnings would cover */
+@media (max-width: 600px) {
+  .ribasim-viewer .notices {
+    top: 86px;
+  }
 }
 
 /* A warning about the shown model, like an outdated comparison */
