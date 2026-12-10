@@ -197,6 +197,13 @@ function initialBasemap(comparing: boolean): string {
   return id !== null && id in BASEMAPS ? id : defaultBasemap(comparing);
 }
 
+/** The rings of the polygons of a geometry, like that of a Basin / area. */
+function polygonRings(geometry: GeoJSON.Geometry): GeoJSON.Position[][] {
+  if (geometry.type === "Polygon") return geometry.coordinates;
+  if (geometry.type === "MultiPolygon") return geometry.coordinates.flat();
+  return [];
+}
+
 const sameSelection = (a: Selection | null, b: Selection | null) => a?.kind === b?.kind && a?.id === b?.id;
 
 /** The node or link type of the features of the result frames of each kind. */
@@ -1452,8 +1459,7 @@ class Viewer {
     if (this.map.getSource(BASIN_AREAS.source)) {
       const filter: maplibregl.FilterSpecification = ["==", ["get", "node_id"], id];
       for (const { geometry } of this.map.querySourceFeatures(BASIN_AREAS.source, { ...BASIN_AREAS, filter })) {
-        const rings = geometry.type === "Polygon" ? geometry.coordinates : geometry.type === "MultiPolygon" ? geometry.coordinates.flat() : [];
-        for (const [x, y] of rings.flat()) bounds.extend([x, y]);
+        for (const [x, y] of polygonRings(geometry).flat()) bounds.extend([x, y]);
       }
     }
     return bounds;
