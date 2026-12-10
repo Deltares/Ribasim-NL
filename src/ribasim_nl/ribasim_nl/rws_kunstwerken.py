@@ -30,7 +30,7 @@ from shapely.geometry import LineString, Point
 from ribasim_nl.keys import NodeKey
 from ribasim_nl.model import Model
 from ribasim_nl.network import Network
-from ribasim_nl.validation import CONNECTOR_NODE_TYPES
+from ribasim_nl.validation import CONNECTOR_NODE_TYPES, flow_demand_held_levels
 
 UPSTREAM_LEVEL = "Streefpeil bovenstrooms (m +NAP)"
 FLOW_KWARGS = {
@@ -336,7 +336,8 @@ def read_static(
     aanvoer or afvoer capacity is 0.
 
     Without allocation, a FlowDemand is a minimum flow also from an empty Basin, so a structure with a FlowDemand
-    stops at `Streefpeil bovenstrooms (m +NAP)`, or else at its `Streefpeil (m +NAP)`.
+    stops at `Streefpeil bovenstrooms (m +NAP)`, or else at its `Streefpeil (m +NAP)`. `lower_flow_demand_stops` lowers
+    this level below a controlled drain of its Basin.
 
     The levels of a structure with DiscreteControl follow from its level thresholds and `listen_side`, the side of the
     structure where the listened Basin is, rather than from the Streefpeil properties. A structure that drains the
@@ -385,6 +386,29 @@ def read_static(
     if "min_upstream_level" not in kwargs and has_flow_demand(kwk_properties) and UPSTREAM_LEVEL in kwk_properties:
         kwargs["min_upstream_level"] = [float(kwk_properties[UPSTREAM_LEVEL])] * 2
     return table(**kwargs)
+
+
+def lower_flow_demand_stops(model: Model) -> pd.DataFrame:
+    """Let the structures with a FlowDemand run at every level at which a controlled drain holds their Basin.
+
+    The FlowDemand of a structure, like the losses of a lock, is water that its Basin loses at any level. A controlled
+    drain of that Basin, like the spuisluis next to a lock, holds it within the `level_difference_threshold` above the
+    min_upstream_level of the drain, see `ribasim_nl.validation.flow_demand_held_levels`. So a structure with a
+    FlowDemand stops no higher than that threshold below the drain, rather than at its `Streefpeil`, which is usually
+    the target level of its Basin. Returns the structures that are lowered, with their old and new min_upstream_level.
+    """
+    held = flow_demand_held_levels(model)
+    limit = held.groupby("node_id")["held_level"].min() - model.solver.level_difference_threshold
+    lowered = held.groupby("node_id")["min_upstream_level"].max().to_frame("old").assign(new=limit)
+    lowered = lowered[lowered["old"] > lowered["new"]]
+    for node_type in ("Pump", "Outlet"):
+        static = model.get_component(node_type).static.df
+        if static is None:
+            continue
+        rows = static["node_id"].isin(lowered.index)
+        new = static.loc[rows, "node_id"].map(lowered["new"])
+        static.loc[rows, "min_upstream_level"] = static.loc[rows, "min_upstream_level"].clip(upper=new)
+    return lowered
 
 
 def read_control_thresholds(kwk_df: pd.DataFrame) -> pd.DataFrame:

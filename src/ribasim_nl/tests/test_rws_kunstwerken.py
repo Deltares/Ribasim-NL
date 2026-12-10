@@ -15,6 +15,7 @@ from ribasim_nl.rws_kunstwerken import (
     line_along,
     listen_node,
     listen_variable,
+    lower_flow_demand_stops,
     main_route,
     network_node,
     rating_curve_from_bottom,
@@ -23,6 +24,7 @@ from ribasim_nl.rws_kunstwerken import (
     read_static,
     repeat_yearly,
 )
+from ribasim_nl.validation import _flow_demand_stop_level_issues
 from shapely.geometry import LineString, Point
 
 from ribasim_nl import Model, Network
@@ -571,3 +573,15 @@ def test_listen_node():
     # a key that no node has
     with pytest.raises(KeyError, match="0 nodes with key"):
         listen_node(model, outlet_sheet("node 9"), 4)
+
+
+def test_lower_flow_demand_stops(lock_model: Model) -> None:
+    """The lock stops below the spuisluis, by the level_difference_threshold within which the spuisluis holds it."""
+    lowered = lower_flow_demand_stops(lock_model)
+    assert lowered.index.to_list() == [2]
+    static = lock_model.outlet.static.df.set_index("node_id")["min_upstream_level"]
+    assert static[2] == pytest.approx(0.975 - lock_model.solver.level_difference_threshold)
+    assert (static[4] == 0.975).all()
+    assert _flow_demand_stop_level_issues(lock_model) == []
+    # a lock that already stops lower stays as it is
+    assert lower_flow_demand_stops(lock_model).empty

@@ -24,6 +24,7 @@ from ribasim_nl.rws_kunstwerken import (
     line_along,
     listen_node,
     listen_variable,
+    lower_flow_demand_stops,
     network_node,
     read_control_thresholds,
     read_kwk_properties,
@@ -291,6 +292,11 @@ for gebied, kwks_df in all_kwk_df.groupby(by="gebied"):
             f"FlowDemand table and property of {kwk.naam} differ"
         )
         update_kwk(kwk, kwk_df)
+
+# %% Structures with a FlowDemand run at every level at which a controlled drain holds their Basin
+lowered = lower_flow_demand_stops(model)
+for node_id, old, new in zip(lowered.index, lowered["old"], lowered["new"], strict=True):
+    print(f"{model.node.df.at[node_id, 'name']}: min_upstream_level {old:.3f} -> {new:.3f}")
 
 # %% The Goereese sluis drains to the sea along its channel and the fairway, which are not in the network
 goereese_sluis = model.find_node_id(meta_code_waterbeheerder="37C-001-01")
