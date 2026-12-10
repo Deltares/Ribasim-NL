@@ -150,7 +150,9 @@ class SupplyBasin:
         """
         # determine which nodes fall within 'aanvoergebieden'
         basin_nodes = self.basin_nodes
-        nodes_in_polygons = gpd.sjoin(basin_nodes, self.geometry[["geometry"]], how="left")
+        # the areas may be in RD with NAP heights, EPSG:7415, which has the same horizontal coordinates
+        assert basin_nodes.crs is not None, "Basin nodes without CRS"
+        nodes_in_polygons = gpd.sjoin(basin_nodes, self.geometry[["geometry"]].to_crs(basin_nodes.crs), how="left")
 
         # check for double-polygon matching
         if len(nodes_in_polygons) != len(basin_nodes):

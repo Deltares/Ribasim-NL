@@ -26,6 +26,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
 from ribasim_nl.keys import KEY_COLUMN, number_duplicates
 from ribasim_nl.model import Model
+from ribasim_nl.reset_index import number_by_key
 
 CRS = "EPSG:28992"
 
@@ -944,4 +945,11 @@ def boezem_model(
         add_relevant_names(tables, post_processed_data, crossings)
     model = to_model(tables, options.endtime)
     model.node.df[KEY_COLUMN] = keys.reindex(model.node.df.index).astype("str")
+    new_ids = number_by_key(model)
+    # the checks refer to the nodes by their ID before
+    for layer in check.values():
+        if "node_id" in layer.columns:
+            node_id = layer["node_id"].map(new_ids).astype("Int32")
+            assert node_id.isna().sum() == layer["node_id"].isna().sum(), "A check refers to a node ID that is gone"
+            layer["node_id"] = node_id
     return model, check

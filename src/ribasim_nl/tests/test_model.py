@@ -1,4 +1,5 @@
 import geopandas as gpd
+import pandas as pd
 import pytest
 from ribasim import Node
 from ribasim.nodes import basin, flow_boundary, level_boundary, outlet
@@ -285,6 +286,40 @@ def test_prefix_index(model):
     assert model.link.df.from_node_id.to_list()[:2] == [70001, 70004]
     assert model.outlet.static.df.node_id.to_list() == [70004, 70005, 70006]
     assert model.outlet.static.df.node_id.dtype == "int32"
+
+
+def test_number_by_key(model):
+    from ribasim_nl.reset_index import number_by_key, reindex_nodes
+
+    # keys in the reverse order of the IDs
+    model.node.df["meta_key"] = [f"key {8 - node_id}" for node_id in model.node.df.index]
+    shuffled = model.model_copy(deep=True)
+    reindex_nodes(shuffled, pd.Series([12, 15, 11, 17, 13, 16, 14], index=range(1, 8)))
+    shuffled.link.df.index = pd.Index([26, 21, 24, 22, 25, 23], name="link_id")
+
+    for m in (model, shuffled):
+        new_ids = number_by_key(m)
+        assert m.node.df["meta_key"].to_list() == [f"key {i}" for i in range(1, 8)]
+        assert m.node.df["node_type"].to_list() == ["LevelBoundary"] + 3 * ["Outlet"] + 3 * ["Basin"]
+        assert m.link.df.index.to_list() == [1, 2, 3, 4, 5, 6]
+        assert list(zip(m.link.df["from_node_id"], m.link.df["to_node_id"], strict=True)) == [
+            (2, 1), (3, 5), (4, 6), (5, 2), (6, 3), (7, 4)
+        ]  # fmt: skip
+        assert sorted(m.outlet.static.df["node_id"]) == [2, 3, 4]
+        assert sorted(new_ids.to_numpy()) == list(range(1, 8))
+    assert model.node.df.drop(columns="geometry").equals(shuffled.node.df.drop(columns="geometry"))
+
+
+def test_number_by_key_link_end_without_node(model):
+    from ribasim_nl.reset_index import number_by_key
+
+    model.node.df["meta_key"] = [f"key {node_id}" for node_id in model.node.df.index]
+    model.remove_node(7, remove_links=False)
+    new_ids = number_by_key(model)
+    # the end without a node comes first, so that a node that is added does not get its ID
+    assert new_ids[7] == 1
+    assert model.node.df.index.to_list() == list(range(2, 8))
+    assert model.link.df.loc[model.link.df["from_node_id"] == new_ids[6], "to_node_id"].to_list() == [1]
 
 
 def test_set_link_id():

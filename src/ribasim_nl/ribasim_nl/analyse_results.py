@@ -851,8 +851,9 @@ def BerekenModelEindbeoordeling(
 
         beoor_kleuren = _BEOOR_KLEUREN
 
-    # Open de validatie-Excel zonder alle sheets tegelijk in geheugen te laden
-    xl = pd.ExcelFile(validatie_xlsx, engine="calamine")
+    # Lees de sheets van de validatie-Excel een voor een, zonder alle sheets tegelijk in geheugen te laden
+    with pd.ExcelFile(validatie_xlsx, engine="calamine") as xl:
+        sheets = xl.sheet_names
     detail_rijen: list[dict] = []
     samenvatting_rijen: list[dict] = []
 
@@ -867,8 +868,8 @@ def BerekenModelEindbeoordeling(
     }
 
     # ── Stap 1: doorloop elke waterschap-sheet ────────────────────────────────
-    for sheet in xl.sheet_names:
-        df = pd.read_excel(xl, sheet_name=sheet)
+    for sheet in sheets:
+        df = pd.read_excel(validatie_xlsx, sheet_name=sheet, engine="calamine")
         # Sla sheets over die geen statistieken-structuur hebben (bijv. extra info-sheets)
         if "Periode" not in df.columns:
             continue

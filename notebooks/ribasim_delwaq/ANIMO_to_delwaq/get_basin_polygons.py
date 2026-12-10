@@ -40,7 +40,8 @@ output_path.mkdir(exist_ok=True)
 
 shp_path = output_path / f"basin_polygons_{model_name}.shp"
 
-basins_to_save.to_file(shp_path)
+# ANIMO_coupling_delwaq.py uses only the node_id, and a shapefile truncates longer column names
+basins_to_save[["node_id", "geometry"]].to_file(shp_path)
 
 # %%
 # diagnostic: compare area of polygon selection to total area that is covered by LHM

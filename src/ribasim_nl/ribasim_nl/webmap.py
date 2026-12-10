@@ -212,7 +212,7 @@ def export_waterboards(source: Path, path: Path) -> None:
 
 def attribute_tables(database: Path) -> list[str]:
     """List the non-spatial Ribasim tables in a GeoPackage."""
-    with sqlite3.connect(database) as con:
+    with closing(sqlite3.connect(database)) as con:
         rows = con.execute("SELECT table_name FROM gpkg_contents WHERE data_type = 'attributes'").fetchall()
     return sorted(name for (name,) in rows if name not in SKIP_TABLES)
 

@@ -21,6 +21,7 @@ import sys
 import tomllib
 import webbrowser
 from collections.abc import Iterator
+from contextlib import closing
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -176,30 +177,31 @@ def checkout_model(toml_path: Path, commit: str, repo_dir: Path = REPO_DIR, cach
         print(f"Using the cached files of {toml_path} at {commit} in {root}")
         return target
     print(f"Getting the files of {toml_path} at {commit} into {root}")
-    fs = DVCFileSystem(str(repo_dir), rev=commit)
+    # closing the file system closes the index of DVC, a SQLite database
+    with closing(DVCFileSystem(str(repo_dir), rev=commit)) as fs:
 
-    def repo_path(path: Path) -> str:
-        normalized = Path(os.path.normpath(path))
-        assert normalized.is_relative_to(root), f"{path} is outside the repository"
-        return normalized.relative_to(root).as_posix()
+        def repo_path(path: Path) -> str:
+            normalized = Path(os.path.normpath(path))
+            assert normalized.is_relative_to(root), f"{path} is outside the repository"
+            return normalized.relative_to(root).as_posix()
 
-    def get(path: Path) -> None:
-        source = repo_path(path)
-        assert fs.isfile(source), f"{source} not found at {commit}"
-        path = root / source
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fs.get_file(source, str(path))
+        def get(path: Path) -> None:
+            source = repo_path(path)
+            assert fs.isfile(source), f"{source} not found at {commit}"
+            path = root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fs.get_file(source, str(path))
 
-    get(target)
-    config = tomllib.loads(target.read_text())
-    input_dir = model_input_dir(target, config)
-    for path in [input_dir / "database.gpkg", *netcdf_tables(config, input_dir).values()]:
-        get(path)
-    results_dir = model_results_dir(target, config)
-    # The commit the model was run from is next to the TOML, see `ribasim_nl.webmap.run_info`
-    for path in [*(results_dir / name for name in RESULT_FILES), target.parent / RUN_INFO]:
-        if fs.isfile(repo_path(path)):
+        get(target)
+        config = tomllib.loads(target.read_text())
+        input_dir = model_input_dir(target, config)
+        for path in [input_dir / "database.gpkg", *netcdf_tables(config, input_dir).values()]:
             get(path)
+        results_dir = model_results_dir(target, config)
+        # The commit the model was run from is next to the TOML, see `ribasim_nl.webmap.run_info`
+        for path in [*(results_dir / name for name in RESULT_FILES), target.parent / RUN_INFO]:
+            if fs.isfile(repo_path(path)):
+                get(path)
     complete.touch()
     return target
 

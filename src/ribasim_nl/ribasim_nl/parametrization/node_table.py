@@ -4,7 +4,7 @@ from typing import Literal
 import pandas as pd
 
 from ribasim_nl.model import Model
-from ribasim_nl.parametrization.static_data_xlsx import read_node_sheet
+from ribasim_nl.parametrization.static_data_xlsx import read_node_sheet, sheet_names
 
 
 def populate_function_column(model: Model, node_type: Literal["Pump", "Outlet"], static_data_xlsx: Path) -> Model:
@@ -19,7 +19,7 @@ def populate_function_column(model: Model, node_type: Literal["Pump", "Outlet"],
     -------
         Model: updated model
     """
-    static_data_sheets = pd.ExcelFile(static_data_xlsx, engine="calamine").sheet_names
+    static_data_sheets = sheet_names(static_data_xlsx)
     # update function - column
     if node_type in static_data_sheets:
         table = model.get_component(node_type).node

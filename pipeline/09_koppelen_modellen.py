@@ -799,7 +799,7 @@ def save_model_and_outputs(model: Model, all_link_table: list[dict], toml_file: 
     model.write(output_toml_file)
 
     # Save links
-    links = gpd.GeoDataFrame(all_link_table)
+    links = gpd.GeoDataFrame(all_link_table, crs=model.crs)
     links["from_node_id"] = links.from_node.apply(lambda x: x.node_id)
     links["to_node_id"] = links.to_node.apply(lambda x: x.node_id)
     links = links.drop(columns=["from_node", "to_node"])

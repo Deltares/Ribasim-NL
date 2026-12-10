@@ -82,7 +82,7 @@ def test_no_data_target_levels_give_no_depth(tmp_path: Path):
         crs="EPSG:28992",
     )
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # the mean of a missing depth
+        warnings.simplefilter("error", RuntimeWarning)  # no mean of an empty slice for the missing depth
         depth = depth_from_measurements(hydro_objects, normalised)["depth"]
     assert depth.tolist() == [1.5, 2.0, 1.0]
 

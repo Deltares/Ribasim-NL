@@ -98,7 +98,8 @@ network_lines_gdf = pd.concat(
 
 # %%
 print("lijnen overlayen met basins: split lijnen op basin-randen")
-network_lines_gdf = gpd.overlay(network_lines_gdf, basins_gdf, how="union")
+# keep only the lines, not the parts of the basins without lines
+network_lines_gdf = gpd.overlay(network_lines_gdf, basins_gdf, how="union", keep_geom_type=True)
 
 # %% Samenvoegen tot 1 lijnenbestand
 

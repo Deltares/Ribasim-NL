@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import geopandas as gpd
@@ -446,7 +447,7 @@ def test_write_visualization_model(tmp_path):
     database = toml.parent / "input" / "database.gpkg"
     assert set(gpd.list_layers(database)["name"]) == {"Node", "Link", "Basin / area", "ribasim_metadata"}
     assert "meta_group_id" in gpd.read_file(database, layer="Node")
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("PRAGMA table_info('Node')").fetchone()[1] == "node_id"
         assert connection.execute("PRAGMA table_info('Link')").fetchone()[1] == "link_id"
         assert connection.execute("SELECT value FROM ribasim_metadata WHERE key = 'schema_version'").fetchone() == (

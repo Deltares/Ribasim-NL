@@ -8,7 +8,7 @@ def test_read_lhm_budgets(tmp_path):
     """The LHM days start at LHM_DAY_START, and the day before the start time covers its first hours."""
     time = pd.date_range("2016-12-01", "2020-02-01", freq="D", name="time")
     budgets = xr.Dataset({"precipitation_mmd": ("time", np.arange(len(time), dtype=float))}, coords={"time": time})
-    budgets.to_zarr(tmp_path / "budgets.zarr")
+    budgets.to_zarr(tmp_path / "budgets.zarr", zarr_format=2)  # like the LHM budgets, with consolidated metadata
 
     shifted = read_lhm_budgets(tmp_path / "budgets.zarr")
     start = pd.Timestamp(STARTTIME)

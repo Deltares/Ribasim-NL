@@ -12,6 +12,8 @@ export interface LevelSeries {
 export interface LevelSide {
   /** Like "Basin #12" */
   name: string;
+  /** Like "via Junction #13", or null if the node is the neighbor itself */
+  via: string | null;
   /** Water level per time step, or null if unknown */
   levels: Float64Array | null;
   /** Lowest level of the Basin profile */
@@ -21,7 +23,7 @@ export interface LevelSide {
 }
 
 const HEIGHT = 230;
-const MARGIN = { top: 10, right: 8, bottom: 22, left: 44 };
+const MARGIN = { top: 10, right: 8, bottom: 34, left: 44 };
 // Space between the two sides, where the connector is drawn
 const GAP = 28;
 const WATER = "#2c7fb8";
@@ -144,7 +146,8 @@ export class LevelDiagram {
         limit,
         limitLabel,
         value,
-        svg("text", { x: (x1 + x2) / 2, y: HEIGHT - 6, "text-anchor": "middle", class: "side-name" }, side.name),
+        svg("text", { x: (x1 + x2) / 2, y: HEIGHT - 18, "text-anchor": "middle", class: "side-name" }, side.name),
+        svg("text", { x: (x1 + x2) / 2, y: HEIGHT - 6, "text-anchor": "middle", class: "side-name" }, side.via ?? ""),
       );
       this.sides.push({ side, water, level, value, limit, limitLabel });
     }

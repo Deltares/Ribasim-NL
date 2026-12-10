@@ -181,12 +181,14 @@ def lineplot_N_P(df, N, P, kg=True, set_log=False, title=None):
     if axes[1].legend_ is not None:
         axes[1].legend_.remove()
 
-    axes[0].legend(
-        title="EmissionTypeId",
-        bbox_to_anchor=(0.5, -0.15),
-        loc="upper center",
-        ncol=2,
-    )
+    # without N emissions there is nothing to put in the legend
+    if axes[0].get_legend_handles_labels()[0]:
+        axes[0].legend(
+            title="EmissionTypeId",
+            bbox_to_anchor=(0.5, -0.15),
+            loc="upper center",
+            ncol=2,
+        )
 
     plt.tight_layout()
     plot_name = f"lineplot_N_P_{title or 'all'}_{'kg_year' if kg else 'g_s'}"

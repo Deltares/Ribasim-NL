@@ -218,9 +218,11 @@ def depth_from_measurements(
         return -np.min(line.coords, axis=0)[2]
 
     def representative_depth(indices: tuple[int, ...]) -> float | None:
-        """Take the mean of estimated depths of all connected cross-sections, by their index."""
+        """Take the mean of estimated depths of all connected cross-sections, by their index, None without any."""
         if indices and -1 not in indices:
-            return float(np.nanmean([depth_calculator(cross_sections.geometry.loc[i]) for i in indices]))
+            depths = np.array([depth_calculator(cross_sections.geometry.loc[i]) for i in indices])
+            if not np.isnan(depths).all():
+                return float(np.nanmean(depths))
         return None
 
     # assure cross-sections contain z-coordinates, and can be found by their index
@@ -242,7 +244,8 @@ def depth_from_measurements(
     hydro_objects["depth_measured"] = ~temp["index_xs"].isin([[-1]])
     hydro_objects.loc[hydro_objects["depth_measured"].isna(), "depth_measured"] = False
     if only_main_route:
-        assert np.all(~hydro_objects.loc[~hydro_objects["main-route"], "depth_measured"])
+        # the column holds Python bools, of object dtype, for which `~` would give -1 and -2
+        assert not hydro_objects.loc[~hydro_objects["main-route"], "depth_measured"].any()
 
     # update depth estimate
     temp["depth"] = temp["index_xs"].apply(representative_depth)
