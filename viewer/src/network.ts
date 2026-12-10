@@ -325,50 +325,6 @@ export async function loadSearchIndex(manifest: Manifest, comparison: Comparison
   return index;
 }
 
-/** Flow neighbors of each Junction, upstream and downstream, built once per network. */
-const junctionNeighbors = new WeakMap<Network, { upstream: Map<number, number[]>; downstream: Map<number, number[]> }>();
-
-function neighborsOfJunctions(network: Network) {
-  let neighbors = junctionNeighbors.get(network);
-  if (neighbors) return neighbors;
-  neighbors = { upstream: new Map(), downstream: new Map() };
-  const isJunction = (id: number) => network.nodeType[network.nodeRow.get(id) ?? -1] === "Junction";
-  network.linkId.forEach((_, row) => {
-    if (network.linkType[row] !== "flow") return;
-    const from = network.fromNodeId[row];
-    const to = network.toNodeId[row];
-    if (isJunction(to)) addTo(neighbors.upstream, to, from);
-    if (isJunction(from)) addTo(neighbors.downstream, from, to);
-  });
-  junctionNeighbors.set(network, neighbors);
-  return neighbors;
-}
-
-/**
- * The node beyond any Junctions, following flow links in the given direction. Junctions only join links, so the
- * Basin behind them holds the water level. Prefers a Basin over other nodes, and returns the node itself when it is
- * no Junction or no node is found beyond it.
- */
-export function pastJunctions(network: Network, nodeId: number, direction: "upstream" | "downstream"): number {
-  const typeOf = (id: number) => network.nodeType[network.nodeRow.get(id) ?? -1];
-  if (typeOf(nodeId) !== "Junction") return nodeId;
-  const next = neighborsOfJunctions(network)[direction];
-  const seen = new Set([nodeId]);
-  const queue = [nodeId];
-  let found: number | undefined;
-  while (queue.length) {
-    for (const neighbor of next.get(queue.shift()!) ?? []) {
-      if (seen.has(neighbor)) continue;
-      seen.add(neighbor);
-      const type = typeOf(neighbor);
-      if (type === "Basin") return neighbor;
-      if (type === "Junction") queue.push(neighbor);
-      else found ??= neighbor;
-    }
-  }
-  return found ?? nodeId;
-}
-
 interface FlowLinks {
   neighbors: Map<number, FlowNeighbor[]>;
   ends: Map<number, { from: number; to: number }>;

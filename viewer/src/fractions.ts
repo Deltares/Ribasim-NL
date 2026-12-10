@@ -95,6 +95,32 @@ function groupBasin(graph: FlowGraph, junction: number): number | null {
 }
 
 /**
+ * The node that holds the water level on one side of a node, of which `neighbor` is the neighbor on that side: the
+ * neighbor itself, or past plain Junctions the Basin of their group if it has one, since the core connects the node to
+ * that Basin, see `groupBasin`. Past a group without a single Basin, the first Basin along the links in the direction,
+ * or else the first other node, or the neighbor itself if there is none.
+ */
+export function pastJunctions(graph: FlowGraph, neighbor: number, direction: "upstream" | "downstream"): number {
+  if (!isPlain(graph, neighbor)) return neighbor;
+  const basin = groupBasin(graph, neighbor);
+  if (basin !== null) return basin;
+  const inflow = direction === "upstream" ? 1 : -1;
+  const seen = new Set([neighbor]);
+  const queue = [neighbor];
+  let found: number | undefined;
+  while (queue.length) {
+    for (const next of graph.neighbors(queue.shift()!)) {
+      if (next.inflow !== inflow || seen.has(next.node)) continue;
+      seen.add(next.node);
+      if (graph.nodeType(next.node) === "Basin") return next.node;
+      if (isPlain(graph, next.node)) queue.push(next.node);
+      else found ??= next.node;
+    }
+  }
+  return found ?? neighbor;
+}
+
+/**
  * Where the water comes from that flows out of a node over a link: a Basin, a boundary, or a node that mixes water,
  * looking past connector nodes and UserDemands, which pass on the water they take, and past the plain Junctions of a
  * group with one Basin.
