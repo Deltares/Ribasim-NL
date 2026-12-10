@@ -178,12 +178,9 @@ files created by `generate`. It calls `bin/run_delwaq.bat` on Windows and
 ### D3D_HOME Environment Variable
 
 To run DELWAQ, set `D3D_HOME` in `.env` to the root of the Delft3D
-installation, the directory that holds `bin`.
-
-Example:
-```
-D3D_HOME=c:\Program Files\Deltares\Delft3D FM Suite 2025.02 HMWQ\plugins\DeltaShell.Dimr\kernels\x64
-```
+installation, the directory that holds `bin`. The
+[Delwaq version](https://ribasim.nl/dev/index.html#sec-delwaq-version) that the
+reproductions use says where to get it.
 
 ### Change the DELWAQ input
 
