@@ -119,5 +119,5 @@ Values from `.env` take precedence over environment variables set in your OS or 
 The reproductions run Delwaq 7.1 of the Delft3D FM release 2027.01, the DIMR set tagged [`DIMRset_2027.01`](https://github.com/Deltares/Delft3D/releases/tag/DIMRset_2027.01) (commit `c77c3eb1`).
 For Linux, it is `dimrset_lnx64_c77c3eb1dde3970919f759cb6e48fbcf60843239.tar.gz` of the pinned build [`Delft3D_LinuxCollect` 8018024](https://dpcbuild.deltares.nl/buildConfiguration/Delft3D_LinuxCollect/8018024) on the TeamCity server of Deltares, which needs a Deltares account.
 Unpack it and set `D3D_HOME` to its `lnx64` directory.
-On Windows, it comes with the installation of Delft3D FM 2027.01.
+On Windows, it comes with the D-HYDRO Suite 2027.01, which the default of `D3D_HOME` points to.
 Each run records the version it used at the top of `delwaq.lst`, in `data/Rijkswaterstaat/runs/lhm_coupled_delwaq/delwaq_all_sources`.
