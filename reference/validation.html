@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -183,6 +183,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
+  <li><a href="#ribasim_nl.validation.flow_demand_held_levels" id="toc-ribasim_nl.validation.flow_demand_held_levels" class="nav-link" data-scroll-target="#ribasim_nl.validation.flow_demand_held_levels">flow_demand_held_levels</a></li>
   <li><a href="#ribasim_nl.validation.validate_model" id="toc-ribasim_nl.validation.validate_model" class="nav-link" data-scroll-target="#ribasim_nl.validation.validate_model">validate_model</a></li>
   </ul></li>
   </ul></li>
@@ -210,14 +211,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td><a href="#ribasim_nl.validation.flow_demand_held_levels">flow_demand_held_levels</a></td>
+<td>The Pumps and Outlets with a FlowDemand, and the lowest level at which a controlled drain holds their Basin.</td>
+</tr>
+<tr class="even">
 <td><a href="#ribasim_nl.validation.validate_model">validate_model</a></td>
 <td>Validate Ribasim-NL conventions and report all issues together.</td>
 </tr>
 </tbody>
 </table>
+<section id="ribasim_nl.validation.flow_demand_held_levels" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.validation.flow_demand_held_levels">flow_demand_held_levels</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>validation.flow_demand_held_levels(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The Pumps and Outlets with a FlowDemand, and the lowest level at which a controlled drain holds their Basin.</p>
+<p>A controlled drain is a Pump or Outlet out of the Basin, under a DiscreteControl that listens to the level of that Basin, with a min_upstream_level, that drains more than its own FlowDemand in some control state. While it drains, it holds the Basin just above its min_upstream_level, see <code>ribasim_nl.rws_kunstwerken.read_static</code>. A connector that is itself a controlled drain of the Basin is left out: its levels follow from its own control. Junctions are resolved as Ribasim does, see <code>ribasim_nl.flow_paths</code>.</p>
+<p>Returns a row per connector and upstream Basin with such a drain: <code>node_id</code>, its <code>min_upstream_level</code> (the highest of its control states), <code>basin_id</code>, <code>drain_id</code>, the drain that stops lowest, and <code>held_level</code>, where it stops.</p>
+</section>
 <section id="ribasim_nl.validation.validate_model" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.validation.validate_model">validate_model</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>validation.validate_model(model, layout<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>validation.validate_model(model, layout<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Validate Ribasim-NL conventions and report all issues together.</p>
 <p>With <code>layout</code>, also check that nodes are not on top of each other and links do not overlap.</p>
 
