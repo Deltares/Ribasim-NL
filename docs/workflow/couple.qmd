@@ -106,7 +106,9 @@ The function of a connector follows from its capacity per control state.
 | `min_upstream_level` | inlet from Rijkswaterstaat | lowest level of the profile of the Basin + 0.1 m |
 | `max_downstream_level` | supply state with capacity | target level downstream |
 
-This is done for connectors of the 11 gravity controlled authorities (`COUPLING_LEVEL_APPLY_AUTHORITIES`), not for those of the level controlled authorities or Rijkswaterstaat, and rows with `meta_level_update_protected` or `meta_threshold_update_protected` opt out.
+`max_downstream_level`, and the thresholds of the DiscreteControl that listens to the Basin it supplies, are set for every authority: otherwise a regional model that controlled the inlet on a boundary level keeps supplying its neighbour, for instance from Amstel, Gooi en Vecht and Delfland into Rijnland.
+`ribasim_nl.validation` checks these thresholds.
+The `min_upstream_level` is set for connectors of the 11 gravity controlled authorities (`COUPLING_LEVEL_APPLY_AUTHORITIES`), not for those of the level controlled authorities or Rijkswaterstaat, and rows with `meta_level_update_protected` or `meta_threshold_update_protected` opt out.
 FlowDemand-controlled inlets stay untouched, with exceptions in Aa en Maas, De Dommel and Limburg.
 See `ribasim_nl.coupling_levels`.
 
