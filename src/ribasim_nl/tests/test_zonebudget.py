@@ -268,15 +268,15 @@ def test_filtered_flow_boundaries_are_aggregated_per_group():
     model, _ = _model_and_results(with_boundaries=True)
     model.node.df["meta_waterbeheerder"] = None
     model.node.df.loc[[1, 9, 10, 11, 12], "meta_waterbeheerder"] = "A"
-    model.node.df["meta_category"] = None
-    model.node.df.loc[[9, 10], "meta_category"] = "RWZI"
-    model.node.df.loc[11, "meta_category"] = "OTHER"
+    model.node.df["meta_categorie"] = None
+    model.node.df.loc[[9, 10], "meta_categorie"] = "RWZI"
+    model.node.df.loc[11, "meta_categorie"] = "OTHER"
 
     result = aggregate_results(
         model,
         NodeGroups.from_node_column(model, "meta_waterbeheerder"),
         aggregate_flow_boundaries=True,
-        flow_boundary_filter={"meta_category": "RWZI"},
+        flow_boundary_filter={"meta_categorie": "RWZI"},
     )
 
     assert not {9, 10}.intersection(result.nodes.index)
@@ -294,14 +294,14 @@ def test_junction_to_aggregated_boundary_is_contracted():
     model, _ = _model_and_results(with_boundaries=True, with_boundary_junction=True)
     model.node.df["meta_waterbeheerder"] = None
     model.node.df.loc[[1, 9, 10], "meta_waterbeheerder"] = "A"
-    model.node.df["meta_category"] = None
-    model.node.df.loc[[9, 10], "meta_category"] = "RWZI"
+    model.node.df["meta_categorie"] = None
+    model.node.df.loc[[9, 10], "meta_categorie"] = "RWZI"
 
     result = aggregate_results(
         model,
         NodeGroups.from_node_column(model, "meta_waterbeheerder"),
         aggregate_flow_boundaries=True,
-        flow_boundary_filter={"meta_category": "RWZI"},
+        flow_boundary_filter={"meta_categorie": "RWZI"},
     )
 
     assert not {13, 14}.intersection(result.nodes.index)

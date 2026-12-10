@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 from ribasim import Node
 from ribasim.nodes import basin, flow_boundary, level_boundary, outlet
+from ribasim_nl.model import typed_meta_columns
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
 from ribasim_nl import Model
@@ -49,11 +50,23 @@ def test_filter_nodes(model):
     assert model.filter_nodes("Pump").empty
 
 
+def test_set_gestuwd(model):
+    """The Pumps and weirs are gestuwd, as are the Basins upstream of them and the Outlets downstream of these."""
+    model.update_node(6, "Pump")
+    model.set_gestuwd([5])
+    gestuwd = model.node.df["meta_gestuwd"]
+    assert gestuwd[[2, 3, 5, 6]].tolist() == [True] * 4
+    assert gestuwd[[1, 4]].tolist() == [False] * 2
+    assert pd.isna(gestuwd[7])
+    with pytest.raises(AssertionError, match="Expected Outlets"):
+        model.set_gestuwd([2])
+
+
 def test_update_node(model):
-    model.update_node(5, "Pump", node_properties={"meta_function": "aanvoer"})
+    model.update_node(5, "Pump", node_properties={"meta_function": "supply"})
     assert model.get_node_type(5) == "Pump"
     assert model.node.df.at[5, "name"] == "outlet 5"
-    assert model.node.df.at[5, "meta_function"] == "aanvoer"
+    assert model.node.df.at[5, "meta_function"] == "supply"
     assert 5 not in model.outlet.static.df.node_id.to_numpy()
     assert 5 in model.pump.static.df.node_id.to_numpy()
     # links are untouched
@@ -344,6 +357,46 @@ def test_imposed_settings(model, tmp_path):
     assert model.experimental.concentration
     model.write(tmp_path / "model.toml")
     assert Model.read(tmp_path / "model.toml").experimental.concentration
+
+
+def test_typed_meta_columns():
+    """A `meta_` column of booleans or numbers gets that type, and an empty string is a missing value."""
+    df = pd.DataFrame(
+        {
+            "meta_bool": pd.Series([True, None, False], dtype=object),
+            "meta_number": pd.Series([1, True, None], dtype=object),
+            "meta_text": pd.Series(["a", "", None], dtype=object),
+            "meta_empty": pd.Series([None, None, None], dtype=object),
+            "name": pd.Series(["", "b", None], dtype=object),
+        }
+    )
+    typed_meta_columns(df)
+    assert df["meta_bool"].dtype == "boolean"
+    assert df["meta_bool"].tolist() == [True, pd.NA, False]
+    assert df["meta_number"].dtype == float
+    assert df["meta_number"].tolist()[:2] == [1.0, 1.0]
+    assert df["meta_text"].tolist()[0] == "a"
+    assert df["meta_text"].isna().tolist() == [False, True, True]
+    assert df["meta_empty"].isna().all()
+    # other columns are left as they are
+    assert df["name"].tolist()[:2] == ["", "b"]
+
+
+def test_write_typed_meta_columns(model, tmp_path):
+    """The `meta_` columns are written with one type, so they are read back as booleans, numbers or text."""
+    model.node.df["meta_gestuwd"] = pd.Series({1: True, 2: None, 3: False}, dtype=object)
+    model.node.df["meta_code"] = pd.Series({1: "a", 2: ""}, dtype=object)
+    static = model.outlet.static.df
+    static["meta_known_flow_rate"] = pd.Series([1, True, None], index=static.index, dtype=object)
+    model.write(tmp_path / "model.toml")
+    nodes = Model.read(tmp_path / "model.toml").node.df
+    assert nodes.loc[[1, 3], "meta_gestuwd"].tolist() == [True, False]
+    assert nodes["meta_gestuwd"].drop(index=[1, 3]).isna().all()
+    assert nodes.at[1, "meta_code"] == "a"
+    assert nodes["meta_code"].drop(index=1).isna().all()
+    static = Model.read(tmp_path / "model.toml").outlet.static.df
+    assert static["meta_known_flow_rate"].dtype == float
+    assert static["meta_known_flow_rate"].tolist()[:2] == [1.0, 1.0]
 
 
 def test_link_node_types(model):

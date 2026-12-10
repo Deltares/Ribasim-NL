@@ -10,6 +10,8 @@ Each has one of these functions, which decides when it lets water through, and t
 - `flow_control`: flow through an area in supply (drought) and drain conditions
 - `flushing`: an outlet with a specific flow to be maintained at any conditions (supply or drain)
 
+The function of a node is in its column `meta_function`.
+
 This is what they do in terms of upstream and downstream levels, in the supply (aanvoer) or drain (afvoer) state:
 
 | Function | Dutch | State determined by | Flow in supply state [m³/s] | Flow in drain state [m³/s] | Nodes added |
@@ -48,8 +50,8 @@ The [summer and winter levels](seasonal-levels.qmd) later split each state into 
 
 The two kinds of models get their function differently.
 
-- **Gravity controlled**: `04_add_full_control.py` calls `add_controllers_to_supply_area` for each supply area, `verwerkt/sturing/aanvoergebieden.gpkg`. The inlets and outlets of the polygon, and lists by hand, give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is `flow_control`, and the rest drains, except the reverse of a drain node, which supplies. Then `add_controllers_to_uncontrolled_connector_nodes` handles the remaining Outlets and Pumps, without those in `exclude_nodes`. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.
-- **Level controlled**: the `meta_categorie` of a node maps to a function, with exceptions in `set_node_functions`. This gives no flushing nodes.
+- **Gravity controlled**: `04_add_full_control.py` calls `add_controllers_to_supply_area` for each supply area, `verwerkt/sturing/aanvoergebieden.gpkg`. The inlets and outlets of the polygon, lists by hand and the nodes with `meta_supply_node` give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is `flow_control`, and the rest drains, except the reverse of a drain node, which supplies. Then `add_controllers_to_uncontrolled_connector_nodes` handles the remaining Outlets and Pumps, without those in `exclude_nodes`. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.
+- **Level controlled**: the `meta_categorie` of a node maps to a function. The nodes with `meta_supply_node`, such as the inlets that the feedback stage adds, supply instead. The exceptions are in `set_node_functions`. This gives no flushing nodes.
 
 ## Exceptions
 

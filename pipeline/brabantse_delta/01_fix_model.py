@@ -254,27 +254,9 @@ model.node.df.loc[model.flow_boundary.node.df.index, "meta_categorie"] = "buiten
 
 # %%
 
-# init gestuwd voor basins, pumps en outlets
-model.node.df.loc[model.node.df["node_type"] == "Basin", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Outlet", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
-
-#
-node_ids = model.node.df[
-    model.node.df["meta_code_waterbeheerder"].str.startswith("KST")
-    | model.node.df["meta_code_waterbeheerder"].str.startswith("GEM_")
-].index
-
-upstream_node_ids = [model.upstream_node_id(i) for i in node_ids]
-
-basin_node_ids = model.basin.node.df.index[model.basin.node.df.index.isin(upstream_node_ids)]
-model.node.df.loc[model.node.df.index.isin(basin_node_ids), "meta_gestuwd"] = True
-
-downstream_node_ids = pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode().to_numpy()
-model.node.df.loc[
-    (model.node.df["node_type"] == "Outlet") & model.node.df.index.isin(downstream_node_ids),
-    "meta_gestuwd",
-] = True
+# set meta_gestuwd around the weirs, with codes starting with KST, and the Pumps
+outlet_codes = model.filter_nodes("Outlet")["meta_code_waterbeheerder"]
+model.set_gestuwd(outlet_codes.index[outlet_codes.str.startswith("KST", na=False)])
 
 
 # %% give the holes that the edits left in the basin areas to a basin

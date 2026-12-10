@@ -141,8 +141,6 @@ model.update_node(node_id=n("KST02130"), node_type="pump")
 sync_min_upstream_levels_with_profile_bottoms(model=model)
 # Write model
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
-assert model.basin.area.df is not None
-model.basin.area.df.loc[:, "meta_area"] = model.basin.area.df.area
 model.write(ribasim_toml)
 
 # %%

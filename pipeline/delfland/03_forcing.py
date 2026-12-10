@@ -83,13 +83,6 @@ ribasim_model.pump.static.df.loc[
 ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df.node_id == n("loc:87620,438500"), "max_flow_rate"] = (
     1.5  # TODO: Guessed value, ask Delfland
 )
-# set the pumps and outlets with unknown flow capacities to have unknown flow capacities in the model, so they can be scaled in the next step.
-ribasim_model.outlet.static.df["meta_known_flow_capacities"] = False
-ribasim_model.pump.static.df.loc[
-    (ribasim_model.pump.static.df.max_flow_rate.isna()) | (ribasim_model.pump.static.df.max_flow_rate == 0),
-    "meta_known_flow_capacities",
-] = False
-
 # Manning resistance
 # there is a MR without geometry and without links for some reason
 ribasim_model.node.df = ribasim_model.node.df.dropna(subset="geometry")

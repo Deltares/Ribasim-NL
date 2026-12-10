@@ -16,7 +16,6 @@ from ribasim_nl.workflow import (
     complete_parametrization,
     keep_model_supply_basins,
     node_function_table,
-    preserve_connector_meta,
     set_boundary_conditions,
     set_manning_resistance_outside_bergend,
     write_and_run_forcing_model,
@@ -178,23 +177,8 @@ assert all(
     from_to_node_function_table[from_to_node_function_table["function"] == "flow_control"].index.isin(supply_connectors)
 ), f"flow control:\n{from_to_node_function_table[from_to_node_function_table['function'] == 'flow_control']}\n"
 
-# restore the meta data of pumps and outlets, as adding controllers might change or add node_ids
-assert ribasim_model.pump.static.df is not None
-with preserve_connector_meta(ribasim_model):
-    # flush = Flushing(ribasim_model)
-    # _, df_demand = flush.add_flushing(df_function=from_to_node_function_table)
-    # from_to_node_function_table = flush.update_function_table(df_demand, from_to_node_function_table)
-
-    # set undefined pumps to 'afvoer'
-    ribasim_model.pump.static.df.loc[
-        ribasim_model.pump.static.df[["meta_func_afvoer", "meta_func_aanvoer", "meta_func_circulatie"]]
-        .isna()
-        .all(axis=1),
-        "meta_func_afvoer",
-    ] = 1
-
-    add_controllers_to_connector_nodes(ribasim_model, from_to_node_function_table, drain_capacity=20)
-    remove_duplicate_controls(ribasim_model)
+add_controllers_to_connector_nodes(ribasim_model, from_to_node_function_table, drain_capacity=20)
+remove_duplicate_controls(ribasim_model)
 
 # assign metadata for pumps and basins
 

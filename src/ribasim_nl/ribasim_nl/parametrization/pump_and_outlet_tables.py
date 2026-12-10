@@ -8,7 +8,7 @@ import pandas as pd
 from ribasim_nl.model import Model
 from ribasim_nl.parametrization.conversions import round_to_significant_digits
 from ribasim_nl.parametrization.empty_table import empty_table_df
-from ribasim_nl.parametrization.static_data_xlsx import read_node_sheet, sheet_names
+from ribasim_nl.parametrization.static_data_xlsx import SHEET_FUNCTIONS, read_node_sheet, sheet_names
 from ribasim_nl.parametrization.target_level import downstream_target_levels, upstream_target_levels
 
 
@@ -50,7 +50,12 @@ def create_static_df(
                 # in case there is more defined in static_data than in the model
                 static_data = static_data[static_data.node_id.isin(static_df["node_id"])]
 
-            static_data.columns = [i if i in static_df.columns else f"meta_{i}" for i in static_data.columns]
+            # the category picks the defaults, see `defaults_to_static_df`; the name and code are in the node table, and
+            # the remark of the authority is about the sheet
+            static_data = static_data.rename(columns={"categorie": "meta_categorie"})
+            static_data = static_data[
+                [i for i in static_data.columns if i in static_df.columns or i == "meta_categorie"]
+            ]
             static_data = static_data.set_index("node_id")
 
             static_df = static_df.set_index("node_id")
@@ -92,21 +97,22 @@ def defaults_to_static_df(model: Model, static_df: pd.DataFrame, static_data_xls
             default_flow_rate = cast(float, row.flow_rate)
             if not pd.isna(flow_rate_mm_per_day):
                 unit_conversion = float(flow_rate_mm_per_day) / 1000 / 86400
-                if row.function == "outlet":
+                function = SHEET_FUNCTIONS.get(str(row.function))
+                if function == "drain":
                     flow_rate = np.array(
                         [
                             round_to_significant_digits(
-                                model.get_upstream_basins(node_id, stop_at_inlet=True).area.sum() * unit_conversion
+                                model.get_upstream_basins(node_id, stop_at_supply=True).area.sum() * unit_conversion
                             )
                             for node_id in static_df[mask][sub_mask].node_id
                         ],
                         dtype=float,
                     )
-                elif row.function == "inlet":
+                elif function == "supply":
                     flow_rate = np.array(
                         [
                             round_to_significant_digits(
-                                model.get_downstream_basins(node_id, stop_at_outlet=True).area.sum() * unit_conversion
+                                model.get_downstream_basins(node_id, stop_at_drain=True).area.sum() * unit_conversion
                             )
                             for node_id in static_df[mask][sub_mask].node_id
                         ],

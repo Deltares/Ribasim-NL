@@ -2,11 +2,12 @@ import datetime
 
 import pytest
 from ribasim import Node
-from ribasim.nodes import basin, level_boundary, outlet
+from ribasim.nodes import basin, level_boundary, manning_resistance, outlet
 from ribasim_nl.ribasim_parametrization import (
     reassign_level_boundaries,
     set_dynamic_level_boundaries,
     set_static_level_boundaries,
+    update_meta,
 )
 from shapely.geometry import Point
 
@@ -73,3 +74,20 @@ def test_reassign_level_boundaries():
     # named after the key of the boundary and of their connector, or its ID without a key
     assert model.node.df.at[from_boundary, "name"] == "Boundary eem - out"
     assert model.node.df.at[to_boundary, "name"] == "Boundary eem - 3"
+
+
+def test_update_meta():
+    """The Basins get the category of their state and the authority, and other nodes keep their category."""
+    model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
+    model.basin.add(
+        Node(1, Point(0, 0), meta_categorie="doorgaand"),
+        [basin.Profile(level=[0.0, 1.0], area=[100.0, 100.0]), basin.State(level=[0.5], meta_categorie=["bergend"])],
+    )
+    model.manning_resistance.add(
+        Node(2, Point(1, 0), meta_categorie="bergend"),
+        [manning_resistance.Static(length=[10.0], manning_n=[0.04], profile_width=[1.0], profile_slope=[1.0])],
+    )
+    update_meta(model, "Delfland")
+    nodes = model.node.df
+    assert nodes.loc[[1, 2], "meta_categorie"].tolist() == ["bergend", "bergend"]
+    assert nodes.at[1, "meta_waterbeheerder"] == "Delfland"

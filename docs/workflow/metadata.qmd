@@ -1,0 +1,27 @@
+---
+title: "Metadata"
+---
+
+Columns whose name starts with `meta_` hold metadata: the Ribasim core ignores them, while the pipeline, the [viewer](../dev/viewer.qmd) and users read them.
+`Model.write` gives each column one type, booleans, numbers or text, and writes an empty string as a missing value.
+The working columns of the level controlled models, with the types, IDs and levels of the nodes around a link, Outlet or Pump, are dropped once the forcing is added, as the layout and the coupling would outdate them.
+So are the flags in the static tables from which the function of an Outlet or Pump follows, such as `meta_func_aanvoer`: from then on the function is `meta_function`.
+
+These are the main metadata of the nationwide model.
+
+| Table | Column | Meaning |
+|---|---|---|
+| Node | `meta_key`, `meta_waterbeheerder` | The key of a node and its authority, which together identify it, see [Node keys](../dev/node-keys.qmd). |
+| Node | `meta_code_waterbeheerder` | The code of the object of the authority. |
+| Node | `meta_categorie` | The part of the water system of a node: `hoofdwater`, `doorgaand` or `bergend`, see [Lumping](lumping.qmd) and [Storage Basins](storage-basins.qmd). For a FlowBoundary, the source of its water: `Rijn`, `Maas`, `buitenlandse aanvoer` or `RWZI`. |
+| Node | `meta_couple_authority` | Whose water a boundary leads to, see [Coupling](couple.qmd). |
+| Node | `meta_rwzi_code` and the other `meta_rwzi_` columns | The waste water treatment plant of a FlowBoundary and its Junction. |
+| Node | `meta_function` | The function of an Outlet or Pump, as its control applies it: `supply`, `drain`, `flow_control` or `flushing`, see [Control](control.qmd). In the gravity controlled models it is `supply` or `drain` before, by the category of the sheet of the authority. |
+| Node | `meta_supply_node` | Whether an Outlet or Pump supplies, whatever its category, see [Control](control.qmd). |
+| Node | `meta_gestuwd` | Gravity controlled: whether a structure holds the level: the Pumps and weirs, the Basins upstream of them, and the Outlets downstream of these Basins, see `Model.set_gestuwd`. |
+| Basin / area | `meta_streefpeil`, `meta_aanvoer` | The target level of a Basin, and whether it is supplied. |
+| Basin / area | `meta_peilgebied` and the seasonal levels | See [Seasonal levels](seasonal-levels.qmd). |
+| Outlet, Pump / static | `meta_categorie` | Level controlled: the kind of connection, like `Inlaat boezem, stuw`. Gravity controlled: the category of the sheet of the authority, which picks its defaults, like `Uitlaat`. |
+| Outlet, Pump / static | `meta_known_flow_rate` | Whether the capacity is known, see [Design capacities](design-capacities.qmd). |
+| Outlet, Pump / static, DiscreteControl / condition | `meta_level_update_protected`, `meta_threshold_update_protected`, `meta_fixed_` columns | Levels that the coupling and the seasonal levels keep, see [Coupling](couple.qmd) and [Seasonal levels](seasonal-levels.qmd). |
+| Basin, FlowBoundary, LevelBoundary / concentration | `meta_lhm_fraction` | The sources of the water whose fractions the model tracks, see [Viewer](../dev/viewer.qmd). |

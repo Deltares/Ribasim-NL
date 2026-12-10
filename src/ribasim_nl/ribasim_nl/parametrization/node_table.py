@@ -4,11 +4,13 @@ from typing import Literal
 import pandas as pd
 
 from ribasim_nl.model import Model
-from ribasim_nl.parametrization.static_data_xlsx import read_node_sheet, sheet_names
+from ribasim_nl.parametrization.static_data_xlsx import SHEET_FUNCTIONS, read_node_sheet, sheet_names
 
 
 def populate_function_column(model: Model, node_type: Literal["Pump", "Outlet"], static_data_xlsx: Path) -> Model:
     """Add function-column 'meta_function' to Model node table using an Excel spreadsheet with data.
+
+    The function of a category in the defaults sheet, inlet or outlet, becomes supply or drain, see `SHEET_FUNCTIONS`.
 
     Args:
         model (Model): Ribasim model
@@ -38,7 +40,9 @@ def populate_function_column(model: Model, node_type: Literal["Pump", "Outlet"],
 
         # add function to node via categorie
         defaults_df = pd.read_excel(static_data_xlsx, sheet_name="defaults", index_col=0, engine="calamine")
-        static_data["meta_function"] = static_data["categorie"].map(defaults_df["function"])
+        unknown = set(defaults_df["function"].dropna()) - set(SHEET_FUNCTIONS)
+        assert not unknown, f"Unknown functions {unknown} in the defaults sheet, expected {set(SHEET_FUNCTIONS)}"
+        static_data["meta_function"] = static_data["categorie"].map(defaults_df["function"].map(SHEET_FUNCTIONS))
 
         model.node.df.loc[static_data.index, "meta_function"] = static_data["meta_function"]
 

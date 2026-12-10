@@ -5,7 +5,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
-from ribasim_nl.crossings.model import Options, boezem_model, colors, drop_identical_crossings, to_object
+from ribasim_nl.crossings.model import Options, boezem_model, drop_identical_crossings, to_object
 from ribasim_nl.crossings.parse import ParseCrossings, sort_index_2024, sort_values_2024
 from ribasim_nl.crossings.postprocess import apply_edits, derive_edits
 from ribasim_nl.crossings.shortest_path import connect_components, shortest_paths
@@ -160,16 +160,6 @@ def test_drop_identical_crossings():
     # those with a structure and that of another hydro-object stay
     assert [point.x for point in kept.geometry] == [0, 2, 3, 4, 5, 6]
     assert kept.index.tolist() == list(range(6))
-
-
-def test_colors():
-    """The color of a Basin area follows from the key of its Basin, not from the order of the rows."""
-    keys = pd.Series([f"P-{i}" for i in range(50)])
-    assert colors(keys) == colors(keys.iloc[::-1])[::-1]
-    assert colors(pd.Series(["P-1"])) == ["#7f7f7f"]
-    assert len(set(colors(keys))) == 10
-    with pytest.raises(AssertionError, match="without a key"):
-        colors(pd.Series(["P-1", None]))
 
 
 def test_excluded_crossings(postprocessed: Path):

@@ -34,6 +34,9 @@ from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 
 LOG = logging.getLogger(__name__)
 
+# The functions of a Pump or Outlet, in the node column `meta_function`, see `add_controllers_to_connector_nodes`
+NodeFunction = Literal["supply", "drain", "flow_control", "flushing"]
+
 
 def _normalize_protection_column(df: pd.DataFrame, column: str) -> None:
     if column not in df.columns:
@@ -236,29 +239,43 @@ def _maalstop_level(
     return ds_target_level + MAALSTOP_LEVEL_OFFSET
 
 
-def _update_meta_info(model: Model, nodes_df: gpd.GeoDataFrame, supply: bool = True, drain: bool = True) -> None:
-    """Update meta-info for masking Basins and Connnector nodes."""
-    assert model.pump.static.df is not None
-    assert model.outlet.static.df is not None
+def _set_function(model: Model, node_ids: Iterable[int], function: NodeFunction) -> None:
+    """Set the node column `meta_function` of `node_ids` to the function that their control applies."""
+    node_ids = list(node_ids)
+    nodes_df = model.node.df
+    assert pd.Index(node_ids).isin(nodes_df.index).all(), "Function of nodes that are not in the model"
+    if "meta_function" not in nodes_df.columns or not pd.api.types.is_string_dtype(nodes_df["meta_function"].dtype):
+        nodes_df["meta_function"] = nodes_df.get("meta_function", pd.Series(index=nodes_df.index)).astype(object)
+    nodes_df.loc[node_ids, "meta_function"] = function
+
+
+def _mark_supplied_basins(model: Model, nodes_df: gpd.GeoDataFrame) -> None:
+    """Set `meta_aanvoer` of the Basin areas downstream of the supplying nodes `nodes_df`."""
     assert model.basin.area.df is not None
-    for col in ["meta_func_aanvoer", "meta_func_afvoer"]:
-        if col not in model.pump.static.df.columns:
-            model.pump.static.df[col] = 0
-    if "meta_aanvoer" not in model.outlet.static.df.columns:
-        model.outlet.static.df["meta_aanvoer"] = False
-    if supply and ("meta_aanvoer" not in model.basin.area.df.columns):
+    if "meta_aanvoer" not in model.basin.area.df.columns:
         model.basin.area.df["meta_aanvoer"] = False
+    model.basin.area.df.loc[model.basin.area.df.node_id.isin(nodes_df.to_node_id.values), "meta_aanvoer"] = True
 
-    # update values
-    if supply:
-        model.pump.static.df.loc[model.pump.static.df.node_id.isin(nodes_df.index.values), "meta_func_aanvoer"] = 1
-        model.outlet.static.df.loc[model.outlet.static.df.node_id.isin(nodes_df.index.values), "meta_aanvoer"] = True
 
-        ds_node_ids = nodes_df.to_node_id.values
-        model.basin.area.df.loc[model.basin.area.df.node_id.isin(ds_node_ids), "meta_aanvoer"] = True
+def _replace_static(model: Model, node_id: int, node_type: str, static: TableModel) -> None:
+    """Replace the static rows of `node_id` by those of `static`, as a `node_type`, keeping the metadata of its first row.
 
-    if drain:
-        model.pump.static.df.loc[model.pump.static.df.node_id.isin(nodes_df.index.values), "meta_func_afvoer"] = 1
+    The metadata are the `meta_` columns, but for the protection of its levels from coupling-level updates, see
+    `mark_level_update_protected`, as the new rows have new levels.
+    """
+    static_df = model.get_component(model.get_node_type(node_id)).static.df
+    meta = {}
+    if static_df is not None:
+        rows = static_df[static_df.node_id == node_id]
+        if not rows.empty:
+            columns = [c for c in rows.columns if c.startswith("meta_") and c != LEVEL_UPDATE_PROTECTION_COLUMN]
+            meta = rows.iloc[0][columns].dropna().to_dict()
+    model.update_node(node_id, node_type, data=[static])
+    static_df = model.get_component(node_type).static.df
+    assert static_df is not None
+    mask = static_df.node_id == node_id
+    for column, value in meta.items():
+        static_df.loc[mask, column] = value
 
 
 def validate_nodes_on_reversed_direction(
@@ -813,7 +830,6 @@ def add_controllers_to_drain_nodes(
     control_node_angle: int = 90,
     max_flow_capacity: float = 100,
     name: str = "uitlaat",
-    update_meta_info: bool = True,
     flow_rate_afvoer: float | dict[int, float] | None = None,
     max_flow_rate_afvoer: float | dict[int, float] | None = None,
     drain_flow_rate: float | dict[int, float] | None = None,
@@ -839,8 +855,6 @@ def add_controllers_to_drain_nodes(
         Maximum drain capacity [m3/s] applied in drain-state, by default 100
     name : str, optional
         Name assigned to control-nodes, by default "uitlaat"
-    update_meta_info: bool, optional
-        Update `meta_func_aanvoer` column in Pump.Static table. Default is True
     flow_rate_afvoer: float | dict[int, float], optional
         Explicit flow_rate for the `afvoer` control state. A mapping can override this per node_id.
         If omitted, drain_flow_rate or the old default is used.
@@ -858,10 +872,6 @@ def add_controllers_to_drain_nodes(
     """
     # validate if drain_nodes_df does not contain reversed flow directions
     validate_nodes_on_reversed_direction(drain_nodes_df, node_function="drain")
-
-    # update_meta_info we can use in masking control_nodes
-    if update_meta_info:
-        _update_meta_info(model=model, nodes_df=drain_nodes_df, supply=False, drain=True)
 
     node_types = model.node.df["node_type"]
 
@@ -916,18 +926,17 @@ def add_controllers_to_drain_nodes(
             _maalstop_level(model, node_types, node_type, cast(int, connector_node.to_node_id), target_level_column),
         ]
         static_table = getattr(nodes, pascal_to_snake_case(node_type)).Static
-        model.update_node(
+        _replace_static(
+            model,
             node_id,
             node_type,
-            [
-                static_table(
-                    min_upstream_level=min_upstream_level,
-                    max_downstream_level=max_downstream_level,
-                    flow_rate=[0, afvoer_flow_rate],
-                    max_flow_rate=[0, afvoer_max_flow_rate],
-                    control_state=control_state,
-                )
-            ],
+            static_table(
+                min_upstream_level=min_upstream_level,
+                max_downstream_level=max_downstream_level,
+                flow_rate=[0, afvoer_flow_rate],
+                max_flow_rate=[0, afvoer_max_flow_rate],
+                control_state=control_state,
+            ),
         )
 
         # add control_node
@@ -946,6 +955,7 @@ def add_controllers_to_drain_nodes(
             tables=tables,
             name=f"{name}: {us_target_level:.2f} [m+NAP]",
         )
+    _set_function(model, drain_nodes_df.index, "drain")
 
 
 def add_controllers_to_supply_nodes(
@@ -956,7 +966,6 @@ def add_controllers_to_supply_nodes(
     control_node_offset: float = 10,
     control_node_angle: int = 90,
     name: str = "inlaat",
-    update_meta_info: bool = True,
     flow_rate_aanvoer: float | dict[int, float] | None = None,
     max_flow_rate_aanvoer: float | dict[int, float] | None = None,
     supply_flow_rate: float | dict[int, float] | None = None,
@@ -980,8 +989,6 @@ def add_controllers_to_supply_nodes(
         Clock-wise (0 degrees is North) angle control-node with respect to connector-node, by default 90
     name : str, optional
         Name assigned to control-nodes, by default "inlaat"
-    update_meta_info: bool, optional
-        Update `meta_func_afvoer` column in Pump.Static table, `meta_afvoer` in Outlet.Static and Basin.Area tables.
         Default is True
     flow_rate_aanvoer: float | dict[int, float], optional
         Explicit flow_rate for the `aanvoer` control state. A mapping can override this per node_id.
@@ -993,9 +1000,7 @@ def add_controllers_to_supply_nodes(
         Flow rate for the `aanvoer` control state. A mapping can override this per node_id.
         By default, the flow_rate remains 20.0 and max_flow_rate uses the existing static max_flow_rate.
     """
-    # update_meta_info we can use in masking control_nodes
-    if update_meta_info:
-        _update_meta_info(model=model, nodes_df=supply_nodes_df, supply=True, drain=False)
+    _mark_supplied_basins(model, supply_nodes_df)
 
     node_types = model.node.df["node_type"]
     for connector_node in supply_nodes_df.itertuples():
@@ -1058,18 +1063,17 @@ def add_controllers_to_supply_nodes(
                 aanvoer_max_flow_rate_source, node_id=node_id, default=original_max_flow_rate
             )
         static_table = getattr(nodes, pascal_to_snake_case(node_type)).Static
-        model.update_node(
+        _replace_static(
+            model,
             node_id,
             node_type,
-            [
-                static_table(
-                    min_upstream_level=min_upstream_level,
-                    max_downstream_level=max_downstream_level,
-                    flow_rate=[aanvoer_flow_rate, 0],
-                    max_flow_rate=[aanvoer_max_flow_rate, 0],
-                    control_state=control_state,
-                )
-            ],
+            static_table(
+                min_upstream_level=min_upstream_level,
+                max_downstream_level=max_downstream_level,
+                flow_rate=[aanvoer_flow_rate, 0],
+                max_flow_rate=[aanvoer_max_flow_rate, 0],
+                control_state=control_state,
+            ),
         )
 
         # add control_node
@@ -1092,6 +1096,7 @@ def add_controllers_to_supply_nodes(
             tables=tables,
             name=label,
         )
+    _set_function(model, supply_nodes_df.index, "supply")
 
 
 def add_controllers_to_flow_control_nodes(
@@ -1103,7 +1108,6 @@ def add_controllers_to_flow_control_nodes(
     control_node_offset: float = 10,
     control_node_angle: int = 90,
     name: str = "doorlaat",
-    update_meta_info: bool = True,
     flow_rate_aanvoer: float | dict[int, float] | None = None,
     max_flow_rate_aanvoer: float | dict[int, float] | None = None,
     flow_rate_afvoer: float | dict[int, float] | None = None,
@@ -1133,8 +1137,6 @@ def add_controllers_to_flow_control_nodes(
         Clock-wise (0 degrees is North) angle control-node with respect to connector-node, by default 90
     name : str, optional
         Name assigned to control-nodes, by default "doorlaat"
-    update_meta_info: bool, optional
-        Update `meta_func_afvoer` column in Pump.Static table, `meta_afvoer` in Outlet.Static and Basin.Area tables.
         Default is True
     flow_rate_aanvoer: float | dict[int, float], optional
         Explicit flow_rate for the `aanvoer` control state. A mapping can override this per node_id.
@@ -1155,9 +1157,7 @@ def add_controllers_to_flow_control_nodes(
         Flow rate and max_flow_rate for the `afvoer` control state. A mapping can override
         this per node_id. By default, old behavior is preserved.
     """
-    # update_meta_info we can use in masking control_nodes
-    if update_meta_info:
-        _update_meta_info(model=model, nodes_df=flow_control_nodes_df, supply=True, drain=True)
+    _mark_supplied_basins(model, flow_control_nodes_df)
 
     solver_threshold = model.solver.level_difference_threshold
     assert us_threshold_offset >= solver_threshold, "incompatible thresholds"
@@ -1240,18 +1240,17 @@ def add_controllers_to_flow_control_nodes(
         if not isinstance(afvoer_flow_rate_source, dict) and isinstance(afvoer_max_flow_rate_source, dict):
             afvoer_flow_rate = max(afvoer_flow_rate, afvoer_max_flow_rate)
         static_table = getattr(nodes, pascal_to_snake_case(node_type)).Static
-        model.update_node(
+        _replace_static(
+            model,
             node_id,
             node_type,
-            [
-                static_table(
-                    min_upstream_level=min_upstream_level,
-                    max_downstream_level=max_downstream_level,
-                    flow_rate=[aanvoer_flow_rate, afvoer_flow_rate],
-                    max_flow_rate=[aanvoer_max_flow_rate, afvoer_max_flow_rate],
-                    control_state=control_state,
-                )
-            ],
+            static_table(
+                min_upstream_level=min_upstream_level,
+                max_downstream_level=max_downstream_level,
+                flow_rate=[aanvoer_flow_rate, afvoer_flow_rate],
+                max_flow_rate=[aanvoer_max_flow_rate, afvoer_max_flow_rate],
+                control_state=control_state,
+            ),
         )
 
         # add control_node
@@ -1306,6 +1305,7 @@ def add_controllers_to_flow_control_nodes(
             tables=tables,
             name=f"{name}: {us_target_level:.2f}/{ds_target_level:.2f} [m+NAP]",
         )
+    _set_function(model, flow_control_nodes_df.index, "flow_control")
 
 
 def add_controllers_and_demand_to_flushing_nodes(
@@ -1413,23 +1413,22 @@ def add_controllers_and_demand_to_flushing_nodes(
             original_max_flow_rate = 0.0
         original_max_flow_rate = float(original_max_flow_rate)
         static_table = getattr(nodes, pascal_to_snake_case(node_type)).Static
-        model.update_node(
+        _replace_static(
+            model,
             node_id,
             node_type,
-            [
-                static_table(
-                    min_upstream_level=min_upstream_level,
-                    max_downstream_level=[
-                        _maalstop_level(
-                            model, node_types, node_type, cast(int, connector_node.to_node_id), target_level_column
-                        )
-                    ]
-                    * 2,
-                    flow_rate=[0, 20],
-                    max_flow_rate=[original_max_flow_rate, original_max_flow_rate],
-                    control_state=control_state,
-                )
-            ],
+            static_table(
+                min_upstream_level=min_upstream_level,
+                max_downstream_level=[
+                    _maalstop_level(
+                        model, node_types, node_type, cast(int, connector_node.to_node_id), target_level_column
+                    )
+                ]
+                * 2,
+                flow_rate=[0, 20],
+                max_flow_rate=[original_max_flow_rate, original_max_flow_rate],
+                control_state=control_state,
+            ),
         )
 
         # add discrete control
@@ -1523,6 +1522,7 @@ def add_controllers_and_demand_to_flushing_nodes(
             tables=demand_tables,
         )
         model.link.add(demand_node, node)
+    _set_function(model, flushing_nodes_df.index, "flushing")
 
 
 def add_controllers_to_connector_nodes(
@@ -1550,6 +1550,8 @@ def add_controllers_to_connector_nodes(
     - `flushing`: doorspoeling (uitlaat waarbij een minimale afvoer wordt gerealiseerd)
 
     The column `demand` in `node_functions_df` only needs a capacity at nodes of type `flusing`. For other nodes this can be NaN and will be ignored.
+
+    Each node gets its function in the node column `meta_function`.
 
     Explanation of a node's `function` in terms of upstream/downstream levels, supply (aanvoer) or drain (afvoer) state:
 
@@ -2035,7 +2037,7 @@ def add_discharge_supply_nodes(
             min_flow_rate=[float("nan")],
             max_flow_rate=[float("nan")],
         )
-        model.update_node(node_id, node_type, [static])
+        _replace_static(model, node_id, node_type, static)
 
         demand_tables = [
             flow_demand.Time(
@@ -2056,6 +2058,7 @@ def add_discharge_supply_nodes(
             tables=demand_tables,
         )
         model.link.add(demand_node, node)
+    _set_function(model, discharge_supply_nodes.keys(), "supply")
 
 
 def add_controllers_to_uncontrolled_connector_nodes(
@@ -2251,6 +2254,9 @@ def add_function_to_peilbeheerst_node_table(model, from_to_node_table):
     - `flow_control` (doorlaat)
     - `drain` (uitlaat/afvoer)
 
+    The nodes with the node column `meta_supply_node` supply, whatever their category, as in the gravity controlled
+    models, see `add_control_functions_to_connector_nodes`.
+
     Flushing is not handled here.
 
     Parameters
@@ -2329,6 +2335,13 @@ def add_function_to_peilbeheerst_node_table(model, from_to_node_table):
     from_to_node_table.loc[from_to_node_table["meta_categorie"].isin(supply_categories), "function"] = "supply"
     from_to_node_table.loc[from_to_node_table["meta_categorie"].isin(doorlaat_categories), "function"] = "flow_control"
     from_to_node_table.loc[from_to_node_table["meta_categorie"].isin(drain_categories), "function"] = "drain"
+
+    if "meta_supply_node" in from_to_node_table.columns:
+        supply_nodes = from_to_node_table["meta_supply_node"].map(truthy).astype(bool)
+        changed = from_to_node_table.loc[supply_nodes & from_to_node_table["function"].ne("supply"), "function"]
+        if not changed.empty:
+            print(f"Supply nodes of meta_supply_node, by the function of their category: {changed.to_dict()}")
+        from_to_node_table.loc[supply_nodes, "function"] = "supply"
 
     # raise ValueError if there are still any nodes with function missing (NaN)
     if from_to_node_table["function"].isna().any():
@@ -2476,19 +2489,14 @@ def _replace_static_rows(
     """
     static_df = model.get_component(model.get_node_type(node_id)).static.df
     assert static_df is not None
-    rows = static_df[static_df.node_id == node_id]
-    if rows.empty:
+    if not static_df.node_id.eq(node_id).any():
         raise ValueError(f"Node {node_id} has no static rows")
-    meta = rows.iloc[0][[c for c in rows.columns if c.startswith("meta_")]].to_dict()
-    model.update_node(node_id, target_type, data=[static])
+    _replace_static(model, node_id, target_type, static)
     static_df = model.get_component(target_type).static.df
     assert static_df is not None
     mask = static_df.node_id == node_id
     assert static.df is not None
     assert mask.sum() == len(static.df), f"Expected {len(static.df)} static rows for node {node_id}"
-    for column, value in meta.items():
-        if column != LEVEL_UPDATE_PROTECTION_COLUMN:
-            static_df.loc[mask, column] = value
     mark_level_update_protected(static_df, mask)
     for end in ("from", "to"):
         column = f"meta_{end}_node_type"

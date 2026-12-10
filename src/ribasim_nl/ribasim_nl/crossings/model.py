@@ -8,7 +8,6 @@ Some joins align rows by their index rather than by node ID; the port keeps them
 input models follows from them.
 """
 
-import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,7 +17,6 @@ import numpy as np
 import pandas as pd
 import pyogrio
 import shapely
-from bokeh.palettes import Category10
 from pandera.typing.geopandas import GeoDataFrame
 from ribasim.geometry.link import LinkSchema
 from ribasim.geometry.node import NodeSchema
@@ -694,12 +692,8 @@ def add_meta_data(
     post_processed_data: dict[str, gpd.GeoDataFrame],
     crossings: gpd.GeoDataFrame,
     unknown_pump_function: str,
-    keys: pd.Series,
 ) -> None:
-    """Add the category of the basins and links, the function of the pumps, and how connectors connect to a boezem.
-
-    :param keys: the key per node ID, see `crossing_keys`, from which the Basin areas get their color
-    """
+    """Add the category of the basins, and the function of the pumps."""
     state = tables.tables["Basin / state"]
     state["meta_categorie"] = "doorgaand"
     state.loc[_within_boezem(tables, check["boezem"]), "meta_categorie"] = "hoofdwater"
@@ -735,20 +729,6 @@ def add_meta_data(
         1.0 if pd.api.types.is_float_dtype(dtype) else 1 if pd.api.types.is_integer_dtype(dtype) else True
     )
     tables.tables["Pump / static"] = pump_static
-
-    # links to and from the boezems are hoofdwater
-    link = tables.link
-    link["meta_categorie"] = "doorgaand"
-    boezems = state.loc[state["meta_categorie"] == "hoofdwater", "node_id"]
-    link.loc[link["from_node_id"].isin(boezems) | link["to_node_id"].isin(boezems), "meta_categorie"] = "hoofdwater"
-
-    area = tables.tables["Basin / area"]
-    area["meta_color"] = colors(area["node_id"].map(keys))
-
-    # as in 2024, joined by index rather than by node ID
-    verbinding = check["inlaten_uitlaten_boezems"][["meta_type_verbinding"]]
-    for name in ["TabulatedRatingCurve / static", "Pump / static", "FlowBoundary / static"]:
-        tables.tables[name] = tables.tables[name].merge(verbinding, left_index=True, right_index=True, how="left")
 
 
 def add_relevant_names(
@@ -869,16 +849,6 @@ def crossing_keys(
     return key
 
 
-def colors(keys: pd.Series) -> list[str]:
-    """The color of each Basin area, from the key of its Basin, so that it stays the same when the node IDs change.
-
-    The CRC-32 checksum of the key picks the color, since `hash` of a string differs per process.
-    """
-    assert keys.notna().all(), "Basin areas without a key"
-    palette = Category10[10]
-    return [palette[zlib.crc32(str(key).encode()) % len(palette)] for key in keys]
-
-
 def sorted_table(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     """Sort a table as ribasim 2024.11 did when writing it; stable for several keys, and unique single keys."""
     assert len(keys) > 1 or df[keys[0]].is_unique, f"cannot reproduce the unstable sort of non-unique {keys}"
@@ -940,7 +910,7 @@ def boezem_model(
     tables = network_tables(nodes, links)
     all_crossings = read_layer(crossings_path, "crossings_hydroobject_filtered")
     check = checks(tables, nodes, links, post_processed_data, crossings, all_crossings)
-    add_meta_data(tables, check, post_processed_data, crossings, options.unknown_pump_function, keys)
+    add_meta_data(tables, check, post_processed_data, crossings, options.unknown_pump_function)
     if options.add_names:
         add_relevant_names(tables, post_processed_data, crossings)
     model = to_model(tables, options.endtime)

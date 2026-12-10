@@ -111,12 +111,10 @@ ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_
 ribasim_param.FlowBoundaries_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)
 
 # add outlet
-ribasim_param.add_outlets(ribasim_model, delta_crest_level=0.10)
+ribasim_param.add_outlets(ribasim_model)
 
-assert ribasim_model.outlet.static.df is not None
-for node in inlaat_structures:
-    ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["node_id"] == node, "meta_func_aanvoer"] = 1
-    ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["node_id"] == node, "meta_func_afvoer"] = 0
+# the inlets supply, see `ribasim_nl.control.add_function_to_peilbeheerst_node_table`
+ribasim_model.node.df.loc[inlaat_structures, "meta_supply_node"] = True
 
 # add Gemaal Postweg, Kapelle, draining GPG1336 (basin GPG120) to GPG1335 (basin GPG1070), see #844
 # added last, so the node IDs of the nodes added above do not change

@@ -160,7 +160,7 @@ ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_
 ribasim_param.FlowBoundaries_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)
 
 # add outlet
-ribasim_param.add_outlets(ribasim_model, delta_crest_level=0.10)
+ribasim_param.add_outlets(ribasim_model)
 
 ribasim_param.clean_tables(ribasim_model, waterschap)
 
@@ -176,6 +176,6 @@ for splitted_basin_path, basin_id in zip(
         model=ribasim_model, splitted_basin_path=splitted_basin_path, basin_node_id_to_split=basin_id
     )
     ribasim_model = splitter.run()
-node_cache.set_meta_category(ribasim_model)
+node_cache.set_meta_categorie(ribasim_model)
 ribasim_model.write(paths.model_dir("feedback") / "ribasim.toml")
 del node_cache

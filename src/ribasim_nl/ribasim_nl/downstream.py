@@ -7,18 +7,18 @@ import networkx as nx
 def downstream_nodes(
     graph: nx.DiGraph,
     node_id: int,
-    stop_at_outlet: bool = False,
+    stop_at_drain: bool = False,
     stop_at_node_type: str | None = None,
     stop_at_node_ids: list[int] | None = None,
 ) -> set[int]:
     """Efficiently find all downstream nodes in a directed graph starting from a given node,
-    stopping traversal at nodes stopping at the next outlet.
+    stopping traversal at the next drain nodes.
 
     Parameters
     ----------
     - graph (nx.DiGraph): The directed graph.
     - node_id: The node to start the search from.
-    - stop_at_outlet (bool): To stop at the next inlet(s)
+    - stop_at_drain (bool): To stop at the next drain node(s), with `function` drain
     - stop_at_node_type (str | None): To stop at a specific node type (e.g., 'Basin', 'LevelBoundary')
     - stop_at_node_ids (list[int]): List of node IDs at which to stop traversal.
 
@@ -50,8 +50,8 @@ def downstream_nodes(
                 # Determine if we should queue the successor for further exploration
                 queue_successor = True
 
-                # if we want to stop at outlet and the successor is an outlet
-                if stop_at_outlet and graph.nodes[successor].get("function") == "outlet":
+                # if we want to stop at drain nodes and the successor is one
+                if stop_at_drain and graph.nodes[successor].get("function") == "drain":
                     queue_successor = False
 
                 # if we stop at a specific node type and the successor matches that type

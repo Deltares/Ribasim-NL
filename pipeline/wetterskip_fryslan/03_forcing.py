@@ -76,12 +76,6 @@ for from_node_id, to_node_id in (
 ):
     ribasim_model.reverse_link(from_node_id=from_node_id, to_node_id=to_node_id)
 
-# Read outlet_aanvoer_on BEFORE set_boundary_conditions, of which find_upstream_downstream_target_levels strips meta columns
-assert ribasim_model.outlet.static.df is not None
-outlet_aanvoer_on = tuple(
-    ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["meta_func_aanvoer"] == 1, "node_id"]
-)
-
 ribasim_model = set_boundary_conditions(ribasim_model, paths, level_boundary_levels=(-2.3456, 10))
 
 # prepare 'aanvoergebieden'
@@ -94,12 +88,7 @@ aanvoergebieden = supply.special_load_geometry(
 )
 
 # add control, based on the meta_categorie
-ribasim_param.set_aanvoer_flags(
-    ribasim_model,
-    aanvoergebieden,
-    processor,
-    outlet_aanvoer_on=outlet_aanvoer_on,
-)
+ribasim_param.set_aanvoer_flags(ribasim_model, aanvoergebieden, processor)
 categorize_nodes(ribasim_model, supply_outlets=False)
 
 
@@ -177,8 +166,7 @@ from_to_node_function_table = set_node_functions(
     from_to_node_function_table, to_supply=to_supply, to_flow_control=to_flow_control, to_drain=to_drain
 )
 
-# retain meta data of the outlets and pumps
-add_controllers(ribasim_model, from_to_node_function_table, remove_duplicates=True, method="combine_first")
+add_controllers(ribasim_model, from_to_node_function_table, remove_duplicates=True)
 
 assign_pump_and_basin_names(ribasim_model, paths)
 
