@@ -49,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -283,6 +283,12 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">Allocation</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../workflow/metadata.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Metadata</span></a>
+  </div>
+</li>
       </ul>
   </li>
     </ul>
@@ -331,6 +337,7 @@ ul.task-list li input[type="checkbox"] {
 <li><code>flow_control</code>: flow through an area in supply (drought) and drain conditions</li>
 <li><code>flushing</code>: an outlet with a specific flow to be maintained at any conditions (supply or drain)</li>
 </ul>
+<p>The function of a node is in its column <code>meta_function</code>.</p>
 <p>This is what they do in terms of upstream and downstream levels, in the supply (aanvoer) or drain (afvoer) state:</p>
 <table class="caption-top table">
 <colgroup>
@@ -419,8 +426,8 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="how-nodes-get-their-function">How nodes get their function</h2>
 <p>The two kinds of models get their function differently.</p>
 <ul>
-<li><strong>Gravity controlled</strong>: <code>04_add_full_control.py</code> calls <code>add_controllers_to_supply_area</code> for each supply area, <code>verwerkt/sturing/aanvoergebieden.gpkg</code>. The inlets and outlets of the polygon, and lists by hand, give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is <code>flow_control</code>, and the rest drains, except the reverse of a drain node, which supplies. Then <code>add_controllers_to_uncontrolled_connector_nodes</code> handles the remaining Outlets and Pumps, without those in <code>exclude_nodes</code>. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.</li>
-<li><strong>Level controlled</strong>: the <code>meta_categorie</code> of a node maps to a function, with exceptions in <code>set_node_functions</code>. This gives no flushing nodes.</li>
+<li><strong>Gravity controlled</strong>: <code>04_add_full_control.py</code> calls <code>add_controllers_to_supply_area</code> for each supply area, <code>verwerkt/sturing/aanvoergebieden.gpkg</code>. The inlets and outlets of the polygon, lists by hand and the nodes with <code>meta_supply_node</code> give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is <code>flow_control</code>, and the rest drains, except the reverse of a drain node, which supplies. Then <code>add_controllers_to_uncontrolled_connector_nodes</code> handles the remaining Outlets and Pumps, without those in <code>exclude_nodes</code>. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.</li>
+<li><strong>Level controlled</strong>: the <code>meta_categorie</code> of a node maps to a function. The nodes with <code>meta_supply_node</code>, such as the inlets that the feedback stage adds, supply instead. The exceptions are in <code>set_node_functions</code>. This gives no flushing nodes.</li>
 </ul>
 </section>
 <section id="exceptions" class="level2">

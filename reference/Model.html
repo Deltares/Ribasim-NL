@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -217,6 +217,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#ribasim_nl.Model.reverse_link" id="toc-ribasim_nl.Model.reverse_link" class="nav-link" data-scroll-target="#ribasim_nl.Model.reverse_link">reverse_link</a></li>
   <li><a href="#ribasim_nl.Model.run" id="toc-ribasim_nl.Model.run" class="nav-link" data-scroll-target="#ribasim_nl.Model.run">run</a></li>
   <li><a href="#ribasim_nl.Model.select_basin_area" id="toc-ribasim_nl.Model.select_basin_area" class="nav-link" data-scroll-target="#ribasim_nl.Model.select_basin_area">select_basin_area</a></li>
+  <li><a href="#ribasim_nl.Model.set_gestuwd" id="toc-ribasim_nl.Model.set_gestuwd" class="nav-link" data-scroll-target="#ribasim_nl.Model.set_gestuwd">set_gestuwd</a></li>
   <li><a href="#ribasim_nl.Model.set_link_id" id="toc-ribasim_nl.Model.set_link_id" class="nav-link" data-scroll-target="#ribasim_nl.Model.set_link_id">set_link_id</a></li>
   <li><a href="#ribasim_nl.Model.split_basin" id="toc-ribasim_nl.Model.split_basin" class="nav-link" data-scroll-target="#ribasim_nl.Model.split_basin">split_basin</a></li>
   <li><a href="#ribasim_nl.Model.update_basin_area" id="toc-ribasim_nl.Model.update_basin_area" class="nav-link" data-scroll-target="#ribasim_nl.Model.update_basin_area">update_basin_area</a></li>
@@ -410,46 +411,50 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Select the basin areas that equal <code>geometry</code>, or else each of its polygons.</td>
 </tr>
 <tr class="even">
+<td><a href="#ribasim_nl.Model.set_gestuwd">set_gestuwd</a></td>
+<td>Set the node column <code>meta_gestuwd</code> of the Basins, Outlets and Pumps: whether a structure holds their level.</td>
+</tr>
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.set_link_id">set_link_id</a></td>
 <td>Change the ID of a link, for instance to reuse the ID of a link it replaces</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.Model.split_basin">split_basin</a></td>
 <td>Split the basin area that <code>geometry</code> crosses in two parts along it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.update_basin_area">update_basin_area</a></td>
 <td>Give the basin areas that <code>geometry</code> selects to <code>node_id</code>, see <code>select_basin_area</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.Model.update_nodes">update_nodes</a></td>
 <td>Change the node type of nodes with <code>update_node</code>, updating duplicated node_ids once.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.update_state">update_state</a></td>
 <td>Update basin.state with the final state of the results, basin_state.nc (outstate).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.Model.upstream_node_id">upstream_node_id</a></td>
 <td>Get upstream node_id(s)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.upstream_profile">upstream_profile</a></td>
 <td>Get upstream basin-profile</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.Model.validate_keys">validate_keys</a></td>
 <td>Check that every node has a key, and that the keys are unique, see <code>ribasim_nl.keys.validate_keys</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.validate_link_source_destination">validate_link_source_destination</a></td>
 <td>Check if links exist with reversed source-destination</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.Model.validate_ribasim_nl">validate_ribasim_nl</a></td>
 <td>Validate Ribasim-NL-specific model conventions, see <code>ribasim_nl.validation.validate_model</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.Model.write">write</a></td>
 <td>Write the model, after giving the nodes without a key one, if the model has keys, see <code>ribasim_nl.keys</code>.</td>
 </tr>
@@ -654,66 +659,73 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Select the basin areas that equal <code>geometry</code>, or else each of its polygons.</p>
 <p>Geometries are taken as equal if their boundaries are on average at most <code>tolerance</code> m apart. That allows for the differences between the results of versions of GEOS, which can also merge or separate adjacent parts of an area. So without a basin area that equals a polygon, the basin areas that together make it up are selected, or else the polygon is split from the basin areas that cover it, as basin areas of the same nodes. Polygons on average narrower than <code>tolerance</code> are slivers, which differ between versions of GEOS, and are not selected.</p>
 </section>
+<section id="ribasim_nl.Model.set_gestuwd" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.Model.set_gestuwd">set_gestuwd</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>Model.set_gestuwd(weir_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Set the node column <code>meta_gestuwd</code> of the Basins, Outlets and Pumps: whether a structure holds their level.</p>
+<p>The Pumps and the Outlets of <code>weir_ids</code> are gestuwd, as are the Basins upstream of them, and all Outlets downstream of these Basins, such as culverts.</p>
+</section>
 <section id="ribasim_nl.Model.set_link_id" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.set_link_id">set_link_id</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>Model.set_link_id(link_id, new_link_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>Model.set_link_id(link_id, new_link_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Change the ID of a link, for instance to reuse the ID of a link it replaces</p>
 </section>
 <section id="ribasim_nl.Model.split_basin" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.split_basin">split_basin</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>Model.split_basin(</span>
-<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>    line<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    basin_id<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>    geometry<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a>    assign_unique_node<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb36-6"><a href="#cb36-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>Model.split_basin(</span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a>    line<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a>    basin_id<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a>    geometry<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb37-5"><a href="#cb37-5" aria-hidden="true" tabindex="-1"></a>    assign_unique_node<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb37-6"><a href="#cb37-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Split the basin area that <code>geometry</code> crosses in two parts along it.</p>
 <p>The basin area is the one of <code>basin_id</code> that the line crosses, or else the one that contains its middle. The parts keep its node, or with <code>assign_unique_node</code>, go to the one Basin within them that has no basin area.</p>
 </section>
 <section id="ribasim_nl.Model.update_basin_area" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.update_basin_area">update_basin_area</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>Model.update_basin_area(node_id, geometry)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>Model.update_basin_area(node_id, geometry)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Give the basin areas that <code>geometry</code> selects to <code>node_id</code>, see <code>select_basin_area</code>.</p>
 </section>
 <section id="ribasim_nl.Model.update_nodes" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.update_nodes">update_nodes</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>Model.update_nodes(node_ids, node_type)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>Model.update_nodes(node_ids, node_type)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Change the node type of nodes with <code>update_node</code>, updating duplicated node_ids once.</p>
 </section>
 <section id="ribasim_nl.Model.update_state" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.update_state">update_state</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>Model.update_state()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>Model.update_state()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update basin.state with the final state of the results, basin_state.nc (outstate).</p>
 </section>
 <section id="ribasim_nl.Model.upstream_node_id" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.upstream_node_id">upstream_node_id</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>Model.upstream_node_id(node_id, link_type<span class="op">=</span><span class="st">'flow'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>Model.upstream_node_id(node_id, link_type<span class="op">=</span><span class="st">'flow'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get upstream node_id(s)</p>
 </section>
 <section id="ribasim_nl.Model.upstream_profile" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.upstream_profile">upstream_profile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>Model.upstream_profile(node_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb42"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>Model.upstream_profile(node_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get upstream basin-profile</p>
 </section>
 <section id="ribasim_nl.Model.validate_keys" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.validate_keys">validate_keys</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb42"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>Model.validate_keys()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb43"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>Model.validate_keys()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check that every node has a key, and that the keys are unique, see <code>ribasim_nl.keys.validate_keys</code>.</p>
 </section>
 <section id="ribasim_nl.Model.validate_link_source_destination" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.validate_link_source_destination">validate_link_source_destination</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb43"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>Model.validate_link_source_destination()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb44"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>Model.validate_link_source_destination()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if links exist with reversed source-destination</p>
 </section>
 <section id="ribasim_nl.Model.validate_ribasim_nl" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.validate_ribasim_nl">validate_ribasim_nl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb44"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>Model.validate_ribasim_nl(layout<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>Model.validate_ribasim_nl(layout<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Validate Ribasim-NL-specific model conventions, see <code>ribasim_nl.validation.validate_model</code>.</p>
 </section>
 <section id="ribasim_nl.Model.write" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.Model.write">write</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>Model.write(filepath, <span class="op">*</span>args, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb46"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a>Model.write(filepath, <span class="op">*</span>args, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Write the model, after giving the nodes without a key one, if the model has keys, see <code>ribasim_nl.keys</code>.</p>
+<p>The <code>meta_</code> columns get one type each, see <code>typed_meta_columns</code>.</p>
 
 
 </section>
