@@ -1,12 +1,17 @@
+from itertools import pairwise
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+import shapely
 from ribasim import Node
 from ribasim.nodes import basin, manning_resistance, outlet, tabulated_rating_curve
 from ribasim_nl.rws_kunstwerken import (
     PARALLEL_KWK,
+    STORM_SURGE_BARRIER,
     SUBTRACT_PROPERTY,
+    OpenBarrier,
     ParallelKwk,
     discrete_control_tables,
     flow_demand_tables,
@@ -18,6 +23,7 @@ from ribasim_nl.rws_kunstwerken import (
     lower_flow_demand_stops,
     main_route,
     network_node,
+    open_storm_surge_barriers,
     rating_curve_from_bottom,
     read_control_thresholds,
     read_kwk_properties,
@@ -377,6 +383,25 @@ def test_main_route_lock_in_its_chamber():
 def test_parallel_kwk_next_to_a_structure_in_the_network():
     """A structure next to another one needs that one in the network, so it cannot be next to such a structure itself."""
     assert not {parallel.main for parallel in PARALLEL_KWK.values()} & set(PARALLEL_KWK)
+
+
+def test_open_storm_surge_barriers():
+    """A storm surge barrier between two Basins is open water, not one at the sea or within a Basin, see #1125."""
+    # Basin 1 up to x = 10, Basin 2 up to x = 30, and the sea beyond
+    xs = [0, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 40]
+    network = Network(gpd.GeoDataFrame(geometry=[LineString([(a, 0), (b, 0)]) for a, b in pairwise(xs)]))
+    basins = [shapely.box(-5, -5, 10, 5), shapely.box(10, -5, 30, 5)]
+    network.overlay(gpd.GeoDataFrame({"basin_id": [1, 2]}, geometry=basins))
+    kunstwerken = gpd.GeoDataFrame(
+        {
+            "code": ["kering", "zee", "binnen", "sluis"],
+            "naam": ["Kering", "Zeekering", "Kering binnen", "Sluis"],
+            "soort": [STORM_SURGE_BARRIER] * 3 + ["Schutsluizen"],
+        },
+        geometry=[Point(10.5, 2.0), Point(29.5, 1.0), Point(20.0, 1.0), Point(10.0, 1.0)],
+    )
+    barriers = open_storm_surge_barriers(kunstwerken, network)
+    assert barriers == [OpenBarrier("kering", "Kering", network_node(network, (10.0, 0.0)), 1, 2)]
 
 
 def test_discrete_control_on_level_difference():

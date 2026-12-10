@@ -19,6 +19,7 @@ from ribasim_nl.case_conversions import pascal_to_snake_case
 from ribasim_nl.keys import KEY_COLUMN, named_keys
 from ribasim_nl.rws_kunstwerken import (
     PARALLEL_KWK,
+    open_storm_surge_barriers,
     rating_curve_from_bottom,
     read_kwk_properties,
     read_qq_curve,
@@ -61,6 +62,53 @@ def clip_profile(line, point, poly):
         distances = [i.distance(point) for i in line.geoms]
         line = line.geoms[distances.index(min(distances))]
     return line
+
+
+def add_manning_resistance(node: Node, us_basin_id: int, ds_basin_id: int) -> None:
+    """Add a ManningResistance between two Basins at `node`, a network node on their boundary.
+
+    The narrowest of both Basins at the boundary sets the width, e.g. the Schelde-Rijnkanaal, not the Krammer. The
+    profile lies on the Basin boundary, so it is measured a few meters into each Basin, see
+    https://github.com/Deltares/Ribasim-NL/issues/803. The length is set once it is linked. It adds to the network,
+    Basins and model of this script.
+    """
+    node_id, point = node.node_id, node.geometry
+    assert node_id is not None, "A ManningResistance between Basins needs the ID of its network node"
+    line = LineString([point, network.nodes.at[network.upstream_nodes(node_id)[0], "geometry"]])
+    profile = get_profile(line, point, 50000)
+    shift = min(25.0, line.length / 2)
+    dx, dy = (
+        (line.coords[1][0] - line.coords[0][0]) / line.length,
+        (line.coords[1][1] - line.coords[0][1]) / line.length,
+    )
+    basin_profiles = []
+    for basin_id, sign in ((us_basin_id, 1), (ds_basin_id, -1)):
+        xoff, yoff = sign * shift * dx, sign * shift * dy
+        basin_profiles.append(
+            clip_profile(
+                translate(profile, xoff, yoff),
+                translate(point, xoff, yoff),
+                basin_poly_gdf.at[basin_id, "geometry"],
+            )
+        )
+    basin_profiles = [i for i in basin_profiles if i.length > 0]
+    assert basin_profiles, f"No profile across the basins at ManningResistance {node_id}"
+    geometry = min(basin_profiles, key=lambda i: i.length)
+    profile_geometries.append({"node_id": node_id, "geometry": geometry})
+
+    data = [
+        manning_resistance.Static(
+            length=[999],
+            manning_n=[0.04],
+            profile_width=[geometry.length],
+            profile_slope=[1],
+        )
+    ]
+    model.manning_resistance.add(node, data)
+
+    # bijhouden basin-connecties
+    cast(list[int], basin_poly_gdf.at[ds_basin_id, "nodes_from"]).append(node_id)
+    cast(list[int], basin_poly_gdf.at[us_basin_id, "nodes_to"]).append(node_id)
 
 
 def read_outlet(kwk_df, name: str):
@@ -166,6 +214,8 @@ kwks_gdf = gpd.read_file(
 # %% extra dingen toevoegen
 
 network.overlay(basin_poly_gdf[["basin_id", "geometry"]])  # basin_id toekennen aan netwerk
+# the storm surge barriers between two Basins, found before the structures move the network
+storm_surge_barriers = open_storm_surge_barriers(kwks_gdf, network)
 
 # het netwerk om afstanden te bepalen tot
 links_gdf = network.links
@@ -240,6 +290,8 @@ for row in boundary_gdf.fillna({"naam": ""}).itertuples():
 mask = kwks_df.code.isin(kwks_gdf.code) | kwks_df.code.isin(kwks_gdf.complex_code)
 # de kunstwerken naast een ander kunstwerk hebben geen eigen plek in het netwerk, die voegt 6_model_sturing toe
 mask = mask & kwks_df.in_model & ~kwks_df.code.isin(PARALLEL_KWK)
+# a storm surge barrier between two Basins is open water, a ManningResistance that is added below
+mask = mask & ~kwks_df.code.isin([barrier.code for barrier in storm_surge_barriers])
 
 kwk_topology = {}
 
@@ -474,10 +526,25 @@ for kwk in kwk_topology.itertuples():
     for row in df.itertuples():
         ignore_links += [(row.node_id, kwk.node_id)]
 
+# %% ManningResistances
+profile_geometries = []
+
+# A storm surge barrier stands open except during storm surges, so between two Basins it is open water: the
+# ManningResistance at their boundary bears its name, see https://github.com/Deltares/Ribasim-NL/issues/1125
+for barrier in storm_surge_barriers:
+    point = cast(Point, network.nodes.at[barrier.node_id, "geometry"])
+    basin_ids = [barrier.upstream, barrier.downstream]
+    assert basin_poly_gdf.loc[basin_ids].distance(point).max() < 0.01, f"{barrier.code} not at its Basin boundary"
+    assert barrier.node_id not in model.node.df.index, f"{barrier.code} at the node of a structure"
+    node = Node(barrier.node_id, point, name=barrier.name, meta_code_waterbeheerder=barrier.code)
+    add_manning_resistance(node, barrier.upstream, barrier.downstream)
+    # so that no other ManningResistance connects them
+    cast(list[int], basin_poly_gdf.at[barrier.downstream, "neighbor_basins"]).append(barrier.upstream)
+    cast(list[int], basin_poly_gdf.at[barrier.upstream, "neighbor_basins"]).append(barrier.downstream)
+
 # %%
 
 # opbouwen basin over het netwerk
-profile_geometries = []
 for row in basin_poly_gdf.itertuples():
     # row = next(i for i in basin_poly_gdf.itertuples() if i.Index == 1)
     print(f"{row.Index} {row.naam}")
@@ -506,52 +573,7 @@ for row in basin_poly_gdf.itertuples():
 
     # overige basin_boundary_nodes voorzien van een ManningResistance
     for bbn_row in basin_boundary_nodes.reset_index().itertuples():
-        node = Node(bbn_row.node_id, bbn_row.geometry)
-        line = LineString(
-            [
-                network.nodes.at[bbn_row.node_id, "geometry"],
-                network.nodes.at[network.upstream_nodes(bbn_row.node_id)[0], "geometry"],
-            ]
-        )
-
-        # the narrowest of both basins at the boundary sets the width, e.g. the Schelde-Rijnkanaal, not the Krammer
-        # the profile lies on the basin boundary, so measure it a few meters into each basin
-        # see https://github.com/Deltares/Ribasim-NL/issues/803
-        profile = get_profile(line, bbn_row.geometry, 50000)
-        shift = min(25.0, line.length / 2)
-        dx, dy = (
-            (line.coords[1][0] - line.coords[0][0]) / line.length,
-            (line.coords[1][1] - line.coords[0][1]) / line.length,
-        )
-        basin_profiles = []
-        for basin_id, sign in ((bbn_row.upstream, 1), (bbn_row.downstream, -1)):
-            xoff, yoff = sign * shift * dx, sign * shift * dy
-            basin_profiles.append(
-                clip_profile(
-                    translate(profile, xoff, yoff),
-                    translate(bbn_row.geometry, xoff, yoff),
-                    basin_poly_gdf.at[basin_id, "geometry"],
-                )
-            )
-        basin_profiles = [i for i in basin_profiles if i.length > 0]
-        assert basin_profiles, f"No profile across the basins at ManningResistance {bbn_row.node_id}"
-        geometry = min(basin_profiles, key=lambda i: i.length)
-        profile_geometries += [{"node_id": bbn_row.node_id, "geometry": geometry}]
-
-        data = [
-            manning_resistance.Static(
-                length=[999],
-                manning_n=[0.04],
-                profile_width=[geometry.length],
-                profile_slope=[1],
-            )
-        ]
-
-        model.manning_resistance.add(node, data)
-
-        # bijhouden basin-connecties
-        basin_poly_gdf.loc[bbn_row.downstream, "nodes_from"].append(bbn_row.node_id)
-        basin_poly_gdf.loc[bbn_row.upstream, "nodes_to"].append(bbn_row.node_id)
+        add_manning_resistance(Node(bbn_row.node_id, bbn_row.geometry), bbn_row.upstream, bbn_row.downstream)
 
     # toevoegen basin
 
