@@ -10,6 +10,99 @@
   color: var(--ink);
 }
 
+/*
+ * The docs site styles bare tags, which would make the viewer look different on its page than on its own. These are
+ * the styles of the browser, or those the viewer chose; `:where` lets every rule below go before them.
+ */
+.ribasim-viewer {
+  line-height: normal;
+  font-weight: 400;
+  text-align: left;
+}
+
+.ribasim-viewer *,
+.ribasim-viewer *::before,
+.ribasim-viewer *::after {
+  box-sizing: border-box;
+}
+
+.ribasim-viewer :where(h2, h3, h4) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  color: inherit;
+  opacity: 1;
+}
+
+.ribasim-viewer :where(p) {
+  margin: 1em 0;
+}
+
+.ribasim-viewer :where(ul, ol) {
+  margin: 1em 0;
+  padding-left: 40px;
+}
+
+.ribasim-viewer :where(dl) {
+  margin: 1em 0;
+}
+
+.ribasim-viewer :where(dt) {
+  font-weight: inherit;
+}
+
+.ribasim-viewer :where(dd) {
+  margin: 0 0 0 40px;
+}
+
+.ribasim-viewer :where(details) {
+  margin: 0;
+}
+
+.ribasim-viewer :where(summary) {
+  color: inherit;
+}
+
+.ribasim-viewer :where(label) {
+  display: inline;
+  margin: 0;
+}
+
+.ribasim-viewer :where(a, a:hover) {
+  color: #2761e3;
+  text-decoration: underline;
+}
+
+.ribasim-viewer :where(button, input, select) {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  background-color: #fff;
+}
+
+.ribasim-viewer :where(button) {
+  padding: 1px 6px;
+  border: 1px solid #a9b4bb;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* As specific as the rule of the docs site */
+.ribasim-viewer input[type="checkbox"] {
+  margin: 0 0.5ch 0 0;
+}
+
+.ribasim-viewer :where(img, svg) {
+  vertical-align: middle;
+}
+
+.ribasim-viewer :where(table) {
+  margin: 8px 0;
+}
+
 .ribasim-viewer table,
 .ribasim-viewer .count,
 .ribasim-viewer .legend-labels {
@@ -47,7 +140,8 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
-.ribasim-viewer .sidebar {
+/* Not named "sidebar", which the docs site styles, and moves below its header */
+.ribasim-viewer .controls {
   position: absolute;
   z-index: 2;
   top: 10px;
@@ -62,8 +156,19 @@
   pointer-events: none;
 }
 
-.ribasim-viewer .sidebar > * {
+.ribasim-viewer .controls > * {
   pointer-events: auto;
+}
+
+/* The boxes share the height of the column, each with its own scroll bar: a closed one leaves its room to the others */
+.ribasim-viewer .controls > details:not([open]) {
+  flex-shrink: 0;
+}
+
+/* The differences can be a long list, which leaves the layers at most half the column */
+.ribasim-viewer .diff-summary[open] ~ .layers[open] {
+  flex-shrink: 0;
+  max-height: 50%;
 }
 
 .ribasim-viewer .search-box {
@@ -90,6 +195,7 @@
   padding: 0 4px;
   border: 1px solid #c5ccd3;
   border-radius: 3px;
+  background-color: #f8f9fa;
   color: var(--ink-muted);
   font: inherit;
   font-size: 11px;
@@ -316,7 +422,8 @@
   width: 40%;
   font-weight: 500;
   color: var(--ink-muted);
-  word-break: break-all;
+  /* Names wrap after their underscores; only one without wraps within a word */
+  overflow-wrap: anywhere;
 }
 
 .ribasim-viewer .table-scroll {
@@ -381,6 +488,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ribasim-viewer .timebar select.speed {
+  flex: none;
+}
+
 .ribasim-viewer .timebar .variables {
   display: grid;
   /* The selections wrap to a second row on phones */
@@ -393,10 +504,18 @@
   min-width: 0;
 }
 
+/* The label above its list, which then has room for names like "level above reference datum" */
 .ribasim-viewer .timebar .variable label {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.ribasim-viewer .timebar .variable select {
+  font-size: 13px;
+  color: var(--ink);
 }
 
 .ribasim-viewer .timebar .variable label + label {
@@ -435,7 +554,7 @@
   white-space: nowrap;
 }
 
-/* Phones: the panel becomes a bottom sheet and replaces the time bar while open */
+/* Phones: the panel becomes a bottom sheet, with only the time of the time bar above it while open */
 @media (max-width: 600px) {
   .ribasim-viewer .panel {
     top: auto;
@@ -452,7 +571,18 @@
   }
 
   .ribasim-viewer .panel:not([hidden]) ~ .timebar {
+    --panel-space: 0px;
+    bottom: calc(55% + 16px);
+    padding-bottom: 6px;
+  }
+
+  .ribasim-viewer .panel:not([hidden]) ~ .timebar .variables {
     display: none;
+  }
+
+  /* Below the search box and the layer list, which the warnings would cover */
+  .ribasim-viewer .notices {
+    top: 86px;
   }
 }
 
@@ -605,8 +735,7 @@
 }
 
 .ribasim-viewer .diff-summary {
-  flex-shrink: 0;
-  max-height: 45%;
+  min-height: 0;
   overflow-y: auto;
   padding: 6px 10px;
   background: rgba(255, 255, 255, 0.95);
@@ -713,6 +842,7 @@
 
 .ribasim-viewer .diff-summary h4 {
   margin: 6px 0 2px;
+  font-size: 13px;
 }
 
 .ribasim-viewer .diff-list .swatch {
@@ -829,12 +959,10 @@
   background: rgba(255, 255, 255, 0.85);
   color: var(--ink-muted);
   cursor: pointer;
-  opacity: 0.6;
 }
 
 .ribasim-viewer .chart:hover .chart-open,
 .ribasim-viewer .chart-open:focus-visible {
-  opacity: 1;
   border-color: #c9d1d6;
   color: var(--ink);
 }

@@ -10,7 +10,7 @@ import {
 } from "./data.ts";
 import { el } from "./dom.ts";
 import { idLabel, type Group, type Network } from "./network.ts";
-import type { Selection } from "./panel.ts";
+import type { Selection } from "./hash.ts";
 
 /**
  * Colorblind-safe colors of the Okabe-Ito palette. Changed is reddish purple rather than sky blue, which would
@@ -150,12 +150,15 @@ function filterBox(checked: boolean, title: string, onChange: (checked: boolean)
   return input;
 }
 
+/** Makes a link that goes to a feature, see `Viewer.featureLink`. */
+export type FeatureLink = (selection: Selection, text: string) => HTMLAnchorElement;
+
 /** A list of differing features of one kind, by status, that selects a feature when clicked. */
 function featureList(
   kind: "node" | "link",
   diffs: Map<number, FeatureDiff>,
   network: Network,
-  go: (selection: Selection) => void,
+  featureLink: FeatureLink,
 ): HTMLElement[] {
   return DIFF_STATUSES.flatMap((status) => {
     const ids = [...diffs].filter(([, diff]) => diff.status === status).map(([id]) => id);
@@ -169,11 +172,7 @@ function featureList(
           : kind === "node"
             ? `${network.nodeType[row]} ${idLabel(id)}`
             : `${network.linkType[row]} link ${idLabel(id)}`;
-      const link = el("a", { href: "#" }, label);
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
-        go({ kind, id });
-      });
+      const link = featureLink({ kind, id }, label);
       const changes = diffs.get(id)!.changes;
       list.append(el("li", { title: changes.join("\n") }, link, changes.length ? ` ${changes.join(", ")}` : ""));
     }
@@ -186,18 +185,14 @@ function featureList(
 const RESULT_TITLES: Record<ResultKind, string> = { basin: "Basin levels", flow: "Flow rates" };
 
 /** The features whose results differ, largest first, with the legend of their colors. */
-function resultList(kind: ResultKind, results: ResultColors, go: (selection: Selection) => void): HTMLElement {
+function resultList(kind: ResultKind, results: ResultColors, featureLink: FeatureLink): HTMLElement {
   const { diff, scale } = results;
   const magnitude = (value: number | null) => (value === null ? Infinity : Math.abs(value));
   const ids = [...diff.differences].sort(([, a], [, b]) => magnitude(b) - magnitude(a)).map(([id]) => id);
   const list = el("ul", { className: "diff-list" });
   for (const id of ids.slice(0, MAX_LISTED)) {
     const selection: Selection = kind === "basin" ? { kind: "node", id } : { kind: "link", id };
-    const link = el("a", { href: "#" }, kind === "basin" ? `Basin #${id}` : `flow link ${idLabel(id)}`);
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      go(selection);
-    });
+    const link = featureLink(selection, kind === "basin" ? `Basin #${id}` : `flow link ${idLabel(id)}`);
     const swatch = el("span", { className: "swatch" });
     swatch.style.background = results.css(id) ?? "";
     list.append(el("li", {}, swatch, link, ` ${formatDifference(diff.differences.get(id) ?? null, diff.units)}`));
@@ -249,7 +244,7 @@ export function diffSummary(
   network: Network,
   filter: DiffFilter,
   onFilter: () => void,
-  go: (selection: Selection) => void,
+  featureLink: FeatureLink,
 ): HTMLElement {
   const details = el("details", { className: "diff-summary" });
   details.open = !matchMedia("(max-width: 600px)").matches;
@@ -305,7 +300,7 @@ export function diffSummary(
     );
     details.append(el("details", {}, el("summary", {}, `Settings (${diff.config.length})`), list));
   }
-  const features = [...featureList("node", diff.nodes, network, go), ...featureList("link", diff.links, network, go)];
+  const features = [...featureList("node", diff.nodes, network, featureLink), ...featureList("link", diff.links, network, featureLink)];
   if (features.length) details.append(el("h4", {}, "Features"), ...features);
   else details.append(el("p", { className: "note" }, "No differences in the network."));
 
@@ -316,8 +311,8 @@ export function diffSummary(
     });
     details.append(
       el("h4", {}, el("label", {}, box, "Results")),
-      resultList("basin", results.basin, go),
-      resultList("flow", results.flow, go),
+      resultList("basin", results.basin, featureLink),
+      resultList("flow", results.flow, featureLink),
     );
   } else if (diff.results_note) {
     details.append(el("h4", {}, "Results"), el("p", { className: "note" }, diff.results_note));

@@ -13,6 +13,20 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/**
+ * A link that acts in place on a plain click. Its `href` gives the same result in a new tab, for a click with a
+ * modifier key or the middle button, and to copy.
+ */
+export function actionLink(text: string, href: string, act: () => void): HTMLAnchorElement {
+  const link = el("a", { href }, text);
+  link.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    act();
+  });
+  return link;
+}
+
 /** Create an SVG element with attributes, and optionally text. */
 export function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,

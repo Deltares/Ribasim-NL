@@ -12,7 +12,7 @@ import {
   type TableEntry,
 } from "./data.ts";
 import { describeResult, statusLabel } from "./diff.ts";
-import { el, icon } from "./dom.ts";
+import { actionLink, el, icon } from "./dom.ts";
 import {
   basinFlowParts,
   basinFractions,
@@ -37,12 +37,11 @@ import {
   type TracerSet,
   type UsedWaters,
 } from "./fractions.ts";
+import { selectionHref, type Selection } from "./hash.ts";
 import { LevelDiagram, type LevelSeries, type LevelSide } from "./levels.ts";
 import { flowGraph, idLabel, type Network } from "./network.ts";
 import { fitFacts, loadFits, loadObservedLinks, type Fits } from "./observations.ts";
 import { addSubstances } from "./timebar.ts";
-
-export type Selection = { kind: "node" | "link"; id: number };
 
 const MAX_TABLE_ROWS = 2000;
 const MAX_LINK_SERIES = 8;
@@ -51,10 +50,10 @@ const ID_COLUMNS = new Set(["node_id", "link_id"]);
 /** Suffix of the series and tables of the base model, when comparing models */
 const BASE = " (base)";
 const BASIN_CHARTS: [string, string[]][] = [
-  ["Level", ["level"]],
-  ["Storage", ["storage"]],
+  ["Level (m)", ["level"]],
+  ["Storage (m³)", ["storage"]],
   [
-    "Fluxes",
+    "Fluxes (m³ s⁻¹)",
     ["inflow_rate", "outflow_rate", "precipitation", "surface_runoff", "evaporation", "drainage", "infiltration"],
   ],
 ];
@@ -80,6 +79,11 @@ const rowTime = (row: Row) => (row.time as Date).getTime();
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === "" || Number.isNaN(value);
 
+/** A column name that wraps after its underscores, rather than within a word. */
+function breakable(name: string): (Node | string)[] {
+  return name.split(/(?<=_)/).flatMap((part, i) => (i === 0 ? [part] : [el("wbr"), part]));
+}
+
 /** The attributes of a feature; with the base row, values that differ show the base value struck through. */
 function attributeTable(row: Row, base?: Row): HTMLTableElement {
   const body = el("tbody");
@@ -91,7 +95,7 @@ function attributeTable(row: Row, base?: Row): HTMLTableElement {
     if (HIDDEN_COLUMNS.has(key) || (isEmpty(value) && !differs)) continue;
     const cell = el("td", {}, formatValue(value));
     if (differs) cell.prepend(el("del", {}, formatValue(baseValue)), " → ");
-    body.append(el("tr", { className: differs ? "changed" : "" }, el("th", {}, key), cell));
+    body.append(el("tr", { className: differs ? "changed" : "" }, el("th", {}, ...breakable(key)), cell));
   }
   return el("table", { className: "attributes" }, body);
 }
@@ -115,6 +119,21 @@ const BASE_ALPHA = "73";
 const TIME_SERIES: uPlot.Series = {
   value: (_: uPlot, value: number | null) => (value === null ? "" : new Date(value * 1000).toISOString().slice(0, 10)),
 };
+const [MINUTE, DAY] = [60, 86400];
+/**
+ * The time axis of the charts: the day before the month and a 24-hour clock, where uPlot writes "7/1" and "2pm". Per
+ * row the tick increment in seconds it applies from, the label, the labels when the year, month, day, hour, minute or
+ * second rolls over, and 1 to add those to the label.
+ */
+const TIME_AXIS: uPlot.Axis = {
+  values: [
+    [365 * DAY, "{YYYY}", null, null, null, null, null, null, 1],
+    [28 * DAY, "{MMM}", "\n{YYYY}", null, null, null, null, null, 1],
+    [DAY, "{D} {MMM}", "\n{YYYY}", null, null, null, null, null, 1],
+    [MINUTE, "{HH}:{mm}", "\n{D} {MMM} {YYYY}", null, "\n{D} {MMM}", null, null, null, 1],
+    [1, ":{ss}", "\n{D} {MMM} {YYYY} {HH}:{mm}", null, "\n{D} {MMM} {HH}:{mm}", null, "\n{HH}:{mm}", null, 1],
+  ],
+};
 /** The value axis of the charts, with ticks that tell neighbors apart */
 const VALUE_AXIS: uPlot.Axis = { size: 60, values: (_, ticks, _axis, _space, increment) => formatTicks(ticks, increment) };
 
@@ -123,12 +142,83 @@ const OPEN_ICON = "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4";
 // Room for the legend of a large chart to grow a line, when it shows the time under the cursor
 const LEGEND_SLACK = 20;
 
+const MARKER_INK = "#1e2a32";
+// A press and release at most this far apart is a click, and not a drag to zoom
+const CLICK_SLACK_PX = 3;
+// A click sets the time once it is clear that it is not the first of a double click, which resets the zoom
+const DOUBLE_CLICK_MS = 250;
+
+/**
+ * The time of the map, which the charts over time mark with a line, and which a click in such a chart sets. Shared by
+ * the charts, which are made in many places.
+ */
+const clock = {
+  /** In seconds, like the times of the charts; null without results on the map */
+  time: null as number | null,
+  plots: new Set<uPlot>(),
+  /** Show the results of a time on the map */
+  choose: (_time: number): void => undefined,
+  set(time: number): void {
+    this.time = time;
+    for (const plot of this.plots) {
+      // The panel drops its charts without telling them
+      if (plot.root.isConnected) plot.redraw(false);
+      else this.plots.delete(plot);
+    }
+  },
+};
+
+/** Draw the line at the time of the map. */
+function drawClock(plot: uPlot): void {
+  const { min, max } = plot.scales.x;
+  if (clock.time === null || min === undefined || max === undefined || clock.time < min || clock.time > max) return;
+  const { ctx, bbox } = plot;
+  const x = Math.round(plot.valToPos(clock.time, "x", true));
+  ctx.save();
+  ctx.strokeStyle = MARKER_INK;
+  ctx.lineWidth = devicePixelRatio;
+  ctx.beginPath();
+  ctx.moveTo(x, bbox.top);
+  ctx.lineTo(x, bbox.top + bbox.height);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Let a chart over time follow the time of the map, and set it with a click. */
+function followClock(plot: uPlot): void {
+  clock.plots.add(plot);
+  let pressed: { x: number; y: number } | null = null;
+  let click: ReturnType<typeof setTimeout> | undefined;
+  plot.over.addEventListener("mousedown", ({ clientX: x, clientY: y }) => (pressed = { x, y }));
+  plot.over.addEventListener("mouseup", (event) => {
+    const moved = pressed ? Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) : Infinity;
+    pressed = null;
+    clearTimeout(click);
+    if (moved > CLICK_SLACK_PX || event.button !== 0) return;
+    const time = plot.posToVal(event.clientX - plot.over.getBoundingClientRect().left, "x");
+    click = setTimeout(() => clock.choose(time), DOUBLE_CLICK_MS);
+  });
+  plot.over.addEventListener("dblclick", () => clearTimeout(click));
+}
+
+/** The options of a chart; one over time is in UTC, like the times of the model, and marks the time of the map. */
+function chartOptions(options: uPlot.Options): uPlot.Options {
+  if (!options.scales?.x?.time) return options;
+  return {
+    ...options,
+    tzDate: (time) => uPlot.tzDate(new Date(time * 1000), "UTC"),
+    hooks: { ...options.hooks, draw: [...(options.hooks?.draw ?? []), drawClock] },
+  };
+}
+
 /**
  * A chart in the panel, with a button in its corner that opens it large, see `openChart`. uPlot copies its options, so
  * they also make the large chart.
  */
-function chartElement(options: uPlot.Options, data: uPlot.AlignedData): HTMLElement {
+function chartElement(chart: uPlot.Options, data: uPlot.AlignedData): HTMLElement {
+  const options = chartOptions(chart);
   const plot = new uPlot(options, data);
+  if (options.scales?.x?.time) followClock(plot);
   const label = { title: "Open large", ariaLabel: "Open the chart large" };
   const open = el("button", { type: "button", className: "chart-open", ...label }, icon(OPEN_ICON));
   open.addEventListener("click", () => openChart(open, plot, options, data));
@@ -153,6 +243,7 @@ function openChart(button: HTMLElement, small: uPlot, options: uPlot.Options, da
   dialog.showModal();
 
   const plot = new uPlot({ ...options, cursor: { ...options.cursor, drag: { x: true, y: true, uni: 50 } } }, data, body);
+  if (options.scales?.x?.time) followClock(plot);
   // Hiding a series fires the hooks of the chart, like stacking the layers again
   small.series.forEach(({ show }, i) => {
     if (show === false) plot.setSeries(i, { show: false });
@@ -212,7 +303,7 @@ function timeChart(rows: Row[], width: number, only?: string[]): HTMLElement | n
         }),
       ],
       scales: { x: { time: true } },
-      axes: [{}, VALUE_AXIS],
+      axes: [TIME_AXIS, VALUE_AXIS],
     },
     data,
   );
@@ -367,7 +458,7 @@ function stackedChart(times: Date[], layers: Layer[], width: number, lines: Char
         // The stack starts at zero
         y: { range: (_, min, max) => uPlot.rangeNum(Math.min(0, min), Math.max(0, max), 0.05, true) },
       },
-      axes: [{}, VALUE_AXIS],
+      axes: [TIME_AXIS, VALUE_AXIS],
       legend: { markers: { show: true, width: 0, stroke: LINE_INK, fill: (_, i) => markers[i], dash: "solid" } },
       hooks: {
         setSeries: [
@@ -391,6 +482,15 @@ function stackedChart(times: Date[], layers: Layer[], width: number, lines: Char
     },
     shown.data,
   );
+}
+
+/** The time step nearest to a time in milliseconds, of ascending times. */
+export function nearestStep(times: Date[], time: number): number {
+  let step = 0;
+  for (let i = 1; i < times.length; i++) {
+    if (Math.abs(times[i].getTime() - time) < Math.abs(times[step].getTime() - time)) step = i;
+  }
+  return step;
 }
 
 /** The rows of a time table in effect at each time step: the last at or before it. */
@@ -532,6 +632,8 @@ export interface PanelCallbacks {
   close: () => void;
   /** The user chose another substance in the panel, which the map shares */
   chooseSubstance: (substance: string) => void;
+  /** Show the results of a time step on the map */
+  chooseStep: (step: number) => void;
 }
 
 /** What a chart of the parts of a flow shows next to them, see `Panel.partsChart`. */
@@ -575,13 +677,15 @@ export class Panel {
     parent.append(this.element);
     this.times = (manifest.results?.times ?? []).map((time) => new Date(`${time}Z`));
     this.steps = new Map(this.times.map((time, step) => [time.getTime(), step]));
+    clock.choose = (time) => this.callbacks.chooseStep(nearestStep(this.times, time * 1000));
     this.substance = Object.keys(manifest.results?.concentration?.variables ?? {})[0] ?? null;
   }
 
-  /** Follow the time step of the map, for the level diagram. */
+  /** Follow the time step of the map, for the level diagram and the charts. */
   setStep(step: number): void {
     this.step = step;
     this.situation?.update(step);
+    clock.set(this.times[step].getTime() / 1000);
   }
 
   /** Follow the substance of the map, for the concentration chart. */
@@ -592,23 +696,20 @@ export class Panel {
   }
 
   private nodeLink(nodeId: number): HTMLElement {
-    const link = el("a", { href: "#" }, this.nodeName(nodeId));
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      this.callbacks.select({ kind: "node", id: nodeId });
-      this.callbacks.zoomTo({ kind: "node", id: nodeId });
+    const selection: Selection = { kind: "node", id: nodeId };
+    return actionLink(this.nodeName(nodeId), selectionHref(this.network, selection), () => {
+      this.callbacks.select(selection);
+      this.callbacks.zoomTo(selection);
     });
-    return link;
   }
 
   private linkLink(row: number, other: "from" | "to"): HTMLElement {
     const { linkId, linkType, fromNodeId, toNodeId } = this.network;
     const id = linkId[row];
-    const link = el("a", { href: "#" }, `${linkType[row]} link ${idLabel(id)}`);
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      this.callbacks.select({ kind: "link", id });
-    });
+    const selection: Selection = { kind: "link", id };
+    const link = actionLink(`${linkType[row]} link ${idLabel(id)}`, selectionHref(this.network, selection), () =>
+      this.callbacks.select(selection),
+    );
     const otherNode = other === "from" ? fromNodeId[row] : toNodeId[row];
     return el("li", {}, link, other === "from" ? " from " : " to ", this.nodeLink(otherNode));
   }
@@ -1131,7 +1232,7 @@ export class Panel {
             async () => {
               const rows = await this.resultRows("flow", selection.id, diff);
               return [
-                ...charts(rows, width, [["Flow", ["flow_rate"]]]),
+                ...charts(rows, width, [["Flow rate (m³ s⁻¹)", ["flow_rate"]]]),
                 ...cumulativeChart(rows, width, ["flow_rate", `flow_rate${BASE}`]),
               ];
             },

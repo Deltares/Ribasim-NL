@@ -12,6 +12,7 @@ import * as maplibregl from "maplibre-gl";
 // maplibre resolves its worker at runtime, which bundlers cannot follow
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { Protocol } from "pmtiles";
+import { authorityBounds, authorityName, authorityRows, networkAuthorities } from "./authority.ts";
 import { BASEMAPS, basemapStyle, DEFAULT_BASEMAP, withOverlays } from "./basemaps.ts";
 import { ColorScale, formatLabel, formatNumber, normalize, rgb, type RGBA } from "./colors.ts";
 import {
@@ -34,23 +35,30 @@ import {
   ResultColors,
   statusColors,
 } from "./diff.ts";
-import { el, icon } from "./dom.ts";
+import { actionLink, el, icon } from "./dom.ts";
+import {
+  applyVisibility,
+  hashParams,
+  selectionHref,
+  selectionParams,
+  viewOf,
+  visibilityParams,
+  writeHash,
+  type Selection,
+} from "./hash.ts";
+import { fitPadding, panelCover } from "./layout.ts";
 import { isId } from "./matching.ts";
 import {
   ALWAYS_SHOWN_TYPES,
-  authorityName,
-  authorityRows,
   idLabel,
-  idText,
   loadNetwork,
   loadSearchIndex,
-  networkAuthorities,
   type Group,
   type LayerData,
   type Network,
 } from "./network.ts";
 import { ObservationList, Observations, type ListedObservation, type ObservationChoice } from "./observations.ts";
-import { Panel, type Selection } from "./panel.ts";
+import { Panel } from "./panel.ts";
 import { ResultFrames } from "./results.ts";
 import {
   findPlaces,
@@ -58,6 +66,7 @@ import {
   PLACE_TYPES,
   placeBounds,
   SearchBox,
+  takesText,
   type FeatureKind,
   type Place,
   type SearchOption,
@@ -138,6 +147,8 @@ const CONTEXT_LINK_WIDTH_PX = 1;
 const FIT_RADIUS_PX: [number, number] = [4, 7];
 // Room around the features and places that are zoomed to
 const FIT_PADDING_PX = 80;
+// How far to zoom in on a node at most
+const NODE_ZOOM = 14;
 // The most nodes and links the search lists
 const MAX_SEARCH_FEATURES = 6;
 // How far to zoom in on a small place at most, and on the center of a place whose outline is not found
@@ -145,10 +156,6 @@ const PLACE_MAX_ZOOM = 13;
 const PLACE_ZOOM = 12;
 // A map pin, the symbol of the places in the search
 const PIN_ICON = "M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 0 0-9 0c0 3.8 4.5 8 4.5 8zM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z";
-
-function hashParams(): URLSearchParams {
-  return new URLSearchParams(location.hash.slice(1));
-}
 
 /**
  * The selected feature in the hash: a node by its water authority and key, which stay the same when it is renumbered,
@@ -179,26 +186,16 @@ function authorityFromHash(): number | null {
   return value !== null && Number.isInteger(code) && code > 0 ? code : null;
 }
 
-function writeHash(updates: Record<string, string | null>): void {
-  const params = hashParams();
-  for (const [key, value] of Object.entries(updates)) {
-    if (value === null) params.delete(key);
-    else params.set(key, value);
-  }
-  // Keep MapLibre's `map=zoom/lat/lon` and the reference of a node readable instead of percent-encoded
-  const hash = params.toString().replaceAll("%2F", "/").replaceAll("%3A", ":").replaceAll("%40", "@");
-  history.replaceState(history.state, "", `#${hash}`);
+/** The base map without a choice of the user: a quiet one when comparing models. */
+const defaultBasemap = (comparing: boolean) => (comparing ? COMPARISON_BASEMAP : DEFAULT_BASEMAP);
+
+/** The base map in the hash, or else the default. */
+function initialBasemap(comparing: boolean): string {
+  const id = hashParams().get("base");
+  return id !== null && id in BASEMAPS ? id : defaultBasemap(comparing);
 }
 
-/** Write the selection to the hash: a node by its reference if it has one of its own, see `selectionFromHash`. */
-function writeSelectionToHash(selection: Selection | null, network: Network): void {
-  let node: string | null = null;
-  if (selection?.kind === "node") {
-    const ref = network.nodeRef[network.nodeRow.get(selection.id) ?? -1] ?? null;
-    node = ref !== null && network.nodeByRef.get(ref) === selection.id ? ref : String(selection.id);
-  }
-  writeHash({ node, link: selection?.kind === "link" ? String(selection.id) : null });
-}
+const sameSelection = (a: Selection | null, b: Selection | null) => a?.kind === b?.kind && a?.id === b?.id;
 
 /** The node or link type of the features of the result frames of each kind. */
 const FRAME_TYPES: Record<Kind, string> = { flow: "flow", basin: "Basin", observation: "Observation" };
@@ -297,11 +294,16 @@ interface LayerRow {
   key: string;
   label: string;
   symbol?: HTMLElement;
-  count?: number;
+  /** The number of features that are shown for the chosen authority */
+  count?: () => number;
 }
 
 class Viewer {
   private readonly visible = new Map<string, boolean>();
+  /** Which layers are shown without a choice of the user, to keep only the other layers in the URL */
+  private readonly defaultVisible: ReadonlyMap<string, boolean>;
+  /** The counts in the layer list, which follow the chosen authority */
+  private readonly layerCounts: { element: HTMLElement; count: () => number }[] = [];
   private basemap: string;
   private basinAreaColors: { scale: ColorScale; values: Float32Array } | null = null;
   private selection: Selection | null = null;
@@ -346,6 +348,8 @@ class Viewer {
   private filterVersion = 0;
   /** The names and codes of the nodes and links, read once the search is first used, or null if that failed */
   private searchIndex: Promise<TextIndex | null> | null = null;
+  /** The names of the nodes and links for the tooltips, once the search index is read */
+  private names: TextIndex | null = null;
 
   constructor(
     private readonly map: maplibregl.Map,
@@ -355,7 +359,7 @@ class Viewer {
     private readonly icons: IconAtlas,
     private readonly comparison: Comparison | null,
   ) {
-    this.basemap = comparison ? COMPARISON_BASEMAP : DEFAULT_BASEMAP;
+    this.basemap = initialBasemap(comparison !== null);
     for (const group of [...network.nodeGroups, ...network.linkGroups]) {
       // When comparing, all differences are shown, also of the control nodes and links
       this.visible.set(group.type, comparison !== null || !HIDDEN_BY_DEFAULT.has(group.type));
@@ -363,6 +367,9 @@ class Viewer {
     this.visible.set("basin_area", true);
     this.visible.set("waterboards", true);
     this.visible.set("unchanged", false);
+    this.defaultVisible = new Map(this.visible);
+    const params = hashParams();
+    applyVisibility(this.visible, params.get("show"), params.get("hide"));
     if (comparison) {
       const { diff } = comparison;
       const results = diff.results && { basin: new ResultColors(diff.results.basin), flow: new ResultColors(diff.results.flow) };
@@ -385,23 +392,23 @@ class Viewer {
       interleaved: false,
       getTooltip: (info) => this.tooltip(info),
       onHover: (info) => this.hover(info),
-    });
-    map.addControl(this.overlay);
-    this.panel = new Panel(root, manifest, network, comparison, {
-      select: (selection) => this.select(selection),
-      zoomTo: (selection) => this.zoomTo(selection),
-      close: () => this.select(null),
-      chooseSubstance: (substance) => {
-        this.panel.setSubstance(substance);
-        this.timeBar?.setSubstance(substance);
+      // The canvas of deck.gl is given a tab stop for keys, which the map below it handles
+      onLoad: () => {
+        const canvas = this.overlay.getCanvas();
+        if (!canvas) return;
+        canvas.tabIndex = -1;
+        canvas.ariaHidden = "true";
       },
     });
+    map.addControl(this.overlay);
     this.addMapLayers();
-    // Search and layer list share a column; the options of the search cover the boxes below it
-    const sidebar = el("div", { className: "sidebar" });
-    sidebar.append(this.searchControl());
+    // Search and layer list share a column; the options of the search cover the boxes below it. Not named "sidebar",
+    // which the docs site styles, and moves below its header
+    const controls = el("div", { className: "controls" });
+    controls.append(this.searchControl());
+    const featureLink = (selection: Selection, text: string) => this.featureLink(selection, text);
     if (comparison) {
-      sidebar.append(
+      controls.append(
         diffSummary(
           comparison.diff,
           this.resultColors,
@@ -413,19 +420,25 @@ class Viewer {
             this.colorDiffAreas();
             this.render();
           },
-          (selection) => {
-            this.select(selection);
-            this.zoomTo(selection);
-          },
+          featureLink,
         ),
       );
     }
-    this.observationList = new ObservationList((selection) => {
-      this.select(selection);
-      this.zoomTo(selection);
+    this.observationList = new ObservationList(featureLink);
+    controls.append(this.observationList.element, this.layerControl());
+    // The controls come before the panel, so the Tab key reaches the search first
+    root.append(controls);
+    this.panel = new Panel(root, manifest, network, comparison, {
+      select: (selection) => this.select(selection, true),
+      zoomTo: (selection) => this.zoomTo(selection),
+      close: () => this.select(null),
+      chooseSubstance: (substance) => {
+        this.panel.setSubstance(substance);
+        this.timeBar?.setSubstance(substance);
+      },
+      chooseStep: (step) => void this.timeBar?.setStep(step),
     });
-    sidebar.append(this.observationList.element, this.layerControl());
-    root.append(sidebar);
+    document.addEventListener("keydown", (event) => this.onKey(event));
     map.on("click", (event: maplibregl.MapMouseEvent) => this.onClick(event));
     map.on("zoom", () => {
       if (this.detail !== this.zoomDetail()) this.render();
@@ -549,7 +562,25 @@ class Viewer {
     this.filterBasinAreas();
     this.updateLabels();
     this.updateObservationList();
+    this.updateLayerCounts();
     this.render();
+    this.zoomToAuthority();
+  }
+
+  /** Show the whole of the chosen authority, if any. */
+  zoomToAuthority(): void {
+    const bounds = this.authority === null ? null : authorityBounds(this.network, this.authority);
+    if (bounds) this.map.fitBounds(bounds, { padding: this.fitPadding(), maxZoom: NODE_ZOOM });
+  }
+
+  /** The number of features of a group that are shown for the chosen authority. */
+  private shownCount(group: Group, kind: "nodes" | "links"): number {
+    const shown = this.shownRows()?.[kind];
+    return shown ? group.rows.reduce((count, row) => count + shown[row], 0) : group.rows.length;
+  }
+
+  private updateLayerCounts(): void {
+    for (const { element, count } of this.layerCounts) element.textContent = ` (${count().toLocaleString()})`;
   }
 
   /** Show only the Basin / areas of the Basins that are shown for the authority, or all of them. */
@@ -764,6 +795,7 @@ class Viewer {
 
   private async setBasemap(id: string): Promise<void> {
     this.basemap = id;
+    writeHash({ base: id === defaultBasemap(this.comparison !== null) ? null : id });
     const style = await basemapStyle(id);
     if (this.basemap !== id) return;
     this.map.setStyle(style, { transformStyle: (current, next) => withOverlays(current, next, OVERLAY_SOURCES) });
@@ -1174,8 +1206,12 @@ class Viewer {
 
   private hover(info: PickingInfo): void {
     const hovered = this.picked(info);
-    if (hovered?.kind === this.hovered?.kind && hovered?.id === this.hovered?.id) return;
+    if (sameSelection(hovered, this.hovered)) return;
     this.hovered = hovered;
+    // A pointer over what a click selects; MapLibre shows its own cursor while the map is dragged
+    this.map.getCanvas().style.cursor = hovered ? "pointer" : "";
+    // The names for the tooltips are read once they are of use
+    if (hovered && !this.names) void this.loadSearchIndex();
     this.render();
   }
 
@@ -1281,13 +1317,28 @@ class Viewer {
           : nodeType === "Observation"
             ? this.observationTooltip(selection.id, info.index)
             : "";
-      return { text: `${nodeType} ${idLabel(selection.id)}${extra}${status}` };
+      // The tooltip of an Observation node has its name already
+      const name = nodeType === "Observation" ? "" : this.nameLine("node", selection.id);
+      return { text: `${nodeType} ${idLabel(selection.id)}${name}${extra}${status}` };
     }
     const row = network.linkRow.get(selection.id)!;
     const extra = network.linkType[row] === "flow" ? value(this.flowColoring, "flow") : "";
+    const ends = `${this.nodeLabel(network.fromNodeId[row])} → ${this.nodeLabel(network.toNodeId[row])}`;
     return {
-      text: `${network.linkType[row]} link ${idLabel(selection.id)}\n${idText(network.fromNodeId[row])} → ${idText(network.toNodeId[row])}${extra}${status}`,
+      text: `${network.linkType[row]} link ${idLabel(selection.id)}${this.nameLine("link", selection.id)}\n${ends}${extra}${status}`,
     };
+  }
+
+  /** A line with the name of a feature, once the names are read, see `hover`. */
+  private nameLine(kind: FeatureKind, id: number): string {
+    const name = this.names?.name(kind, id);
+    return name ? `\n${name}` : "";
+  }
+
+  /** The type and id of a node, as in the panel. */
+  private nodeLabel(id: number): string {
+    const row = this.network.nodeRow.get(id);
+    return row === undefined ? idLabel(id) : `${this.network.nodeType[row]} ${idLabel(id)}`;
   }
 
   /** The name of an Observation node, and its value of the chosen way to color the Observation nodes. */
@@ -1304,12 +1355,27 @@ class Viewer {
   private onClick(event: maplibregl.MapMouseEvent): void {
     const info = this.overlay.pickObject({ x: event.point.x, y: event.point.y, radius: 4 });
     const picked = info ? this.picked(info) : null;
-    if (picked) return this.select(picked);
+    if (picked) return this.select(picked, true);
     if (this.visible.get("basin_area") && this.map.getLayer("basin_area")) {
       const [area] = this.map.queryRenderedFeatures(event.point, { layers: ["basin_area"] });
-      if (area?.id !== undefined) return this.select({ kind: "node", id: Number(area.id) });
+      if (area?.id !== undefined) return this.select({ kind: "node", id: Number(area.id) }, true);
     }
     this.select(null);
+  }
+
+  /** Escape closes the panel, unless it is for a dialog, a list or a field, which it closes or leaves. */
+  private onKey(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented || !this.selection) return;
+    if (takesText(event.target) || event.target instanceof HTMLSelectElement || document.querySelector("dialog[open]")) return;
+    this.select(null);
+  }
+
+  /** A link that selects a feature and zooms to it, or opens the viewer on it in a new tab. */
+  private featureLink(selection: Selection, text: string): HTMLAnchorElement {
+    return actionLink(text, selectionHref(this.network, selection), () => {
+      this.select(selection, true);
+      this.zoomTo(selection);
+    });
   }
 
   /** The Basin / area of the selected node, if any. */
@@ -1321,7 +1387,11 @@ class Viewer {
     return this.selection;
   }
 
-  select(selection: Selection | null): void {
+  /**
+   * Select a feature, or none. With `visit`, for a feature the user went to, the browser goes back to the feature
+   * and the view before it; closing the panel is not a step in its history.
+   */
+  select(selection: Selection | null, visit = false): void {
     const previous = this.selection;
     if (previous?.kind === "node") {
       this.map.setFeatureState({ ...BASIN_AREAS, id: previous.id }, { selected: false });
@@ -1331,7 +1401,7 @@ class Viewer {
       this.map.setFeatureState({ ...BASIN_AREAS, id: selection.id }, { selected: true });
     }
     if (this.map.getLayer("basin_area_selected")) this.map.setFilter("basin_area_selected", this.selectedAreaFilter());
-    writeSelectionToHash(selection, this.network);
+    writeHash(selectionParams(this.network, selection), visit && selection !== null && !sameSelection(previous, selection));
     this.render();
     if (selection) this.panel.show(selection);
     else this.panel.hide();
@@ -1342,11 +1412,15 @@ class Viewer {
     if (selection.kind === "node") {
       const row = network.nodeRow.get(selection.id);
       if (row === undefined) return;
+      if (network.nodeType[row] === "Basin") {
+        this.map.fitBounds(this.basinBounds(selection.id, row), { padding: this.fitPadding(), maxZoom: NODE_ZOOM });
+        return;
+      }
       // An offset rather than padding, which MapLibre would keep for later moves
       const { right, bottom } = this.panelPadding();
       this.map.flyTo({
         center: [network.nodeX[row], network.nodeY[row]],
-        zoom: Math.max(this.map.getZoom(), 14),
+        zoom: Math.max(this.map.getZoom(), NODE_ZOOM),
         offset: [-right / 2, -bottom / 2],
       });
       return;
@@ -1362,22 +1436,42 @@ class Viewer {
     this.map.fitBounds(bounds, { padding: this.fitPadding(), maxZoom: 15 });
   }
 
-  /** Room around bounds to zoom to, beside the panel. */
-  private fitPadding(): maplibregl.PaddingOptions {
-    const { right, bottom } = this.panelPadding();
-    const padding = FIT_PADDING_PX;
-    return { top: padding, right: right + padding, bottom: bottom + padding, left: padding };
+  /**
+   * The extent of a Basin: its node, the nodes it exchanges water with, which are along its edge, and its area as far
+   * as the map has read it. So a lake is shown whole, where zooming in on its node would show only water.
+   */
+  private basinBounds(id: number, row: number): maplibregl.LngLatBounds {
+    const { network } = this;
+    const bounds = new maplibregl.LngLatBounds();
+    const extend = (nodeRow: number | undefined) => {
+      if (nodeRow !== undefined) bounds.extend([network.nodeX[nodeRow], network.nodeY[nodeRow]]);
+    };
+    extend(row);
+    network.linkType.forEach((type, link) => {
+      if (type !== "flow") return;
+      if (network.fromNodeId[link] === id) extend(network.nodeRow.get(network.toNodeId[link]));
+      if (network.toNodeId[link] === id) extend(network.nodeRow.get(network.fromNodeId[link]));
+    });
+    if (this.map.getSource(BASIN_AREAS.source)) {
+      const filter: maplibregl.FilterSpecification = ["==", ["get", "node_id"], id];
+      for (const { geometry } of this.map.querySourceFeatures(BASIN_AREAS.source, { ...BASIN_AREAS, filter })) {
+        const rings = geometry.type === "Polygon" ? geometry.coordinates : geometry.type === "MultiPolygon" ? geometry.coordinates.flat() : [];
+        for (const [x, y] of rings.flat()) bounds.extend([x, y]);
+      }
+    }
+    return bounds;
   }
 
-  /** The part of the map the panel covers: on the right, or at the bottom on phones, so features are zoomed to beside it. */
+  /** Room around bounds to zoom to, beside the boxes over the map. */
+  private fitPadding(): maplibregl.PaddingOptions {
+    const rect = (selector: string) => this.root.querySelector(selector)?.getBoundingClientRect() ?? null;
+    const boxes = { panel: this.panel.rect(), controls: rect(".controls"), timebar: rect(".timebar") };
+    return fitPadding(this.map.getContainer().getBoundingClientRect(), boxes, FIT_PADDING_PX);
+  }
+
+  /** The part of the map the panel covers, so features are zoomed to beside it. */
   private panelPadding(): { right: number; bottom: number } {
-    const panel = this.panel.rect();
-    if (!panel) return { right: 0, bottom: 0 };
-    const map = this.map.getContainer().getBoundingClientRect();
-    const right = Math.max(0, map.right - panel.left);
-    const bottom = Math.max(0, map.bottom - panel.top);
-    // The panel covers the side it is narrowest towards
-    return right <= bottom ? { right: Math.min(right, map.width / 2), bottom: 0 } : { right: 0, bottom: Math.min(bottom, map.height / 2) };
+    return panelCover(this.panel.rect(), this.map.getContainer().getBoundingClientRect());
   }
 
   /** A header with a checkbox that toggles all layers below it, which follows their state. */
@@ -1397,8 +1491,7 @@ class Viewer {
         inputs[i].checked = all.checked;
       });
       all.indeterminate = false;
-      this.updateLabels();
-      this.render();
+      this.showLayers();
     });
     const rows = layers.map(({ key, label, symbol, count }, i) => {
       const input = inputs[i];
@@ -1407,17 +1500,36 @@ class Viewer {
       input.addEventListener("change", () => {
         this.visible.set(key, input.checked);
         sync();
-        this.updateLabels();
-        this.render();
+        this.showLayers();
       });
       const row = el("label");
       row.append(input);
       if (symbol) row.append(symbol);
-      row.append(count === undefined ? label : `${label} (${count.toLocaleString()})`);
+      const element = el("span", { className: "count" });
+      if (count) this.layerCounts.push({ element, count });
+      row.append(el("span", {}, label, element));
       return row;
     });
     sync();
     return [el("label", { className: "section" }, all, el("h4", {}, title)), ...rows];
+  }
+
+  /** Draw the chosen layers, and remember in the URL which are not shown or hidden by default. */
+  private showLayers(): void {
+    writeHash(visibilityParams(this.visible, this.defaultVisible));
+    this.updateLabels();
+    this.render();
+  }
+
+  /** Write the choices that stay as they are when the browser goes back to an earlier feature. */
+  syncHash(): void {
+    const step = this.timeBar?.state.step;
+    writeHash({
+      authority: this.authority === null ? null : String(this.authority),
+      base: this.basemap === defaultBasemap(this.comparison !== null) ? null : this.basemap,
+      ...visibilityParams(this.visible, this.defaultVisible),
+      ...(step === undefined || !this.frames ? {} : { t: this.frames.times[step].toISOString().slice(0, 10) }),
+    });
   }
 
   private nodeSymbol(nodeType: string): HTMLElement {
@@ -1440,7 +1552,7 @@ class Viewer {
   /** A choice of the authority whose nodes and links are shown, see `setAuthority`. */
   private authorityControl(): HTMLElement[] {
     const title = "Show the nodes and links of one authority, with the links to other authorities and their nodes";
-    const select = el("select", { className: "authority", title });
+    const select = el("select", { className: "authority", title, ariaLabel: "Water authority" });
     select.append(
       new Option("All", "", false, this.authority === null),
       ...networkAuthorities(this.network).map(
@@ -1454,20 +1566,20 @@ class Viewer {
   private layerControl(): HTMLDetailsElement {
     const { network } = this;
     const details = el("details", { className: "layers" });
-    // On phones the list would cover most of the map
-    details.open = !matchMedia("(max-width: 600px)").matches;
+    // On phones the list would cover most of the map, and when comparing it would leave the differences little room
+    details.open = !this.comparison && !matchMedia("(max-width: 600px)").matches;
     details.append(el("summary", {}, "Layers"), ...this.authorityControl());
-    const nodes = network.nodeGroups.map(({ type, rows }) => ({
-      key: type,
-      label: type,
-      symbol: this.nodeSymbol(type),
-      count: rows.length,
+    const nodes = network.nodeGroups.map((group) => ({
+      key: group.type,
+      label: group.type,
+      symbol: this.nodeSymbol(group.type),
+      count: () => this.shownCount(group, "nodes"),
     }));
-    const links = network.linkGroups.map(({ type, rows }) => ({
-      key: type,
-      label: type,
-      symbol: this.linkSymbol(type),
-      count: rows.length,
+    const links = network.linkGroups.map((group) => ({
+      key: group.type,
+      label: group.type,
+      symbol: this.linkSymbol(group.type),
+      count: () => this.shownCount(group, "links"),
     }));
     details.append(
       ...this.layerSection("Nodes", nodes),
@@ -1481,15 +1593,16 @@ class Viewer {
     if (context) {
       const symbol = el("span", { className: "swatch" });
       symbol.style.background = rgb(CONTEXT_COLOR);
-      const count = context.nodes.rows.length + context.links.rows.length;
+      const count = () => context.nodes.rows.length + context.links.rows.length;
       details.append(...this.layerSection("Comparison", [{ key: "unchanged", label: "Unchanged", symbol, count }]));
     }
-    const basemap = el("select", { className: "basemap" });
+    const basemap = el("select", { className: "basemap", ariaLabel: "Base map" });
     basemap.append(...Object.entries(BASEMAPS).map(([id, { label }]) => new Option(label, id, false, id === this.basemap)));
     basemap.addEventListener("change", () => {
       this.setBasemap(basemap.value).catch((error) => console.error("Failed to change the base map", error));
     });
     details.append(el("h4", {}, "Base map"), basemap);
+    this.updateLayerCounts();
     return details;
   }
 
@@ -1512,11 +1625,13 @@ class Viewer {
   }
 
   private loadSearchIndex(): Promise<TextIndex | null> {
-    this.searchIndex ??= loadSearchIndex(this.manifest, this.comparison).catch((error) => {
-      // The ids can still be searched
-      console.warn("Failed to read the names and codes of the nodes and links", error);
-      return null;
-    });
+    this.searchIndex ??= loadSearchIndex(this.manifest, this.comparison)
+      .then((index) => (this.names = index))
+      .catch((error) => {
+        // The ids can still be searched
+        console.warn("Failed to read the names and codes of the nodes and links", error);
+        return null;
+      });
     return this.searchIndex;
   }
 
@@ -1553,7 +1668,7 @@ class Viewer {
       detail,
       symbol: isNode ? this.nodeSymbol(type) : this.linkSymbol(type),
       choose: () => {
-        this.select(selection);
+        this.select(selection, true);
         this.zoomTo(selection);
       },
     };
@@ -1713,7 +1828,7 @@ async function main(): Promise<void> {
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
-      style: await (comparison ? basemapStyle(COMPARISON_BASEMAP) : defaultStyle),
+      style: await (initialBasemap(comparison !== null) === DEFAULT_BASEMAP ? defaultStyle : basemapStyle(initialBasemap(comparison !== null))),
       // The default control collapses into an "i" button on narrow maps and once the map is moved
       attributionControl: false,
     });
@@ -1732,13 +1847,18 @@ async function main(): Promise<void> {
     if (selection) {
       viewer.select(selection);
       if (!hasView) viewer.zoomTo(selection);
+    } else if (!hasView) {
+      viewer.zoomToAuthority();
     }
     // A pasted link or going back in history only changes the hash, which selects another feature
-    addEventListener("hashchange", () => {
+    addEventListener("hashchange", ({ oldURL, newURL }) => {
       const next = selectionFromHash(network);
-      if (next?.kind === viewer.selected()?.kind && next?.id === viewer.selected()?.id) return;
-      viewer.select(next);
-      if (next) viewer.zoomTo(next);
+      const view = viewOf(newURL);
+      const changed = !sameSelection(next, viewer.selected());
+      if (changed) viewer.select(next);
+      // Going back also returns to the view of then, which MapLibre reads; a link without a view zooms to its feature
+      if (changed && next && (view === null || view === viewOf(oldURL))) viewer.zoomTo(next);
+      viewer.syncHash();
     });
     const results = viewer.initResults();
     // Drawing the network and the base map tiles takes a while for large models, so keep saying so
