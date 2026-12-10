@@ -1476,17 +1476,15 @@ class Model(ribasim.Model):
         return outlet_a
 
     def invalid_topology_at_node(self, link_type: str = "flow") -> gpd.GeoDataFrame:
-        df_graph = self.link.df
+        """Check if the neighbor amount of the two nodes connected by the given link meet the minimum requirements."""
         df_node = self.node.df
-        # Join df_link with df_node to get to_node_type
-        df_graph = df_graph.join(df_node[["node_type"]], on="from_node_id", how="left", rsuffix="_from")
+        # Join df_link with df_node to get the node types at both ends
+        df_graph = self.link.df.join(df_node[["node_type"]], on="from_node_id", how="left")
         df_graph = df_graph.rename(columns={"node_type": "from_node_type"})
 
-        df_graph = df_graph.join(df_node[["node_type"]], on="to_node_id", how="left", rsuffix="_to")
+        df_graph = df_graph.join(df_node[["node_type"]], on="to_node_id", how="left")
         df_graph = df_graph.rename(columns={"node_type": "to_node_type"})
-        df_node = self.node.df
 
-        """Check if the neighbor amount of the two nodes connected by the given link meet the minimum requirements."""
         errors = []
 
         # filter graph by link type

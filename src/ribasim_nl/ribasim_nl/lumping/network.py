@@ -276,12 +276,14 @@ def _valid_polygon(code: object, geometry: BaseGeometry | None) -> Polygon | Mul
 def area_basins(
     edges: gpd.GeoDataFrame, areas: gpd.GeoDataFrame, laterals: gpd.GeoDataFrame | None = None
 ) -> gpd.GeoDataFrame:
-    """The areas, made valid, with the `basin` that each drains to, or -1.
+    """The areas, made valid and in the CRS of the edges, with the `basin` that each drains to, or -1.
 
     With `laterals`, an area drains to the basin of the first lateral that includes the area code in its ID. Otherwise
     it drains to the basin with the longest length of edges in the area, the lowest basin of equal lengths.
     """
-    areas = areas[["code", "area", "geometry"]].copy()
+    # the areas may be in RD with NAP heights, EPSG:7415, which has the same horizontal coordinates
+    assert edges.crs is not None, "edges without CRS"
+    areas = areas[["code", "area", "geometry"]].to_crs(edges.crs)
     areas["geometry"] = gpd.GeoSeries(
         [_valid_polygon(c, g) for c, g in zip(areas["code"], areas.geometry, strict=True)],
         index=areas.index,

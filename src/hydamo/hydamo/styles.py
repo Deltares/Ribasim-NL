@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import geopandas as gpd
@@ -98,7 +99,7 @@ def add_styles_to_geopackage(gpkg_path: Path) -> None:
     None.
 
     """
-    with sqlite3.connect(gpkg_path) as conn:
+    with closing(sqlite3.connect(gpkg_path)) as conn, conn:
         # create table
         conn.execute(DROP_TABLE_SQL)
         conn.execute(CREATE_TABLE_SQL)

@@ -10,6 +10,7 @@ three times as much as in the reference are listed. See issue #850.
 import argparse
 import sqlite3
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -37,7 +38,7 @@ def database(toml_path: Path) -> Path:
 
 def listening_nodes(gpkg: Path) -> pd.DataFrame:
     """Get the controlled Outlets and Pumps per listened Basin, with their capacity."""
-    with sqlite3.connect(gpkg) as con:
+    with closing(sqlite3.connect(gpkg)) as con:
         variable = pd.read_sql("select node_id, listen_node_id from `DiscreteControl / variable`", con)
         link = pd.read_sql("select from_node_id, to_node_id from Link where link_type = 'control'", con)
         static = pd.concat(
@@ -64,7 +65,7 @@ def main() -> None:
     reference = read_level(args.reference) if args.reference else None
     basins = oscillating_basins(read_level(args.toml), reference, min_change=args.min_change)
     gpkg = database(args.toml)
-    with sqlite3.connect(gpkg) as con:
+    with closing(sqlite3.connect(gpkg)) as con:
         node = pd.read_sql("select node_id, meta_waterbeheerder from Node", con).set_index("node_id")
         area = pd.read_sql("select node_id, max(area) as area from `Basin / profile` group by node_id", con)
     basins = basins.join(node).join(area.set_index("node_id"))

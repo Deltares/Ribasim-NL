@@ -28,7 +28,8 @@ def test_network(tmp_path, link_columns):
                 LineString(((10, 0), (20, 0))),
                 LineString(((10, 0), (10, 10))),
             ]
-        )
+        ),
+        crs=28992,
     )
 
     network = Network(lines_gdf)

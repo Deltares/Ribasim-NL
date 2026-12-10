@@ -756,10 +756,10 @@ class AssignOfflineBudgets:
             ax.set_title(title)
             ax.set_aspect("equal")
         # red-green control grids
+        # green=OK, red=missed, transparent=inactive, and NaN as transparent
         cmap_combined = ListedColormap(
             [(0.0, 0.5, 0.0, 1.0), (1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 0.0)]
-        )  # green=OK, red=missed, transparent=inactive
-        cmap_combined.set_bad(color=(0, 0, 0, 0))  # NaN as transparent
+        ).with_extremes(bad=(0, 0, 0, 0))
         norm_combined = BoundaryNorm([0.5, 1.5, 2.5, 3.5], cmap_combined.N)
         legend_handles = [
             Patch(facecolor="green", edgecolor="k", label="assigned (OK)"),

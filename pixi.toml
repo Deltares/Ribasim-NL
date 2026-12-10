@@ -116,8 +116,9 @@ node-key = "python scripts/node_key.py"
 ribasim = { cmd = "bin/ribasim/bin/ribasim", depends-on = ["install-core"] }
 edit-toml = "python scripts/edit_toml.py"
 delwaq = "python -m ribasim_nl.delwaq"
-# Python for notebook style scripts in DVC stages, where the figure windows of `plt.show()` would block the stage
-python-headless = { cmd = "python", env = { MPLBACKEND = "Agg" } }
+# Python for notebook style scripts in DVC stages, where the figure windows of `plt.show()` would block the stage.
+# There `plt.show()` does nothing, without warning about it.
+python-headless = { cmd = "python", env = { MPLBACKEND = "Agg", PYTHONWARNINGS = "ignore:FigureCanvasAgg is non-interactive:UserWarning" } }
 
 [target.win-64.tasks]
 install-core = { cmd = "python scripts/install_ribasim_core.py", inputs = ["scripts/install_ribasim_core.py"], outputs = ["bin/ribasim/README.md"] }

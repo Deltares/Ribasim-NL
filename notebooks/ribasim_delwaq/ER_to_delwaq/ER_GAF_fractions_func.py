@@ -43,8 +43,8 @@ def compute_overlap_df(gaf_path, basin_path, hws=False):
     if "SHAPE_AREA" not in gaf.columns:
         gaf["SHAPE_AREA"] = gaf.geometry.area
 
-    # Intersection
-    intersected = gpd.overlay(gaf, basin, how="intersection")
+    # Intersection, without the lines and points where polygons touch
+    intersected = gpd.overlay(gaf, basin, how="intersection", keep_geom_type=True)
 
     # Compute overlap area and fraction
     intersected["overlap_area"] = intersected.geometry.area

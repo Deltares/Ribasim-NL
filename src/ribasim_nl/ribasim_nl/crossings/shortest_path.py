@@ -247,12 +247,15 @@ def shortest_paths(crossings_path: Path, distance_interval: float = 50.0) -> gpd
     gdf_rhws = gdf_rhws.reset_index(drop=True)
     crossings = data["crossings_hydroobject_filtered"]
     crossings = crossings.loc[crossings["agg_links_in_use"].astype(bool)].copy()
+    # the hydro-objects may be in RD with NAP heights, EPSG:7415, which has the same horizontal coordinates
+    assert gdf_rhws.crs is not None, f"peilgebied without CRS in {crossings_path}"
+    hydroobject = data["hydroobject"].to_crs(gdf_rhws.crs)
 
     out = []
     for index in range(len(gdf_rhws)):
         rhws = gdf_rhws.iloc[index]
         try:
-            out.append(boezem_shortest_paths(rhws, crossings, data["hydroobject"], gdf_rhws.crs, distance_interval))
+            out.append(boezem_shortest_paths(rhws, crossings, hydroobject, gdf_rhws.crs, distance_interval))
         except Exception as e:
             logger.warning(f"No shortest paths for boezem {index}, {rhws.globalid}: {e}")
     gdf_out = gpd.GeoDataFrame(pd.concat(out))

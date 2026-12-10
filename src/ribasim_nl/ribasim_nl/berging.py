@@ -93,8 +93,10 @@ def sample_raster(
             data = np.where(data == raster_src.nodata, fill_value, data)
 
         affine = raster_src.transform
+        # a raster without a nodata value, like the LHM data, marks missing values with NaN
+        nodata = np.nan if raster_src.nodata is None else raster_src.nodata
 
-        return zonal_stats(df, data, affine=affine, stats=stats, nodata=raster_src.nodata, all_touched=all_touched)
+        return zonal_stats(df, data, affine=affine, stats=stats, nodata=nodata, all_touched=all_touched)
 
 
 def get_resampled_window(src, polygon, sample_res) -> tuple[tuple[int, int], Window, Affine]:

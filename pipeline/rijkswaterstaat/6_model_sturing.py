@@ -266,7 +266,8 @@ assert set(PARALLEL_KWK) <= set(all_kwk_df.code), "Expected the structures next 
 for gebied, kwks_df in all_kwk_df.groupby(by="gebied"):
     # get sheet-names
     file_name = kwk_dir / f"{gebied}.xlsx"
-    workbook = openpyxl.open(file_name)
+    # read-only skips the drawings, such as a WMF image that openpyxl does not support
+    workbook = openpyxl.open(file_name, read_only=True)
     sheet_names = workbook.sheetnames
     workbook.close()
 

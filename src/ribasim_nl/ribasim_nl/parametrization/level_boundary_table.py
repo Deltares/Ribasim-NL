@@ -8,6 +8,7 @@ from ribasim.schemas import LevelBoundaryStaticSchema
 from ribasim_nl.model import Model
 from ribasim_nl.parametrization.conversions import round_to_precision
 from ribasim_nl.parametrization.empty_table import empty_table_df
+from ribasim_nl.parametrization.static_data_xlsx import sheet_names
 
 
 def update_level_boundary_static(
@@ -32,7 +33,7 @@ def update_level_boundary_static(
     # update data with static data in Excel
     if static_data_xlsx is not None:
         node_type = "LevelBoundary"
-        static_data_sheets = pd.ExcelFile(static_data_xlsx, engine="calamine").sheet_names
+        static_data_sheets = sheet_names(static_data_xlsx)
         if node_type in static_data_sheets:
             static_data = pd.read_excel(static_data_xlsx, sheet_name=node_type, engine="calamine").set_index("code")
 

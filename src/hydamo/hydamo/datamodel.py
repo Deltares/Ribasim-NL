@@ -316,15 +316,13 @@ class ExtendedGeoDataFrame(gpd.GeoDataFrame):
             required_columns=self.required_columns.copy() if deep else self.required_columns,
         )
 
-        # Copy over the data from the copied GeoDataFrame
+        # Copy over the data from the copied GeoDataFrame, and then its geometry, with its CRS
+        geometry_name = copied_gdf.active_geometry_name
         for col in copied_gdf.columns:
-            result[col] = copied_gdf[col]
-
-        # Set the geometry and CRS if they exist
-        if hasattr(copied_gdf, "geometry") and copied_gdf.geometry is not None:
+            if col != geometry_name:
+                result[col] = copied_gdf[col]
+        if geometry_name is not None:
             result.set_geometry(copied_gdf.geometry, inplace=True)
-        if hasattr(self, "crs") and self.crs is not None:
-            result.crs = self.crs
 
         return cast(Self, result)
 
