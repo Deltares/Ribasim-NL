@@ -183,6 +183,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
+  <li><a href="#ribasim_nl.reset_index.number_by_key" id="toc-ribasim_nl.reset_index.number_by_key" class="nav-link" data-scroll-target="#ribasim_nl.reset_index.number_by_key">number_by_key</a></li>
   <li><a href="#ribasim_nl.reset_index.prefix_index" id="toc-ribasim_nl.reset_index.prefix_index" class="nav-link" data-scroll-target="#ribasim_nl.reset_index.prefix_index">prefix_index</a></li>
   <li><a href="#ribasim_nl.reset_index.reindex_nodes" id="toc-ribasim_nl.reset_index.reindex_nodes" class="nav-link" data-scroll-target="#ribasim_nl.reset_index.reindex_nodes">reindex_nodes</a></li>
   <li><a href="#ribasim_nl.reset_index.reset_index" id="toc-ribasim_nl.reset_index.reset_index" class="nav-link" data-scroll-target="#ribasim_nl.reset_index.reset_index">reset_index</a></li>
@@ -211,26 +212,61 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td><a href="#ribasim_nl.reset_index.number_by_key">number_by_key</a></td>
+<td>Number the nodes and links of a model in the order of the keys of its nodes, so that its IDs follow from them.</td>
+</tr>
+<tr class="even">
 <td><a href="#ribasim_nl.reset_index.prefix_index">prefix_index</a></td>
 <td>Reindex node-tables and links with a prefix and a max number of digits</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#ribasim_nl.reset_index.reindex_nodes">reindex_nodes</a></td>
 <td>Reindex all model-nodes to a new node_index series</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#ribasim_nl.reset_index.reset_index">reset_index</a></td>
 <td>Reset a model index to a given node_start and link_start number. Will result in sub-sequent node_ids and link_ids from node_start and link_start.</td>
 </tr>
 </tbody>
 </table>
-<section id="ribasim_nl.reset_index.prefix_index" class="level3">
-<h3 class="anchored" data-anchor-id="ribasim_nl.reset_index.prefix_index">prefix_index</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>reset_index.prefix_index(model, prefix_id, max_digits<span class="op">=</span><span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Reindex node-tables and links with a prefix and a max number of digits</p>
-<p>Args: model (Model): Model to be reindexed prefix_id (int): integer used as prefix max_digits (int, optional): max digits in original node_ids. Defaults to 4.</p>
+<section id="ribasim_nl.reset_index.number_by_key" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.reset_index.number_by_key">number_by_key</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>reset_index.number_by_key(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Number the nodes and links of a model in the order of the keys of its nodes, so that its IDs follow from them.</p>
+<p>For a model that is built from source data, whose row order would otherwise give the IDs. Later steps treat nodes in the order of their IDs in places, and add nodes with the next free ID, so this order then follows from the keys too. See docs/dev/node-keys.qmd.</p>
+<p>The nodes get the IDs 1, 2, … in the order of their key, <code>meta_key</code>, and the links in the order of the new IDs of their nodes. The end of a link without a node, which a script that follows removes or connects, gets an ID before those of the nodes, so that no node that is added gets it.</p>
 <section id="returns" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 15%">
+<col style="width: 73%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td>pd.Series</td>
+<td>the new ID by the old ID of each node and link end</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="ribasim_nl.reset_index.prefix_index" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.reset_index.prefix_index">prefix_index</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>reset_index.prefix_index(model, prefix_id, max_digits<span class="op">=</span><span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Reindex node-tables and links with a prefix and a max number of digits</p>
+<p>Args: model (Model): Model to be reindexed prefix_id (int): integer used as prefix max_digits (int, optional): max digits in original node_ids. Defaults to 4.</p>
+<section id="returns-1" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
 <pre><code>Model: reindexed model</code></pre>
 </section>
 <section id="raises" class="level4 doc-section doc-section-raises">
@@ -240,16 +276,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.reset_index.reindex_nodes" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.reset_index.reindex_nodes">reindex_nodes</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>reset_index.reindex_nodes(model, node_index)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>reset_index.reindex_nodes(model, node_index)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Reindex all model-nodes to a new node_index series</p>
 </section>
 <section id="ribasim_nl.reset_index.reset_index" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.reset_index.reset_index">reset_index</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>reset_index.reset_index(model, node_start<span class="op">=</span><span class="dv">1</span>, link_start<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>reset_index.reset_index(model, node_start<span class="op">=</span><span class="dv">1</span>, link_start<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Reset a model index to a given node_start and link_start number. Will result in sub-sequent node_ids and link_ids from node_start and link_start.</p>
 <p>Args: model (Model): Model to be reindexed node_start (int, optional): start node_id. Defaults to 1. link_start (int, optional): start link_id. Defaults to 1.</p>
-<section id="returns-1" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
+<section id="returns-2" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-2">Returns</h4>
 <pre><code>Model: reindexed model</code></pre>
 
 

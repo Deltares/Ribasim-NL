@@ -328,7 +328,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>Scripts, edit files and feedback forms refer to nodes by their key, not by their node ID. A key follows from the source data, so it stays the same when the node IDs change: with another library version, or when a node is added or removed elsewhere in the model. A node ID is the next free number, and nothing may depend on its value.</p>
+<p>Scripts, edit files and feedback forms refer to nodes by their key, not by their node ID. A key follows from the source data, so it stays the same when the node IDs change: with another library version, or when a node is added or removed elsewhere in the model. A node ID is the next free number, and nothing may depend on its value. The models that are built from source data number their nodes and links in the order of their keys, with <code>ribasim_nl.reset_index.number_by_key</code>. Later steps treat nodes in the order of their IDs in places, so that order follows from the keys too.</p>
 <section id="the-key-of-a-node" class="level2">
 <h2 class="anchored" data-anchor-id="the-key-of-a-node">The key of a node</h2>
 <p>The key is in the node column <code>meta_key</code>, and is unique in the model of a water authority. In the coupled model a node is identified by its authority, <code>meta_waterbeheerder</code>, and its key. A key is set when the node is created, and does not change after that, also when the type or the name of the node changes, or another Basin is merged into it.</p>
