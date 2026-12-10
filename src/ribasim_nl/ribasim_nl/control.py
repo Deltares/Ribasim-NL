@@ -4,7 +4,7 @@ import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import geopandas as gpd
 import pandas as pd
@@ -18,6 +18,7 @@ import ribasim_nl
 from ribasim_nl import Model
 from ribasim_nl.case_conversions import pascal_to_snake_case
 from ribasim_nl.control_layout import (
+    DEFAULT_FLOW_RATE_THRESHOLD_MARGIN,
     DEFAULT_LEVEL_THRESHOLD_RANGE,
     MAALSTOP_LEVEL_OFFSET,
     control_condition_thresholds,
@@ -1372,6 +1373,102 @@ class FlushingDemand:
             raise ValueError(f"Expected a finite stop level at {self.key}, got {self.stop_level}")
 
 
+def _hand_over_to_flushing(model: Model, node_id: int, demand: FlushingDemand, open_stop: float) -> None:
+    """Let the drain control of exit `node_id` switch it to its closed state, which flushes, below the demand.
+
+    The drain holds the level at `open_stop`, its `min_upstream_level`, where it drains less than the demand. This
+    gives its DiscreteControl, on the level of one Basin, the layout of the flushing nodes of the gravity models, see
+    `add_controllers_and_demand_to_flushing_nodes`: a second condition on the flow rate of the node, below the demand
+    of the season. The node closes when its flow rate falls below the demand while the level is low, that is below
+    the end of the ramp of `open_stop`, and opens again when the level rises. Without a demand, in a season, it does
+    not close on its flow rate and opens when it was closed, so it drains as before.
+    """
+    static_df = model.get_component(model.get_node_type(node_id)).static.df
+    assert static_df is not None
+    rows = static_df["node_id"] == node_id
+    closed_states = static_df.loc[rows & off_state_mask(static_df), "control_state"].tolist()
+    open_states = static_df.loc[rows & ~off_state_mask(static_df), "control_state"].tolist()
+    link_df = model.link.df
+    control_ids = link_df.loc[(link_df.link_type == "control") & (link_df.to_node_id == node_id), "from_node_id"]
+    variable_df = model.discrete_control.variable.df
+    logic_df = model.discrete_control.logic.df
+    if len(control_ids) != 1 or variable_df is None or logic_df is None:
+        raise ValueError(f"Expected one DiscreteControl of the drain {demand.key}, got {control_ids.tolist()}")
+    control_id = int(control_ids.iloc[0])
+    variables = variable_df[variable_df.node_id == control_id]
+    logic = logic_df[logic_df.node_id == control_id]
+    if not (
+        len(closed_states) == len(open_states) == 1
+        and len(variables) == 1
+        and variables["variable"].iloc[0] == "level"
+        and model.get_node_type(int(variables["listen_node_id"].iloc[0])) == "Basin"
+        and set(zip(logic.truth_state, logic.control_state, strict=True))
+        == {("F", closed_states[0]), ("T", open_states[0])}
+    ):
+        raise ValueError(
+            f"{demand.key} stops draining at {open_stop}, above its flushing stop level {demand.stop_level}, and its "
+            "control is not one on the level of a Basin, which closes it when the level is low"
+        )
+    basin_id = int(variables["listen_node_id"].iloc[0])
+    name = model.node.df.at[control_id, "name"]
+    name = None if pd.isna(name) else str(name)
+
+    threshold_offset = model.solver.level_difference_threshold
+    (level_high,) = control_condition_thresholds(
+        layout_key="flow_demand",
+        compound_variable_id=1,
+        variable_name="level",
+        level_value=open_stop + 2 * threshold_offset,
+        weight=1.0,
+    )
+    level_low, level_high = level_threshold_pair(level_high, threshold_low=open_stop + threshold_offset)
+    flow_thresholds = []
+    for season_demand in (demand.summer, demand.winter):
+        if season_demand > 0:
+            (flow_rate_threshold,) = control_condition_thresholds(
+                layout_key="flow_demand",
+                compound_variable_id=2,
+                variable_name="flow_rate",
+                level_value=season_demand + DEFAULT_FLOW_RATE_THRESHOLD_MARGIN,
+                weight=-1.0,
+            )
+        else:
+            # above zero flow, so the condition turns false also in the closed state, and never true
+            flow_rate_threshold = 2 * DEFAULT_FLOW_RATE_THRESHOLD_MARGIN
+        flow_thresholds.append(flow_rate_threshold_pair(flow_rate_threshold))
+    seasonal = demand.summer != demand.winter
+    # summer, winter and summer again, see `SEASONAL_DEMAND_TIME`
+    flow_thresholds = [flow_thresholds[0], flow_thresholds[1], flow_thresholds[0]] if seasonal else flow_thresholds[:1]
+    n_times = len(flow_thresholds)
+    columns: dict[str, Any] = {
+        "compound_variable_id": [1] * n_times + [2] * n_times,
+        "condition_id": [1] * n_times + [2] * n_times,
+        "threshold_low": [level_low] * n_times + [low for low, _ in flow_thresholds],
+        "threshold_high": [level_high] * n_times + [high for _, high in flow_thresholds],
+    }
+    if seasonal:
+        columns["time"] = SEASONAL_DEMAND_TIME * 2
+    condition = discrete_control.Condition(**columns)
+    state = {"aanvoer": closed_states[0], "afvoer": open_states[0]}
+    truth_state, control_state = zip(*control_logic("flow_demand"), strict=True)
+    data = [
+        discrete_control.Variable(
+            compound_variable_id=[1, 2],
+            listen_node_id=[basin_id, node_id],
+            variable=["level", "flow_rate"],
+            weight=[1.0, -1.0],
+        ),
+        condition,
+        discrete_control.Logic(truth_state=list(truth_state), control_state=[state[i] for i in control_state]),
+    ]
+    reuse = _remove_discrete_control(model, node_id)
+    control_id = _add_replacing_control_node(model, node_id, data, "DiscreteControl", reuse, name)
+    model.node.df.at[control_id, "cyclic_time"] = seasonal
+    condition_df = model.discrete_control.condition.df
+    assert condition_df is not None
+    mark_threshold_update_protected(condition_df, condition_df.node_id == control_id)
+
+
 def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> list[int]:
     """Give the Outlet or Pump at the exit of each flushed area a FlowDemand node with its flushing demand.
 
@@ -1379,11 +1476,12 @@ def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> lis
     demands in series do not add up, see https://github.com/Deltares/Ribasim-NL/issues/1151. Without allocation, the
     demand is the minimum flow rate of the node under any control, which the inlets that hold the level of the area
     supply. The node flushes down to the stop level, its `min_upstream_level` in the control states that close it, see
-    `off_state_mask`, so it cannot empty the area when the inlets fall short. Its other control states must not stop
-    above the stop level: Ribasim stops the demand with the flow, so a drain that holds the level at its
-    `min_upstream_level` would hold back the flushing too. Control in steps on the level of the area, see
-    `set_discrete_level_control`, leaves the level to the inlets. The levels of the node are protected from
-    coupling-level updates, and it gets the function `flushing`.
+    `off_state_mask`, so it cannot empty the area when the inlets fall short. Ribasim stops the demand with the flow,
+    so a drain that holds the level at its `min_upstream_level` above the stop level would hold back the flushing too.
+    Control in steps on the level of the area, see `set_discrete_level_control`, leaves the level to the inlets. A
+    drain on the level of one Basin, which holds it, switches to its closed state when it drains less than the demand,
+    see `_hand_over_to_flushing`. The levels of the node are protected from coupling-level updates, and it gets the
+    function `flushing`.
 
     :return: the node IDs of the FlowDemand nodes, in the order of `demands`
     """
@@ -1405,10 +1503,7 @@ def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> lis
             raise ValueError(f"{node_type} {demand.key} needs a control state that closes it, in which it flushes")
         open_stop = static_df.loc[rows & ~closed, "min_upstream_level"].astype(float).fillna(-math.inf).max()
         if open_stop > demand.stop_level:
-            raise ValueError(
-                f"{node_type} {demand.key} stops draining at {open_stop}, above its flushing stop level "
-                f"{demand.stop_level}, which would hold back the flushing"
-            )
+            _hand_over_to_flushing(model, node_id, demand, open_stop)
         max_flow_rate = static_df.loc[rows, "max_flow_rate"].astype(float).fillna(math.inf)
         if (max_flow_rate < max(demand.summer, demand.winter)).any():
             raise ValueError(f"The flushing demand at {demand.key} exceeds its max_flow_rate {max_flow_rate.min()}")
@@ -2536,20 +2631,22 @@ def remove_duplicate_controls(ribasim_model: ribasim_nl.Model) -> ribasim_nl.Mod
 def _remove_discrete_control(model: Model, node_id: int) -> dict[str, int | None]:
     """Remove the DiscreteControl of `node_id`, which should only control this node.
 
-    :return: the IDs of its node, control link and listen link, to reuse for the control that replaces it, so the IDs
-        of other nodes and links, which are referred to in issues and model viewer links, do not change. They are None
-        without a single DiscreteControl.
+    :return: the IDs of its node, control link and listen link, and the node that listen link comes from, to reuse
+        for the control that replaces it, so the IDs of other nodes and links, which are referred to in issues and
+        model viewer links, do not change. They are None without a single DiscreteControl.
     """
     link_df = model.link.df
     control_links = link_df[(link_df.link_type == "control") & (link_df.to_node_id == node_id)]
     control_ids = control_links["from_node_id"]
-    reuse: dict[str, int | None] = {"node_id": None, "link_id": None, "listen_link_id": None}
+    reuse: dict[str, int | None] = {"node_id": None, "link_id": None, "listen_link_id": None, "listen_node_id": None}
     if len(control_ids) == 1:
-        listen_links = link_df.index[(link_df.link_type == "listen") & (link_df.to_node_id == control_ids.iloc[0])]
+        listen_links = link_df[(link_df.link_type == "listen") & (link_df.to_node_id == control_ids.iloc[0])]
+        single = len(listen_links) == 1
         reuse = {
             "node_id": int(control_ids.iloc[0]),
             "link_id": int(control_links.index[0]),
-            "listen_link_id": int(listen_links[0]) if len(listen_links) == 1 else None,
+            "listen_link_id": int(listen_links.index[0]) if single else None,
+            "listen_node_id": int(listen_links["from_node_id"].iloc[0]) if single else None,
         }
     for control_id in control_ids:
         control_type = model.get_node_type(control_id)
@@ -2608,10 +2705,13 @@ def _add_replacing_control_node(
         node_id=control_id,
         link_id=reuse["link_id"],
     )
-    # The listen link is added with the control link, with a new ID
+    # The listen links are added with the control link, with new IDs. The one from the node that the replaced control
+    # listened to keeps its ID, or else the only one.
     if reuse["listen_link_id"] is not None:
         link_df = model.link.df
-        (listen_link_id,) = link_df.index[(link_df.link_type == "listen") & (link_df.to_node_id == control_id)]
+        listen_links = link_df[(link_df.link_type == "listen") & (link_df.to_node_id == control_id)]
+        same_node = listen_links[listen_links.from_node_id == reuse["listen_node_id"]]
+        (listen_link_id,) = (same_node if len(same_node) == 1 else listen_links).index
         if listen_link_id != reuse["listen_link_id"]:
             model.set_link_id(listen_link_id, reuse["listen_link_id"])
     return control_id
