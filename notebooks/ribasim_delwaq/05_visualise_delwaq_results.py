@@ -8,7 +8,6 @@ from ribasim.delwaq import parse
 
 # %% Configuration
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_FOLDER = "delwaq_all_sources"
 
 # Set this to a copied model's DELWAQ results directory when analysing a run
 # outside the repository. Leave it as None to use the configured model.
@@ -16,7 +15,7 @@ OUTPUT_PATH_OVERRIDE: Path | None = None
 
 delwaq_config = load_delwaq_config(Path(__file__).resolve().parent / "config.toml")
 toml_path = delwaq_config.model_toml
-output_path = OUTPUT_PATH_OVERRIDE or delwaq_config.model_path / OUTPUT_FOLDER
+output_path = OUTPUT_PATH_OVERRIDE or delwaq_config.delwaq_path
 
 if not toml_path.is_file():
     raise FileNotFoundError(f"Configured model TOML does not exist: {toml_path}")

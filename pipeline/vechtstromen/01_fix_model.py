@@ -1031,33 +1031,9 @@ df = pd.concat([read_authority(authority, layer) for layer in ["gemaal", "stuw",
 df = df.set_index("code")
 names = df["naam"]
 
-# set meta_gestuwd in basins
-model.node.df.loc[model.node.df["node_type"] == "Basin", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Outlet", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
-
-# set stuwen als gestuwd
-
-model.node.df.loc[
-    (model.node.df["node_type"] == "Outlet") & model.node.df["meta_object_type"].isin(["stuw"]),
-    "meta_gestuwd",
-] = True
-
-# set bovenstroomse basins als gestuwd
-node_df = model.node.df[model.node.df["meta_gestuwd"] & model.node.df["node_type"].isin(["Outlet", "Pump"])]
-
-upstream_node_ids = [model.upstream_node_id(i) for i in node_df.index]
-basin_node_ids = model.basin.node.df.index.intersection(upstream_node_ids)
-model.node.df.loc[basin_node_ids, "meta_gestuwd"] = True
-
-# set álle benedenstroomse outlets van gestuwde basins als gestuwd (dus ook duikers en andere objecten)
-downstream_node_ids = pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode().to_numpy()
-model.node.df.loc[model.outlet.node.df.index.intersection(downstream_node_ids), "meta_gestuwd"] = True
-
-
 sanitize_node_table(
     model,
-    meta_columns=["meta_code_waterbeheerder", "meta_categorie", "meta_object_type", "meta_gestuwd"],
+    meta_columns=["meta_code_waterbeheerder", "meta_categorie", "meta_object_type"],
     copy_map=[
         {"node_types": ["Outlet", "Pump", "TabulatedRatingCurve"], "columns": {"name": "meta_code_waterbeheerder"}},
         {"node_types": ["Basin", "ManningResistance"], "columns": {"name": ""}},
@@ -1422,35 +1398,14 @@ model.node.df.loc[model.node.df["meta_categorie"].isna(), "meta_categorie"] = "h
 # %%
 model.node.df.loc[model.flow_boundary.node.df.index, "meta_categorie"] = "buitenlandse aanvoer"
 
-# set meta_gestuwd in basins
-model.node.df.loc[model.node.df["node_type"] == "Basin", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Outlet", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
-
-# set stuwen als gestuwd
-
-model.node.df.loc[
-    (model.node.df["node_type"] == "Outlet") & model.node.df["meta_object_type"].isin(["stuw"]),
-    "meta_gestuwd",
-] = True
-
-# set bovenstroomse basins als gestuwd
-node_df = model.node.df[model.node.df["meta_gestuwd"] & model.node.df["node_type"].isin(["Outlet", "Pump"])]
-
-upstream_node_ids = [model.upstream_node_id(i) for i in node_df.index]
-basin_node_ids = model.basin.node.df.index.intersection(upstream_node_ids)
-model.node.df.loc[basin_node_ids, "meta_gestuwd"] = True
-
-# set álle benedenstroomse outlets van gestuwde basins als gestuwd (dus ook duikers en andere objecten)
-downstream_node_ids = pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode().to_numpy()
-model.node.df.loc[model.outlet.node.df.index.intersection(downstream_node_ids), "meta_gestuwd"] = True
+# set meta_gestuwd around the weirs and Pumps, after the edits
+model.set_gestuwd(model.filter_nodes("Outlet").query("meta_object_type == 'stuw'").index)
 
 # %% give the holes that the edits left in the basin areas to a basin
 # the Twentekanaal is part of the model of Rijkswaterstaat
 model.fill_basin_area_holes(areas_gpkg, excluded=twentekanaal_poly)
 
 #  %% write model
-model.basin.area.df.loc[:, ["meta_area"]] = model.basin.area.df.area
 model.use_validation = True
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_fix_model", f"{name}.toml")
 model.write(ribasim_toml)

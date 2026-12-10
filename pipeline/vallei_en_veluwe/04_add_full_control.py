@@ -228,7 +228,6 @@ gemalen_url_by_node_id = {
 set_max_flow_rate(model.outlet.static.df, outlet_max_flow_rate_by_node_id)
 set_max_flow_rate(model.pump.static.df, pump_max_flow_rate_by_node_id)
 set_node_meta_values(model.node.df, gemalen_url_by_node_id, "meta_url")
-set_static_values(model, model.pump.static.df, gemalen_url_by_node_id, "meta_url")
 
 
 # %%

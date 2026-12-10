@@ -10,6 +10,7 @@ import {
   OTHER,
   origin,
   partsTotal,
+  pastJunctions,
   stackLayers,
   tracedWaters,
   visibleLayers,
@@ -267,6 +268,30 @@ test("plain Junctions of a group without a single Basin connect each node upstre
     ["Neerslag", [1.5]],
     [OTHER, [1.5]],
   ]);
+});
+
+test("past Junctions, a connector node is connected to the Basin of their group, also against the links", () => {
+  for (const reversed of [false, true]) {
+    const model = lake(reversed);
+    // Outlet 6 flows into Junction 3, and Pump 5 out of Junction 2, so both reach Basin 1 in the core
+    assert.equal(pastJunctions(model, 3, "downstream"), 1);
+    assert.equal(pastJunctions(model, 2, "upstream"), 1);
+    // A neighbor that is no Junction holds the level itself
+    assert.equal(pastJunctions(model, 8, "upstream"), 8);
+  }
+  // Past a group without a single Basin, the node along the links in the direction
+  const model = graph({ 1: "Basin", 2: "Outlet", 3: "Outlet", 4: "Basin", 5: "Junction", 6: "Junction", 7: "LevelBoundary" }, [
+    [1, 1, 2],
+    [2, 2, 5],
+    [3, 4, 3],
+    [4, 3, 5],
+    [5, 5, 6],
+    [6, 6, 7],
+  ]);
+  assert.equal(pastJunctions(model, 5, "downstream"), 7);
+  assert.equal(pastJunctions(model, 6, "upstream"), 2);
+  // A Junction in the Junction / static table is not removed by the core
+  assert.equal(pastJunctions(graph({ 1: "Junction", 2: "Basin" }, [[1, 1, 2]], [1]), 1, "downstream"), 1);
 });
 
 test("a Junction tree passes on the water of a Junction in the Junction / static table next to it", () => {

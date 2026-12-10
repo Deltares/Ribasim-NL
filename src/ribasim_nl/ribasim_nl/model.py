@@ -106,6 +106,24 @@ def node_properties_to_table(table, node_properties, node_id) -> None:
             node_df.loc[node_id, column] = value
 
 
+def typed_meta_columns(df: pd.DataFrame) -> None:
+    """Make each `meta_` column of booleans a nullable boolean column, in place, so that it is written as booleans.
+
+    SQLite stores a column of mixed Python objects as text, such as booleans with missing values as 'True' and 'False',
+    the latter of which is true as text. An empty string in such a column is a missing value. Other columns keep their
+    values: the level controlled models keep levels as text until they replace "Onbekend streefpeil", and
+    `StaticData.fill_streefpeil_from_downstream_structures` tells an empty code apart from a missing one.
+    """
+    for column in df.columns:
+        values = df[column]
+        if not str(column).startswith("meta_") or not pd.api.types.is_string_dtype(values.dtype):
+            continue
+        values = values.mask(values.eq(""))
+        present = values.dropna()
+        if not present.empty and present.map(lambda value: isinstance(value, bool | np.bool_)).all():
+            df[column] = values.astype("boolean")
+
+
 def set_df_unvalidated(table: Any, df: pd.DataFrame | None) -> None:
     """Assign `df` to a Ribasim table without pandera validation.
 
@@ -258,38 +276,36 @@ class Model(ribasim.Model):
         self.basin.state.df = DataFrame[BasinStateSchema](df)
 
     # methods relying on networkx. Discuss making this all in a subclass of Model
-    def _upstream_nodes(self, node_id, stop_at_inlet: bool = False, stop_at_node_type: str | None = None) -> set[int]:
+    def _upstream_nodes(self, node_id, stop_at_supply: bool = False, stop_at_node_type: str | None = None) -> set[int]:
         # get upstream nodes
         #     return list(nx.traversal.bfs_tree(self.graph, node_id, reverse=True))
         return upstream_nodes(
-            graph=self.graph, node_id=node_id, stop_at_inlet=stop_at_inlet, stop_at_node_type=stop_at_node_type
+            graph=self.graph, node_id=node_id, stop_at_supply=stop_at_supply, stop_at_node_type=stop_at_node_type
         )
 
-    def _downstream_nodes(
-        self, node_id, stop_at_outlet: bool = False, stop_at_node_type: str | None = None
-    ) -> set[int]:
+    def _downstream_nodes(self, node_id, stop_at_drain: bool = False, stop_at_node_type: str | None = None) -> set[int]:
         # get downstream nodes
         return downstream_nodes(
-            graph=self.graph, node_id=node_id, stop_at_outlet=stop_at_outlet, stop_at_node_type=stop_at_node_type
+            graph=self.graph, node_id=node_id, stop_at_drain=stop_at_drain, stop_at_node_type=stop_at_node_type
         )
         # return list(nx.traversal.bfs_tree(self.graph, node_id))
 
     def get_upstream_basins(
-        self, node_id, stop_at_inlet: bool = False, stop_at_node_type: str | None = None
+        self, node_id, stop_at_supply: bool = False, stop_at_node_type: str | None = None
     ) -> GeoDataFrame[BasinAreaSchema]:
         # get upstream basin area
         upstream_node_ids = self._upstream_nodes(
-            node_id, stop_at_inlet=stop_at_inlet, stop_at_node_type=stop_at_node_type
+            node_id, stop_at_supply=stop_at_supply, stop_at_node_type=stop_at_node_type
         )
         assert self.basin.area.df is not None
         return self.basin.area.df[self.basin.area.df.node_id.isin(upstream_node_ids)]
 
     def get_downstream_basins(
-        self, node_id, stop_at_outlet: bool = False, stop_at_node_type: str | None = None
+        self, node_id, stop_at_drain: bool = False, stop_at_node_type: str | None = None
     ) -> GeoDataFrame[BasinAreaSchema]:
         # get upstream basin area
         downstream_node_ids = self._downstream_nodes(
-            node_id, stop_at_outlet=stop_at_outlet, stop_at_node_type=stop_at_node_type
+            node_id, stop_at_drain=stop_at_drain, stop_at_node_type=stop_at_node_type
         )
         assert self.basin.area.df is not None
         return self.basin.area.df[self.basin.area.df.node_id.isin(downstream_node_ids)]
@@ -339,10 +355,17 @@ class Model(ribasim.Model):
         validate_keys(self)
 
     def write(self, filepath: str | PathLike[str], *args: Any, **kwargs: Any) -> Path:
-        """Write the model, after giving the nodes without a key one, if the model has keys, see `ribasim_nl.keys`."""
+        """Write the model, after giving the nodes without a key one, if the model has keys, see `ribasim_nl.keys`.
+
+        The `meta_` columns get one type each, see `typed_meta_columns`.
+        """
         if KEY_COLUMN in self.node.df.columns:
             self.fill_keys()
             self.validate_keys()
+        tables = [self.node, self.link, *(table for node in self._nodes() for table in node._tables())]
+        for table in tables:
+            if table.df is not None:
+                typed_meta_columns(table.df)
         return super().write(filepath, *args, **kwargs)
 
     def find_node_id(self, ds_node_id=None, us_node_id=None, **kwargs) -> int:
@@ -423,6 +446,25 @@ class Model(ribasim.Model):
             raise ValueError(f"Upstream node_type is not a Basin, but {node_type}")
         else:
             return self.basin.profile[downstream_node_id]
+
+    def set_gestuwd(self, weir_ids: Iterable[int]) -> None:
+        """Set the node column `meta_gestuwd` of the Basins, Outlets and Pumps: whether a structure holds their level.
+
+        The Pumps and the Outlets of `weir_ids` are gestuwd, as are the Basins upstream of them, and all Outlets
+        downstream of these Basins, such as culverts.
+        """
+        weir_ids = pd.Index(weir_ids)
+        node_types = self.node.df["node_type"]
+        assert node_types.reindex(weir_ids).eq("Outlet").all(), "Expected Outlets as weirs"
+        links = self.link.df[self.link.df["link_type"] == "flow"]
+        structures = weir_ids.union(node_types.index[node_types == "Pump"])
+        basins = links.loc[links["to_node_id"].isin(structures), "from_node_id"]
+        basins = basins[basins.map(node_types).eq("Basin")]
+        outlets = links.loc[links["from_node_id"].isin(basins), "to_node_id"]
+        outlets = outlets[outlets.map(node_types).eq("Outlet")]
+        index = node_types.index
+        gestuwd = pd.Series(index.isin(structures) | index.isin(basins) | index.isin(outlets), index=index)
+        self.node.df["meta_gestuwd"] = gestuwd.where(node_types.isin(["Basin", "Outlet", "Pump"]))
 
     def filter_nodes(self, node_type: str) -> GeoDataFrame[NodeSchema]:
         """Return the rows of the Node table of one node type.

@@ -1314,8 +1314,6 @@ def snap_to_network(
     if "meta_categorie" in nodes.columns:
         bergend = nodes["meta_categorie"] == "bergend"
         selected = selected[~selected["basin_id"].map(bergend) & ~selected["connector_id"].map(bergend)]
-    if "meta_categorie" in selected.columns:
-        selected = selected[selected["meta_categorie"] != "bergend"]
 
     areas = model.basin.area.df.dissolve(by="node_id")["geometry"]
     waterways = Waterways(hydro_objects, culverts, water)

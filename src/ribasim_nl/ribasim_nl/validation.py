@@ -446,6 +446,92 @@ def _observation_distance_issues(model: "Model") -> list[str]:
     ]
 
 
+# The thresholds of a control on the level of a Basin lie within a few cm of its target level, see
+# `ribasim_nl.control_layout`, apart from the seasons, which `ribasim_nl.seasonal_levels` keeps out of the fixed thresholds
+MAX_SUPPLY_THRESHOLD_OFFSET = 0.1  # m
+
+
+def _coupled_supply_threshold_issues(model: "Model") -> list[str]:
+    """Return connectors into a Basin of another authority whose control listens to it far from its target level.
+
+    A regional model controls a connector at its border on a LevelBoundary with a made-up level. When `koppelen`
+    replaces that boundary with the Basin of the neighbour, the thresholds must follow the target level of that
+    Basin, see `ribasim_nl.coupling_levels`, or the neighbour always looks too low, and the connector supplies it all
+    the time. A connector supplies when its state `aanvoer` has a flow. The fixed thresholds of the seasons are
+    compared, since the target level is fixed. Thresholds that are protected, and connectors that a FlowDemand
+    controls, are left out, as the coupling-level check leaves them.
+    """
+    from ribasim_nl.coupling_level_common import THRESHOLD_UPDATE_PROTECTION_COLUMN, truthy
+    from ribasim_nl.coupling_level_network import first_non_junction
+    from ribasim_nl.flow_paths import Routes
+
+    variable = model.discrete_control.variable.df
+    condition = model.discrete_control.condition.df
+    area = model.basin.area.df
+    node = model.node.df
+    if variable is None or condition is None or area is None or "meta_streefpeil" not in area.columns:
+        return []
+    if "meta_waterbeheerder" not in node.columns:
+        return []
+
+    # the supplying connectors, and the Basin of another authority downstream of each
+    supplying = set()
+    for static in (model.outlet.static.df, model.pump.static.df):
+        if static is not None and "control_state" in static.columns:
+            capacity = static[["flow_rate", "max_flow_rate"]].astype(float).fillna(0.0).max(axis=1)
+            supplying |= set(static.loc[static["control_state"].eq("aanvoer") & (capacity > 0), "node_id"])
+    links = model.link.df
+    control = links[links["link_type"] == "control"]
+    controller_type = control["from_node_id"].map(node["node_type"])
+    flow_demand_controlled = set(control.loc[controller_type == "FlowDemand", "to_node_id"])
+    routes = Routes(model)
+    supplied = set()
+    for control_id, connector_id in zip(
+        control.loc[controller_type == "DiscreteControl", "from_node_id"].tolist(),
+        control.loc[controller_type == "DiscreteControl", "to_node_id"].tolist(),
+        strict=True,
+    ):
+        if connector_id not in supplying or connector_id in flow_demand_controlled:
+            continue
+        downstream_id, _, _ = first_non_junction(routes, connector_id, upstream=False)
+        if downstream_id is None or node.at[downstream_id, "node_type"] != "Basin":
+            continue
+        authority = node.at[downstream_id, "meta_waterbeheerder"]
+        if pd.notna(authority) and authority != node.at[connector_id, "meta_waterbeheerder"]:
+            supplied.add((control_id, downstream_id))
+    if not supplied:
+        return []
+
+    keys = ["node_id", "compound_variable_id"]
+    weight = variable["weight"].astype(float).fillna(1.0)
+    single = variable.groupby(keys)["listen_node_id"].transform("size").eq(1)
+    pairs = pd.Series(list(zip(variable["node_id"], variable["listen_node_id"], strict=True)), index=variable.index)
+    on_supplied = single & variable["variable"].eq("level") & weight.abs().eq(1.0) & pairs.isin(supplied)
+    listened = variable.loc[on_supplied, [*keys, "listen_node_id"]].assign(weight=weight[on_supplied])
+    conditions = condition.merge(listened, on=keys)
+    if THRESHOLD_UPDATE_PROTECTION_COLUMN in conditions.columns:
+        conditions = conditions[~conditions[THRESHOLD_UPDATE_PROTECTION_COLUMN].map(truthy)]
+    if conditions.empty:
+        return []
+
+    thresholds = conditions[["threshold_low", "threshold_high"]].to_numpy(dtype=float)
+    if {"meta_fixed_threshold_low", "meta_fixed_threshold_high"} <= set(conditions.columns):
+        fixed = conditions[["meta_fixed_threshold_low", "meta_fixed_threshold_high"]].to_numpy(dtype=float)
+        thresholds = np.where(np.isnan(fixed), thresholds, fixed)
+    level = thresholds.mean(axis=1) * conditions["weight"].to_numpy()
+    target = area.drop_duplicates("node_id").set_index("node_id")["meta_streefpeil"].astype(float)
+    offset = np.abs(level - conditions["listen_node_id"].map(target).to_numpy(dtype=float))
+    invalid = conditions.loc[offset > MAX_SUPPLY_THRESHOLD_OFFSET]
+    if invalid.empty:
+        return []
+    pairs = sorted(set(zip(invalid["node_id"].tolist(), invalid["listen_node_id"].tolist(), strict=True)))
+    return [
+        "DiscreteControl thresholds on the level of a Basin of another authority that its connector flows into must "
+        f"be within {MAX_SUPPLY_THRESHOLD_OFFSET} m of its target level, see ribasim_nl.coupling_levels; "
+        f"invalid (DiscreteControl, Basin) node IDs: {pairs}"
+    ]
+
+
 def validate_model(model: "Model", layout: bool = True) -> None:
     """Validate Ribasim-NL conventions and report all issues together.
 
@@ -456,6 +542,7 @@ def validate_model(model: "Model", layout: bool = True) -> None:
         *_basin_profile_issues(model),
         *_deep_basin_profile_issues(model),
         *_discrete_control_condition_issues(model),
+        *_coupled_supply_threshold_issues(model),
         *_partially_missing_control_state_issues(model),
         *_inert_control_state_issues(model),
         *_uncontrolled_control_state_issues(model),

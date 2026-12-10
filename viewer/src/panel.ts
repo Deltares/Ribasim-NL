@@ -26,6 +26,7 @@ import {
   nodeFlow,
   OTHER,
   partsTotal,
+  pastJunctions,
   stackLayers,
   tracedWaters,
   visibleLayers,
@@ -37,7 +38,7 @@ import {
   type UsedWaters,
 } from "./fractions.ts";
 import { LevelDiagram, type LevelSeries, type LevelSide } from "./levels.ts";
-import { flowGraph, idLabel, type Network, pastJunctions } from "./network.ts";
+import { flowGraph, idLabel, type Network } from "./network.ts";
 import { fitFacts, loadFits, loadObservedLinks, type Fits } from "./observations.ts";
 import { addSubstances } from "./timebar.ts";
 
@@ -1177,24 +1178,24 @@ export class Panel {
     return typeof constant?.level === "number" ? new Float64Array(steps).fill(constant.level) : null;
   }
 
-  /** The levels on one side of a connector node, looking past Junctions to the Basin behind them. */
+  /** The levels on one side of a connector node, looking past Junctions to the node the core connects it to. */
   private async levelSide(
     neighbor: number | undefined,
     direction: "upstream" | "downstream",
     limit: LevelSeries | null,
   ): Promise<LevelSide> {
-    const nodeId = neighbor === undefined ? undefined : pastJunctions(this.network, neighbor, direction);
+    const nodeId = neighbor === undefined ? undefined : pastJunctions(await this.graph(), neighbor, direction);
     const row = nodeId === undefined ? undefined : this.network.nodeRow.get(nodeId);
-    if (nodeId === undefined || row === undefined) return { name: "none", levels: null, bottom: null, limit };
+    if (nodeId === undefined || row === undefined) return { name: "none", via: null, levels: null, bottom: null, limit };
     const nodeType = this.network.nodeType[row];
-    const via = nodeId === neighbor ? "" : ` (via Junction #${neighbor})`;
     const [levels, profile] = await Promise.all([
       this.levelSeries(nodeType, nodeId),
       nodeType === "Basin" ? this.tableRows(nodeType, "profile", nodeId) : [],
     ]);
     const bottoms = profile.map((r) => r.level).filter((level): level is number => typeof level === "number");
     return {
-      name: `${nodeType} #${nodeId}${via}`,
+      name: `${nodeType} #${nodeId}`,
+      via: nodeId === neighbor ? null : `via Junction #${neighbor}`,
       levels,
       bottom: bottoms.length ? Math.min(...bottoms) : null,
       limit,
@@ -1366,11 +1367,26 @@ export class Panel {
   /** One chart with the flow rate of each link, merged on time. */
   private async linkFlows(links: [number, string][], width: number): Promise<(Node | string)[]> {
     const flow = this.manifest.results!.flow;
+    const base = this.comparison?.base.results?.flow;
     const shown = links.slice(0, MAX_LINK_SERIES);
-    const series = await Promise.all(shown.map(([id]) => readRowsById(flow.by_id, "link_id", id)));
-    const rows = mergeOnTime(series.map((rows, i) => ({ rows, columns: (row) => ({ [shown[i][1]]: row.flow_rate }) })));
-    const chart = timeChart(rows, width);
-    const cumulative = cumulativeChart(rows, width, shown.map(([, label]) => label));
+    // Links are renumbered, so a link in both models can have another id in the base model
+    const baseRows = (id: number) => {
+      const baseId = this.network.baseLinkId.get(id);
+      return base && baseId !== undefined ? readRowsById(base.by_id, "link_id", baseId) : [];
+    };
+    const [series, baseSeries] = await Promise.all([
+      Promise.all(shown.map(([id]) => readRowsById(flow.by_id, "link_id", id))),
+      Promise.all(shown.map(([id]) => baseRows(id))),
+    ]);
+    const rows = mergeOnTime(
+      shown.flatMap(([, label], i) => [
+        { rows: series[i], columns: (row: Row) => ({ [label]: row.flow_rate }) },
+        { rows: baseSeries[i], columns: (row: Row) => ({ [`${label}${BASE}`]: row.flow_rate }) },
+      ]),
+    );
+    const columns = shown.flatMap(([, label]) => [label, `${label}${BASE}`]);
+    const chart = timeChart(rows, width, columns);
+    const cumulative = cumulativeChart(rows, width, columns);
     const notes = links.length > shown.length ? [note(`Showing ${shown.length} of ${links.length} links.`)] : [];
     return chart ? [el("h4", {}, "Flow rate (m³ s⁻¹)"), chart, ...cumulative, ...notes] : ["No results for these links."];
   }

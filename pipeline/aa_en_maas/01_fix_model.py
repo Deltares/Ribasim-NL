@@ -582,17 +582,6 @@ df = df.set_index("code")
 names = df["naam"]
 
 
-# set meta_gestuwd in basins
-model.node.df.loc[model.node.df["node_type"] == "Basin", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Outlet", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
-
-# set stuwen als gestuwd
-model.node.df.loc[
-    (model.node.df["node_type"] == "Outlet") & (model.node.df["meta_object_type"] == "stuw"),
-    "meta_gestuwd",
-] = True
-
 # toevoegen 261HTE, zo goed mogelijk
 df = gpd.read_file(hydamo_gpkg, layer="stuw")
 geometry = df.set_index("code").at["261HTE", "geometry"]
@@ -628,16 +617,8 @@ model.merge_basins(node_id=n("up:116HDW"), to_node_id=n("up:1160240___1"), are_c
 model.merge_basins(node_id=n("up:1160240___1"), to_node_id=n("up:VRKW118"), are_connected=True)
 model.merge_basins(node_id=n("up:VRKW118"), to_node_id=n("up:117BSL"), are_connected=True)
 
-# set bovenstroomse basins als gestuwd
-node_df = model.node.df[model.node.df["meta_gestuwd"] & model.node.df["node_type"].isin(["Outlet", "Pump"])]
-
-upstream_node_ids = [model.upstream_node_id(i) for i in node_df.index]
-basin_node_ids = model.basin.node.df.index.intersection(upstream_node_ids)
-model.node.df.loc[basin_node_ids, "meta_gestuwd"] = True
-
-# set álle benedenstroomse outlets van gestuwde basins als gestuwd (dus ook duikers en andere objecten)
-downstream_node_ids = pd.Index(pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode())
-model.node.df.loc[model.outlet.node.df.index.intersection(downstream_node_ids), "meta_gestuwd"] = True
+# set meta_gestuwd around the weirs and Pumps
+model.set_gestuwd(model.filter_nodes("Outlet").query("meta_object_type == 'stuw'").index)
 
 sanitize_node_table(
     model,

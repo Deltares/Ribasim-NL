@@ -277,28 +277,8 @@ df = df.set_index("code")
 names = df["naam"]
 names.loc["qbw_9638"] = "Hoher Absturz"
 
-# set meta_gestuwd in basins
-model.node.df.loc[model.node.df["node_type"] == "Basin", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Outlet", "meta_gestuwd"] = False
-model.node.df.loc[model.node.df["node_type"] == "Pump", "meta_gestuwd"] = True
-
-# set stuwen als gestuwd
-
-model.node.df.loc[
-    (model.node.df["node_type"] == "Outlet") & model.node.df["meta_object_type"].isin(["stuw"]),
-    "meta_gestuwd",
-] = True
-
-# set bovenstroomse basins als gestuwd
-node_df = model.node.df[model.node.df["meta_gestuwd"] & model.node.df["node_type"].isin(["Outlet", "Pump"])]
-
-upstream_node_ids = [model.upstream_node_id(i) for i in node_df.index]
-basin_node_ids = model.basin.node.df.index.intersection(upstream_node_ids)
-model.node.df.loc[basin_node_ids, "meta_gestuwd"] = True
-
-# set álle benedenstroomse outlets van gestuwde basins als gestuwd (dus ook duikers en andere objecten)
-downstream_node_ids = pd.Series([model.downstream_node_id(i) for i in basin_node_ids]).explode().to_numpy()
-model.node.df.loc[model.outlet.node.df.index.intersection(downstream_node_ids), "meta_gestuwd"] = True
+# set meta_gestuwd around the weirs and Pumps
+model.set_gestuwd(model.filter_nodes("Outlet").query("meta_object_type == 'stuw'").index)
 
 # edits n.a.v. review control (script 4)
 model.reverse_direction_at_node(node_id=n("DR96820021"))  # gebied Schipbeek: dit moet een uitlaat zijn

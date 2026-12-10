@@ -256,7 +256,7 @@ ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_
 ribasim_param.FlowBoundaries_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)
 
 # add outlet
-ribasim_param.add_outlets(ribasim_model, delta_crest_level=0.10)
+ribasim_param.add_outlets(ribasim_model)
 
 ribasim_param.clean_tables(ribasim_model, waterschap)
 ribasim_model.write(paths.model_dir("feedback") / "ribasim.toml")

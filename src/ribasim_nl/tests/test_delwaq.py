@@ -77,6 +77,10 @@ class FakeModel:
         self.toml_path = toml_path
         self.results_path = toml_path.parent / "results"
 
+    @classmethod
+    def read(cls, toml_path: Path) -> "FakeModel":
+        return cls(toml_path)
+
 
 @pytest.fixture
 def run(tmp_path: Path, monkeypatch) -> FakeModel:
@@ -86,7 +90,13 @@ def run(tmp_path: Path, monkeypatch) -> FakeModel:
     write_core(model.results_path / "concentration.nc")
     (tmp_path / "d3d" / "bin").mkdir(parents=True)
     monkeypatch.setattr(delwaq, "Model", FakeModel)
-    monkeypatch.setattr(delwaq, "generate", lambda model, output_path: None)
+
+    def generate(model, output_path):
+        output_path.mkdir()
+        for name in ("delwaq.inp", "ribasim.nc"):
+            (output_path / name).touch()
+
+    monkeypatch.setattr(delwaq, "generate", generate)
     monkeypatch.setattr(delwaq, "run_delwaq", lambda model_dir, d3d_home: None)
 
     def parse(model, output_folder, to_input):
@@ -123,6 +133,23 @@ def test_compute_delwaq_restores_core_concentration(run: FakeModel, tmp_path: Pa
     with pytest.raises(RuntimeError, match="parse failed"):
         delwaq.compute_delwaq(run, d3d_home=tmp_path / "d3d")
     assert [path.name for path in run.results_path.iterdir()] == ["concentration.nc"]
+    assert (run.results_path / "concentration.nc").read_bytes() == before
+
+
+def test_run_and_parse_delwaq_after_generate(run: FakeModel, tmp_path: Path):
+    """The generated input can be run later, as the notebooks do, after changing it."""
+    delwaq_dir = delwaq.generate_delwaq(run, tmp_path / "delwaq_all_sources")
+    assert delwaq_dir == tmp_path / "delwaq_all_sources"
+    (delwaq_dir / "delwaq.inp").write_text("changed by hand")
+    delwaq.run_and_parse_delwaq(run.toml_path, delwaq_dir, d3d_home=tmp_path / "d3d")
+    with xr.open_dataset(run.results_path / "concentration.nc") as ds:
+        assert ds["substance"].to_numpy().tolist() == ["Initial", "Neerslag", "NO3"]
+
+
+def test_run_and_parse_delwaq_needs_generated_input(run: FakeModel, tmp_path: Path):
+    before = (run.results_path / "concentration.nc").read_bytes()
+    with pytest.raises(FileNotFoundError, match="generate the Delwaq input first"):
+        delwaq.run_and_parse_delwaq(run, tmp_path / "delwaq", d3d_home=tmp_path / "d3d")
     assert (run.results_path / "concentration.nc").read_bytes() == before
 
 

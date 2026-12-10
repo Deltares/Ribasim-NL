@@ -432,8 +432,12 @@ def merge_rwzi_model(
     rwzi_model = Model.read(rwzi_model_path)
     logger.info("RWZI model loaded")
 
-    # add meta_categorie = RWZI so we can discriminate between other (buitenlandse aanvoer) boundaries
-    rwzi_model.node.df.loc[rwzi_model.node.df.node_type == "FlowBoundary", "meta_categorie"] = "RWZI"
+    # the RWZIs have meta_categorie RWZI, which tells them from other boundaries, such as buitenlandse aanvoer
+    nodes = rwzi_model.node.df
+    flow_boundaries = nodes["node_type"] == "FlowBoundary"
+    assert "meta_categorie" in nodes and nodes.loc[flow_boundaries, "meta_categorie"].eq("RWZI").all(), (
+        "Expected meta_categorie RWZI for the RWZIs"
+    )
 
     # index rwzi model with nodes >1 higher than of base model
     node_start = base_model.node.df.index.max() + 1
@@ -450,6 +454,8 @@ def merge_rwzi_model(
         coverage_output_path=coverage_output_path,
         max_distance=max_distance,
     )
+    # the authority of the Basin it discharges into, which is that of the model
+    rwzi_coupled_model.node.df = rwzi_coupled_model.node.df.drop(columns="meta_discharge_couple_authority")
 
     logger.info(f"There are {len(unmatched_rwzi_df)} RWZI's not incorporated in this model")
 

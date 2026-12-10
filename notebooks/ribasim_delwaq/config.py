@@ -18,6 +18,11 @@ class DelwaqConfig:
         return self.model_toml.parent
 
     @property
+    def delwaq_path(self) -> Path:
+        """Return the directory of the DELWAQ input and output, next to the model."""
+        return self.model_path / "delwaq_all_sources"
+
+    @property
     def animo_data(self) -> Path:
         """Return the ANIMO data directory."""
         return self.delwaq_data / "ANIMO"

@@ -365,7 +365,6 @@ def FlowBoundaries_to_LevelBoundaries(ribasim_model, default_level=0) -> None:
     links_LB["meta_from_node_type"] = "LevelBoundary"
     links_LB["to_node_id"] = flow_boundary_ids
     links_LB["meta_to_node_type"] = "TabulatedRatingCurve"
-    links_LB["meta_categorie"] = "doorgaand"
 
     # find the geometries, based on the from and to points
     lines_LB = pd.DataFrame()
@@ -399,7 +398,6 @@ def FlowBoundaries_to_LevelBoundaries(ribasim_model, default_level=0) -> None:
             "geometry",
             "meta_from_node_type",
             "meta_to_node_type",
-            "meta_categorie",
         ]
     ]
     new_links = new_links.set_index("link_id")
@@ -423,36 +421,15 @@ def FlowBoundaries_to_LevelBoundaries(ribasim_model, default_level=0) -> None:
     return
 
 
-def add_outlets(ribasim_model, delta_crest_level=0.10) -> None:
-    # TRC_naar_OL = ribasim_model.tabulated_rating_curve.static.df.copy() #aanpassing RB 11 oktober
+def add_outlets(ribasim_model) -> None:
+    """Replace the TabulatedRatingCurves by Outlets, with a row in the static table per link into them."""
     TRC_naar_OL = ribasim_model.tabulated_rating_curve.node.df.copy()
     TRC_naar_OL = TRC_naar_OL.reset_index()  # convert the node_id index to a regular column
     TRC_naar_OL = TRC_naar_OL.drop_duplicates(subset="node_id", keep="first")
     TRC_naar_OL = TRC_naar_OL[["node_id"]]
 
-    # fill the tables for the outlet
-    outlet = pd.DataFrame(columns=["node_id", "control_state", "flow_rate", "min_flow_rate", "max_flow_rate"])
-    outlet["node_id"] = TRC_naar_OL
-    outlet["max_flow_rate"] = 25.0
-
-    # find the min_crest_level
-    # to do so, find the target levels of the (boezem) connected basins. This has to be done by looking within the links
-    target_level = TRC_naar_OL.merge(ribasim_model.link.df, left_on="node_id", right_on="to_node_id", how="left")
-
-    # the basins of which the target_levels should be retrieved, are stored in the column of from_node_id
-    target_level = target_level.merge(
-        ribasim_model.basin.state.df, left_on="from_node_id", right_on="node_id", how="left"
-    )
-
-    # clean the df for clarity. Next, add the levels to the outlet df
-    target_level = target_level[["node_id_x", "level"]]
-    target_level = target_level.rename(columns={"level": "meta_min_crest_level", "node_id_x": "node_id"})
-    target_level = target_level.sort_values(by=["node_id"])
-
-    outlet = target_level.copy(deep=True)
-    outlet["meta_min_crest_level"] -= (
-        delta_crest_level  # the peil of the boezem is allowed to lower with this much before no water will flow through the outlet, to prevent
-    )
+    links_in = TRC_naar_OL.merge(ribasim_model.link.df, left_on="node_id", right_on="to_node_id", how="left")
+    outlet = links_in[["node_id"]].sort_values(by=["node_id"])
     trc_node_df = ribasim_model.tabulated_rating_curve.node.df
     get_outlet_geometries = trc_node_df.loc[trc_node_df.index.isin(outlet.node_id.to_numpy()), ["geometry"]]
     outlet = outlet.merge(get_outlet_geometries.reset_index(), on="node_id")
@@ -462,7 +439,7 @@ def add_outlets(ribasim_model, delta_crest_level=0.10) -> None:
 
     outlet_node = outlet[["node_id", "node_type", "geometry"]]
     outlet_node = outlet_node.set_index("node_id")
-    outlet_static = outlet[["node_id", "flow_rate", "meta_min_crest_level", "meta_categorie"]]
+    outlet_static = outlet[["node_id", "flow_rate", "meta_categorie"]]
 
     # add the outlets to the model
     ribasim_model.node.df.loc[outlet_node.index, "node_type"] = "Outlet"
@@ -850,12 +827,6 @@ def identify_node_meta_categorie(ribasim_model: Model) -> None:
         print(missing_pumps)
         raise ValueError("Some pumps are missing a meta_categorie. Please check the output above.")
 
-    # remove meta_type_verbinding if it exists, as this is no longer relevant and may cause confusion
-    if "meta_type_verbinding" in ribasim_model.outlet.static.df.columns:
-        ribasim_model.outlet.static.df = ribasim_model.outlet.static.df.drop(columns=["meta_type_verbinding"])
-    if "meta_type_verbinding" in ribasim_model.pump.static.df.columns:
-        ribasim_model.pump.static.df = ribasim_model.pump.static.df.drop(columns=["meta_type_verbinding"])
-
 
 def set_aanvoer_flags(
     ribasim_model: Model,
@@ -1145,12 +1116,11 @@ def clean_tables(ribasim_model: Model, waterschap: str) -> None:
 
 
 def update_meta(ribasim_model: Model, waterschap: str) -> Model:
+    """Set the category and authority of the Basin nodes from their initial state.
+
+    The other nodes keep their category, such as the bergend ManningResistance of a storage Basin.
+    """
     assert ribasim_model.basin.state.df is not None
-
-    # add category in the .node table
-    if "meta_categorie" in ribasim_model.node.df.columns:
-        ribasim_model.node.df = ribasim_model.node.df.drop(columns=["meta_categorie"])
-
     categorie = ribasim_model.basin.state.df.set_index("node_id")["meta_categorie"]
     assert categorie.index.is_unique, "A Basin has more than one initial state"
     basin_node = ribasim_model.basin.node.df.copy()
@@ -1179,7 +1149,6 @@ def find_upstream_downstream_target_levels(ribasim_model: Model, node: str) -> N
                 "flow_rate",
                 "min_flow_rate",
                 "max_flow_rate",
-                "meta_min_crest_level",
                 "control_state",
                 "meta_categorie",
             ]
@@ -1197,8 +1166,6 @@ def find_upstream_downstream_target_levels(ribasim_model: Model, node: str) -> N
                 "meta_func_afvoer",
                 "meta_func_aanvoer",
                 "meta_func_circulatie",
-                "meta_type_verbinding",
-                # "meta_categorie",
             ]
         ]  # prevent errors if the function is ran before
     else:

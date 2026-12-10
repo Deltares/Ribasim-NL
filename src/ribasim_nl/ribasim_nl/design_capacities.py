@@ -42,19 +42,19 @@ def _mm_per_day(category: str) -> float:
 # design flow rates in mm/day by node type, see the module docstring
 DRAIN_MM_PER_DAY = {"Pump": _mm_per_day("Afvoergemaal"), "Outlet": _mm_per_day("Uitlaat")}
 SUPPLY_MM_PER_DAY = {"Pump": _mm_per_day("Aanvoergemaal"), "Outlet": _mm_per_day("Inlaat")}
-# `upstream_nodes` stops at inlets and `downstream_nodes` at outlets, while flow_control nodes pass both
-SEARCH_FUNCTION = {"drain": "outlet", "supply": "inlet", "flow_control": ""}
+# `upstream_nodes` stops at supply nodes and `downstream_nodes` at drain nodes, while flow_control nodes pass both
+FUNCTIONS = {"drain", "supply", "flow_control"}
 # connectors without a capacity, that join Basins into one water body
 PASSING_NODE_TYPES = {"Junction", "ManningResistance", "LinearResistance"}
 
 
 def _flow_graph(model: Model, functions: pd.Series) -> nx.DiGraph:
-    """Build the graph of the flow links, with the node type and search function of each node."""
+    """Build the graph of the flow links, with the node type and function of each node."""
     flow_link_df = model.link.df[model.link.df["link_type"] == "flow"]
     graph = nx.from_pandas_edgelist(flow_link_df, "from_node_id", "to_node_id", create_using=nx.DiGraph)
     node_types = model.node.df["node_type"]
     attributes = {
-        node_id: {"node_type": node_types.at[node_id], "function": SEARCH_FUNCTION.get(functions.get(node_id), "")}
+        node_id: {"node_type": node_types.at[node_id], "function": functions.get(node_id, "")}
         for node_id in graph.nodes
     }
     nx.set_node_attributes(graph, attributes)
@@ -89,8 +89,8 @@ def design_capacities(model: Model, function_table: pd.DataFrame, known: pd.Seri
     """
     assert model.basin.area.df is not None
     functions = function_table["function"]
-    unknown = set(functions) - set(SEARCH_FUNCTION)
-    assert not unknown, f"Unknown functions {unknown}, expected {set(SEARCH_FUNCTION)}"
+    unknown = set(functions) - FUNCTIONS
+    assert not unknown, f"Unknown functions {unknown}, expected {FUNCTIONS}"
     assert functions.index.is_unique, "Each node should have one function"
     node_types = model.node.df["node_type"].reindex(functions.index)
     assert node_types.isin(DRAIN_MM_PER_DAY).all(), "Only Pumps and Outlets have a capacity"
@@ -120,9 +120,9 @@ def design_capacities(model: Model, function_table: pd.DataFrame, known: pd.Seri
     rows = []
     for node_id, function in zip(functions.index.astype(int), functions, strict=True):
         drained = drained_area.get(node_id, 0.0)
-        supplied = area(downstream_nodes(graph, node_id, stop_at_outlet=True)) if function != "drain" else 0.0
+        supplied = area(downstream_nodes(graph, node_id, stop_at_drain=True)) if function != "drain" else 0.0
         if function == "supply" and supplied == 0:
-            supplied = area(upstream_nodes(graph, node_id, stop_at_inlet=True))
+            supplied = area(upstream_nodes(graph, node_id, stop_at_supply=True))
         drainage = max(drained, minimum_area.get(node_id, 0.0)) * drain_rate[node_id]
         design = max(drainage, supplied * supply_rate[node_id])
         rows.append((node_id, drained, supplied, design))

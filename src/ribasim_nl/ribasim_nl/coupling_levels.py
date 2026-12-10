@@ -470,7 +470,18 @@ def run_coupling_level_check(
         level_df=tables["levels"],
         tolerance=tolerance,
     )
-    protected_controller_updates = filter_updates_by_authority(protected_controller_updates, apply_authorities)
+    # A connector that supplies a Basin of another authority stops at its target level, for every authority: the
+    # regional model controlled it on a LevelBoundary, whose level means nothing once it is coupled. The other
+    # corrections stay with `apply_authorities`.
+    supply = protected_controller_updates.get("threshold_update_basis", pd.Series(dtype=str)).eq(
+        "coupling_aanvoer_max_downstream_level"
+    )
+    protected_controller_updates = pd.concat(
+        [
+            protected_controller_updates[supply],
+            filter_updates_by_authority(protected_controller_updates[~supply], apply_authorities),
+        ]
+    )
 
     max_downstream_updates = tables["deviations"][
         tables["deviations"].get("max_downstream_level_update_allowed", pd.Series(dtype=bool)).fillna(False)
@@ -479,7 +490,6 @@ def run_coupling_level_check(
         tables["rws_inlet_min_upstream_updates"], apply_authorities
     )
     direct_min_upstream_updates = filter_updates_by_authority(tables["direct_min_upstream_updates"], apply_authorities)
-    max_downstream_updates = filter_updates_by_authority(max_downstream_updates, apply_authorities)
     apply_direct_min_upstream = apply_direct_min_upstream_level or apply_max_downstream_level
     apply_level_changes = apply_rws_inlet_min_upstream or apply_direct_min_upstream or apply_max_downstream_level
 

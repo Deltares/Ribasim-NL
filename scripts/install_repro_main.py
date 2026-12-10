@@ -5,8 +5,14 @@ Run `pixi run install-repro-main` in the main checkout or any worktree. This:
 1. creates a worktree dedicated to the catch-up runs, next to the main checkout, and marks it in its git directory,
    so the service refuses to run in any other checkout. It is set up with `pixi run setup-worktree`, and its
    copy of `.env` is made readable by its owner only;
-2. writes the service, its timer, and a service that shows a desktop notification if it fails, to
-   `~/.config/systemd/user`, and enables the timer.
+2. writes the service, its timer, a service that shows a desktop notification if it fails, and the slice
+   `ribasim-runs.slice` to `~/.config/systemd/user`, and enables the timer.
+
+The slice holds all runs, also those of pull requests that are started with
+`systemd-run --user --slice=ribasim-runs.slice`. Together they may use at most 80% of the memory, with lower CPU
+priority than the rest of the desktop. Beyond 70% the kernel first frees their file cache, and when they run out of
+memory, it kills a run rather than anything else. Pause all runs, for instance to time a benchmark, with
+`systemctl --user freeze ribasim-runs.slice`, and resume them with `systemctl --user thaw ribasim-runs.slice`.
 
 The service runs as the user, without new privileges, and with private file permissions. It runs the code of
 `origin/main`, which only changes through reviewed pull requests, with the credentials of the user: the MinIO key in
@@ -31,6 +37,7 @@ from pathlib import Path
 from repro_main import MARKER, TOKEN_FILE
 
 UNIT = "ribasim-nl-repro-main"
+SLICE = "ribasim-runs.slice"
 UNIT_DIR = Path.home() / ".config/systemd/user"
 
 
@@ -78,6 +85,8 @@ ExecStartPre=/usr/bin/test -f {git_dir / MARKER}
 ExecStartPre={git_exe} fetch --quiet origin main
 ExecStartPre={git_exe} checkout --quiet --force --detach origin/main
 ExecStart={which("pixi")} run repro-main
+Slice={SLICE}
+OOMScoreAdjust=500
 NoNewPrivileges=yes
 UMask=0077
 Nice=10
@@ -110,6 +119,19 @@ ExecStart={which("notify-send")} --urgency=critical "Reproducing Ribasim-NL main
 """
 
 
+def slice_unit() -> str:
+    """The slice that holds all runs, and limits their memory and CPU priority, so they cannot take the desktop down."""
+    return """[Unit]
+Description=Ribasim-NL pipeline runs
+
+[Slice]
+MemoryHigh=70%
+MemoryMax=80%
+CPUWeight=50
+IOWeight=50
+"""
+
+
 def systemctl(*args: str) -> None:
     """Run a systemctl command for the user manager."""
     subprocess.run(["systemctl", "--user", *args], check=True)
@@ -134,6 +156,7 @@ def install(main: Path, worktree: Path, time: str) -> None:
         f"{UNIT}.service": service_unit(worktree, git_dir, path),
         f"{UNIT}.timer": timer_unit(time),
         f"{UNIT}-failed.service": failed_unit(),
+        SLICE: slice_unit(),
     }
     for name, text in units.items():
         (UNIT_DIR / name).write_text(text)
@@ -147,7 +170,7 @@ def install(main: Path, worktree: Path, time: str) -> None:
 def uninstall() -> None:
     """Disable and remove the timer and its services, keeping the worktree."""
     subprocess.run(["systemctl", "--user", "disable", "--now", f"{UNIT}.timer"], check=False)
-    for name in (f"{UNIT}.service", f"{UNIT}.timer", f"{UNIT}-failed.service"):
+    for name in (f"{UNIT}.service", f"{UNIT}.timer", f"{UNIT}-failed.service", SLICE):
         (UNIT_DIR / name).unlink(missing_ok=True)
     systemctl("daemon-reload")
     print("Removed the timer. Remove the worktree with `git worktree remove --force <path>`")

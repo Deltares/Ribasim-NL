@@ -69,4 +69,5 @@ def update_level_boundary_static(
                 level = model.basin.area.df.set_index("node_id").loc[ds_basins]["meta_streefpeil"].max()
             static_df.loc[row.Index, "level"] = level
 
-    model.level_boundary.static.df = DataFrame[LevelBoundaryStaticSchema](static_df)
+    # the code is that of the node
+    model.level_boundary.static.df = DataFrame[LevelBoundaryStaticSchema](static_df.drop(columns=code_column))

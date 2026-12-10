@@ -257,11 +257,10 @@ ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_
 ribasim_param.FlowBoundaries_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)
 
 # add outlet
-ribasim_param.add_outlets(ribasim_model, delta_crest_level=0.10)
+ribasim_param.add_outlets(ribasim_model)
 
-assert ribasim_model.outlet.static.df is not None
-for node in inlaat_structures:
-    ribasim_model.outlet.static.df.loc[ribasim_model.outlet.static.df["node_id"] == node, "meta_func_aanvoer"] = 1
+# the inlets supply, see `ribasim_nl.control.add_function_to_peilbeheerst_node_table`
+ribasim_model.node.df.loc[inlaat_structures, "meta_supply_node"] = True
 
 # update_meta adds meta_categorie to node.df (needed by profiles stage)
 # We don't call full clean_tables here as it strips LB static data for converted Terminal nodes

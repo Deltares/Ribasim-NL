@@ -183,7 +183,7 @@ model.update_node(node_id=n("KIN-A-19160"), node_type="Outlet")  # Uitlaat Nijla
 for node_id in [n("KSL-E-11000"), n("KSL-E-16000")]:
     model.update_node(node_id=node_id, node_type="Outlet")
 for node_id in ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID:
-    model.update_node(node_id=node_id, node_type="Pump", node_properties={"meta_function": "pump"})
+    model.update_node(node_id=node_id, node_type="Pump")
 
 model.outlet.static.df.loc[model.outlet.static.df.node_id.isin(list(EXCLUDE_NODES)), "flow_rate"] = 0.0
 assert model.pump.static.df is not None

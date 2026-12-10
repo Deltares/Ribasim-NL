@@ -10,14 +10,18 @@ Run the scripts in this order:
 2. `ANIMO_to_delwaq/get_basin_polygons.py`
 3. `01_prepare_and_verify_inputs.py`
 4. `02_build_delwaq_model.py`
-5. `03_run_and_analyse_delwaq.py`
+5. `03_generate_delwaq.py`
+6. `04_run_delwaq.py`
 
-`04_visualise_delwaq_results.py` is a template for post-processing the results
+Between the last two you can change the generated DELWAQ input before running
+it, see [Change the DELWAQ input](#change-the-delwaq-input).
+
+`05_visualise_delwaq_results.py` is a template for post-processing the results
 afterwards.
 
 ## DVC stage
 
-The `delwaq` stage of the DVC pipeline in `dvc.yaml` runs these five scripts in
+The `delwaq` stage of the DVC pipeline in `dvc.yaml` runs these six scripts in
 this order, on the run of the coupled model. The reproductions of the pipeline
 run it, since the model viewer shows its concentrations, see `export_webmap`. It
 needs a Delft3D installation, see [D3D_HOME](#d3d_home-environment-variable).
@@ -53,7 +57,8 @@ where it took nearly two hours on a Windows laptop. Its output is 8 GB:
 | `get_basin_polygons.py` | 2 minutes |
 | `01_prepare_and_verify_inputs.py` | 5 minutes |
 | `02_build_delwaq_model.py` | 1 minute |
-| `03_run_and_analyse_delwaq.py` | 14 minutes: 3 for `generate`, 9 for DELWAQ and 1 for `parse` |
+| `03_generate_delwaq.py` | 3 minutes |
+| `04_run_delwaq.py` | 10 minutes: 9 for DELWAQ and 1 for `parse` |
 
 ## Configuration
 
@@ -68,9 +73,9 @@ ANIMO conversion script.
 `02_build_delwaq_model.py` adds the concentrations to those that are in the
 model, so make a new copy before running it again.
 
-### 4. Visualise existing DELWAQ results
+### 5. Visualise existing DELWAQ results
 
-`04_visualise_delwaq_results.py` only reads an existing DELWAQ run. By
+`05_visualise_delwaq_results.py` only reads an existing DELWAQ run. By
 default, it uses the configured model's `delwaq_all_sources` directory. Set
 `OUTPUT_PATH_OVERRIDE` in the script to a copied model's result directory when
 analysing results outside the repository.
@@ -110,17 +115,20 @@ to calculate loads in `kg/ha/year`.
 
 It then writes the updated Ribasim model TOML file.
 
-### 3. Run and analyse DELWAQ
+### 3. Generate the DELWAQ input
 
-`03_run_and_analyse_delwaq.py`:
+`03_generate_delwaq.py` writes the DELWAQ input files with `generate`, in the
+model's `delwaq_all_sources` directory, see
+`ribasim_nl.delwaq.generate_delwaq`.
 
-1. Creates DELWAQ input files with `generate`.
-2. Runs DELWAQ with `run_delwaq`.
-3. Parses the results with `parse`.
+### 4. Run DELWAQ
 
-These steps are combined in `ribasim_nl.delwaq.compute_delwaq`.
+`04_run_delwaq.py` runs DELWAQ with `run_delwaq` on the input in
+`delwaq_all_sources`, and parses the results with `parse`, see
+`ribasim_nl.delwaq.run_and_parse_delwaq`. `ribasim_nl.delwaq.compute_delwaq`
+does steps 3 and 4 in one go.
 
-The output is written below the model's `delwaq_all_sources` directory. The
+The output is written to the same directory. The
 substances that only DELWAQ has, the nutrients, are added to the concentrations
 of the core in `results/concentration.nc`, so the tracers stay those of the
 core, see `ribasim_nl.delwaq.add_delwaq_substances`.
@@ -170,18 +178,21 @@ files created by `generate`. It calls `bin/run_delwaq.bat` on Windows and
 ### D3D_HOME Environment Variable
 
 To run DELWAQ, set `D3D_HOME` in `.env` to the root of the Delft3D
-installation, the directory that holds `bin`.
+installation, the directory that holds `bin`. The
+[Delwaq version](https://ribasim.nl/dev/index.html#sec-delwaq-version) that the
+reproductions use says where to get it.
 
-Example:
-```
-D3D_HOME=c:\Program Files\Deltares\Delft3D FM Suite 2025.02 HMWQ\plugins\DeltaShell.Dimr\kernels\x64
-```
+### Change the DELWAQ input
 
-### Running the simulation
+To try a change to the generated input, such as `delwaq.inp` or the files in
+`include`, run `03_generate_delwaq.py`, change the files in
+`delwaq_all_sources`, and then run `04_run_delwaq.py`. The next
+`03_generate_delwaq.py` overwrites all generated files, and the DVC stage runs
+the input as generated, so a change that should stay goes in the code that
+generates the input.
 
 The DELWAQ simulation is run for the period configured in the generated
-inputs. Any manual changes to generated files can be overwritten when
-`generate` is run again with the same output path.
+input.
 
 ## Parse results and save simulation results
 

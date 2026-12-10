@@ -103,6 +103,9 @@ def upstream_peilgebied_levels(
     return levels.reindex(node_ids).rename("level")
 
 
+# the function of the categories in the defaults sheet, as the node column `meta_function` names it
+SHEET_FUNCTIONS = {"inlet": "supply", "outlet": "drain"}
+
 defaults: dict[str, dict[str, object]] = {
     "Afvoergemaal": {
         "upstream_level_offset": 0.0,

@@ -322,7 +322,7 @@ def create_flow_boundary_nodes(rwzi_gdf, rwzi_flow_data_all, model, starttime, e
                     meta_rwzi_code=rwzi_code,
                     meta_rwzi_beheerder_nr=rwzi_beheerder_nr,
                     meta_rwzi_organisatie=rwzi_organisatie,
-                    meta_bnd_type="rwzi",
+                    meta_categorie="RWZI",
                 ),
                 [
                     flow_boundary.Time(
