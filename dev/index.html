@@ -305,7 +305,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#install-the-environment" id="toc-install-the-environment" class="nav-link" data-scroll-target="#install-the-environment">Install the environment</a></li>
   <li><a href="#get-data" id="toc-get-data" class="nav-link" data-scroll-target="#get-data">Get data</a></li>
   <li><a href="#git-hooks" id="toc-git-hooks" class="nav-link" data-scroll-target="#git-hooks">Git hooks</a></li>
-  <li><a href="#sec-other-settings" id="toc-sec-other-settings" class="nav-link" data-scroll-target="#sec-other-settings">Other settings</a></li>
+  <li><a href="#sec-other-settings" id="toc-sec-other-settings" class="nav-link" data-scroll-target="#sec-other-settings">Other settings</a>
+  <ul class="collapse">
+  <li><a href="#sec-delwaq-version" id="toc-sec-delwaq-version" class="nav-link" data-scroll-target="#sec-delwaq-version">Delwaq version</a></li>
+  </ul></li>
   </ul></li>
   </ul>
 </nav>
@@ -409,7 +412,7 @@ Note
 </tr>
 <tr class="even">
 <td style="text-align: left;"><code>D3D_HOME</code></td>
-<td style="text-align: left;">Root of the Delft3D installation, which holds <code>bin</code>, for the <code>delwaq</code> stage of the reproductions</td>
+<td style="text-align: left;">Root of the Delft3D installation, which holds <code>bin</code>, for the <code>delwaq</code> stage of the reproductions, see <a href="#sec-delwaq-version">Delwaq version</a></td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><code>RIBASIM_NL_CLOUD_PASS</code></td>
@@ -422,8 +425,12 @@ Note
 </tbody>
 </table>
 <p>Values from <code>.env</code> take precedence over environment variables set in your OS or terminal.</p>
+<section id="sec-delwaq-version" class="level3">
+<h3 class="anchored" data-anchor-id="sec-delwaq-version">Delwaq version</h3>
+<p>The reproductions run Delwaq 7.1 of the Delft3D FM release 2027.01, the DIMR set tagged <a href="https://github.com/Deltares/Delft3D/releases/tag/DIMRset_2027.01"><code>DIMRset_2027.01</code></a> (commit <code>c77c3eb1</code>). For Linux, it is <code>dimrset_lnx64_c77c3eb1dde3970919f759cb6e48fbcf60843239.tar.gz</code> of the pinned build <a href="https://dpcbuild.deltares.nl/buildConfiguration/Delft3D_LinuxCollect/8018024"><code>Delft3D_LinuxCollect</code> 8018024</a> on the TeamCity server of Deltares, which needs a Deltares account. Unpack it and set <code>D3D_HOME</code> to its <code>lnx64</code> directory. On Windows, it comes with the D-HYDRO Suite 2027.01, which the default of <code>D3D_HOME</code> points to. Each run records the version it used at the top of <code>delwaq.lst</code>, in <code>data/Rijkswaterstaat/runs/lhm_coupled_delwaq/delwaq_all_sources</code>.</p>
 
 
+</section>
 </section>
 </section>
 
