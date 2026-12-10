@@ -15,12 +15,20 @@ Enter goes to the first option, and the arrow keys choose another; Escape closes
 
 The *Water authority* choice above the layer list shows the nodes and links of one authority, by the `waterbeheercode` their node ids start with, see `ribasim_nl.aquo`.
 It also shows the links to other authorities and the nodes at their other end, such as the regional inlets and outlets of the hws, and the Basin / areas of the shown Basins.
-The choice is kept in the URL, as `#authority=<waterbeheercode>`.
+The map zooms to the chosen authority, and the layer list counts its nodes and links.
+The choice is kept in the URL, as `#authority=<waterbeheercode>`, like the base map, as `#base=<id>`, and the layers that are shown or hidden other than by default, as `#show=` and `#hide=` with their names.
+
+A link to a node or link in the panel and the lists goes to it, and opens the viewer on it in a new tab with Ctrl or the middle button.
+The browser goes back to the feature and the view before it.
+Escape closes the panel.
+*Zoom to* shows a Basin with the nodes it exchanges water with, also through its Junctions, so a lake is shown whole.
 
 The *Basins* choice in the time bar colors the Basins and their Basin / areas by a result.
 The areas of `bergend` Basins stay uncolored, since they overlap those of the `doorgaand` Basins; only their nodes are colored.
 
 The button in the corner of a chart in the panel opens it large.
+The charts over time mark the time of the time bar with a line; click in a chart to show that time on the map.
+The list next to the date sets the speed of playing, in time steps per frame.
 Drag across a chart to zoom in on a time range, in the large chart also a box to zoom in on the values, and double-click to zoom out.
 
 ```{mermaid}

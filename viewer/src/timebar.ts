@@ -30,6 +30,8 @@ const SELECTOR_LABELS: Record<Kind, string> = { flow: "Links", basin: "Basins", 
 const CONCENTRATION = "concentration";
 
 const FRAME_INTERVAL_MS = 150;
+/** The time steps per frame to choose from while playing: a year of days takes 55 seconds at 1× */
+const SPEEDS = [1, 2, 5, 10];
 // Default limits that replace those of the export, by "<kind>/<variable>"; the exported upper limit of the
 // flow rate is the 98th percentile, which makes all larger flows look the same
 const DEFAULT_LIMITS: Record<string, { lower?: number; upper?: number }> = { "flow/flow_rate": { upper: 100 } };
@@ -58,6 +60,8 @@ export class TimeBar {
   private readonly slider: HTMLInputElement;
   private readonly date: HTMLSpanElement;
   private readonly play: HTMLButtonElement;
+  /** The time steps per frame while playing */
+  private stride = 1;
   private readonly legends = {} as Record<Kind, HTMLDivElement>;
   /** Color scale or width limits set by the user, by "<kind>/<variable>" */
   private readonly limits = new Map<string, [number, number]>();
@@ -86,12 +90,16 @@ export class TimeBar {
     const flow = kinds.includes("flow") ? "flow_rate" : null;
     const substance = Object.keys(this.substances)[0] ?? null;
     this.state = { step: 0, basin: null, substance, flow, flowStyle: "width", observation: null, ...initial };
-    this.play = el("button", { className: "play", type: "button", title: "Play" }, "▶");
+    this.play = el("button", { className: "play", type: "button", title: "Play", ariaLabel: "Play" }, "▶");
     this.play.addEventListener("click", () => this.togglePlay());
-    this.slider = el("input", { type: "range", min: "0", max: String(times.length - 1), value: String(this.state.step) });
+    const range = { type: "range", min: "0", max: String(times.length - 1), value: String(this.state.step) };
+    this.slider = el("input", { ...range, ariaLabel: "Time" });
     this.slider.addEventListener("input", () => this.setStep(Number(this.slider.value)));
     this.date = el("span", { className: "date" });
-    const time = el("div", { className: "time" }, this.play, this.slider, this.date);
+    const speed = el("select", { className: "speed", title: "Speed of playing", ariaLabel: "Speed of playing" });
+    speed.append(...SPEEDS.map((stride) => new Option(`${stride}×`, String(stride))));
+    speed.addEventListener("change", () => (this.stride = Number(speed.value)));
+    const time = el("div", { className: "time" }, this.play, this.slider, this.date, speed);
     const variables = el("div", { className: "variables" }, ...kinds.map((kind) => this.selector(kind)));
     parent.append(el("div", { className: "timebar" }, time, variables));
     this.update();
@@ -249,7 +257,10 @@ export class TimeBar {
 
   private update(): void {
     this.slider.value = String(this.state.step);
-    this.date.textContent = this.times[this.state.step].toISOString().slice(0, 10);
+    const date = this.times[this.state.step].toISOString().slice(0, 10);
+    this.date.textContent = date;
+    // Read out as the date, rather than as the number of the time step
+    this.slider.setAttribute("aria-valuetext", date);
   }
 
   async setStep(step: number): Promise<void> {
@@ -261,7 +272,7 @@ export class TimeBar {
   private async togglePlay(): Promise<void> {
     this.playing = !this.playing;
     this.play.textContent = this.playing ? "⏸" : "▶";
-    this.play.title = this.playing ? "Pause" : "Play";
+    this.play.title = this.play.ariaLabel = this.playing ? "Pause" : "Play";
     if (this.playing && this.state.step === this.times.length - 1) await this.setStep(0);
     while (this.playing) {
       const started = performance.now();
@@ -269,7 +280,7 @@ export class TimeBar {
         void this.togglePlay();
         break;
       }
-      await this.setStep(this.state.step + 1);
+      await this.setStep(this.state.step + this.stride);
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, FRAME_INTERVAL_MS - (performance.now() - started))));
     }
   }

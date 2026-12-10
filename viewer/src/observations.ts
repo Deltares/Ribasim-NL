@@ -1,7 +1,7 @@
 import { FIT, FIT_AROUND_ZERO, formatNumber } from "./colors.ts";
 import { loadOnce, readColumns, type ObservationResults, type ResultVariable } from "./data.ts";
 import { el } from "./dom.ts";
-import type { Selection } from "./panel.ts";
+import type { Selection } from "./hash.ts";
 
 /**
  * How well the results fit the measurements of one variable of an Observation node, see
@@ -245,7 +245,7 @@ export class ObservationList {
   private readonly list: HTMLUListElement;
   private shown: { choice: ObservationChoice; entries: ListedObservation[] } | null = null;
 
-  constructor(private readonly go: (selection: Selection) => void) {
+  constructor(private readonly featureLink: (selection: Selection, text: string) => HTMLAnchorElement) {
     this.title = el("summary", {}, "Observations");
     this.summary = el("p", { className: "note" });
     this.order = el("select", { title: "The order of the list" });
@@ -284,11 +284,7 @@ export class ObservationList {
     valued.sort((a, b) => sign * (Observations.score(choice, a.value) - Observations.score(choice, b.value)));
     this.list.replaceChildren(
       ...valued.map(({ id, name, value, color }) => {
-        const link = el("a", { href: "#" }, name ? `${name} #${id}` : `Observation #${id}`);
-        link.addEventListener("click", (event) => {
-          event.preventDefault();
-          this.go({ kind: "node", id });
-        });
+        const link = this.featureLink({ kind: "node", id }, name ? `${name} #${id}` : `Observation #${id}`);
         const swatch = el("span", { className: "swatch" });
         swatch.style.background = color ?? "";
         return el("li", { title: name ?? "" }, swatch, link, ` ${Observations.format(choice, value)}`);
