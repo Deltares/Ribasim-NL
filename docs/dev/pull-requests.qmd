@@ -92,7 +92,7 @@ If it fails, it shows a desktop notification.
 Follow it with `journalctl --user -fu ribasim-nl-repro-main`, start it right away with `systemctl --user start --no-block ribasim-nl-repro-main`, and stop it with `systemctl --user stop ribasim-nl-repro-main`.
 
 It runs in `ribasim-runs.slice`, which keeps all runs together below 80% of the memory, so that several can run at once without the out-of-memory killer taking the desktop.
-Start the runs of pull requests in it too, so they outlive the terminal and are killed first:
+Optionally, start the runs of pull requests on the same workstation in it too, so they outlive the terminal and are killed first:
 
 ```sh
 systemd-run --user --slice=ribasim-runs.slice --unit=ribasim-repro-<name> -p OOMScoreAdjust=500 \
