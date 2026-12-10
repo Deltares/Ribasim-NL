@@ -24,8 +24,8 @@ def observation_run(tmp_path: Path, observed: pd.Series) -> tuple[Path, Path]:
     """The database and results directory of a model with Observations of a Basin level and of an Outlet flow rate.
 
     Basin 1 -> Outlet 2 -> LevelBoundary 3, observed by Observation 4 (flow rate) and 5 (level of Basin 1),
-    and Observation 6 without a link. All measure `observed`; the simulated flow rate of the Outlet equals it, and
-    the level of Basin 1 is 0.5 m higher.
+    and Observation 6 without a link. All measure `observed`, as discharge; the simulated flow rate of the Outlet
+    equals it, and the level of Basin 1 is 0.5 m higher.
     """
     time = observed.index
     model = Model(starttime=time[0], endtime=time[-1], crs="EPSG:28992")
@@ -38,7 +38,7 @@ def observation_run(tmp_path: Path, observed: pd.Series) -> tuple[Path, Path]:
     model.link.add(model.outlet[2], model.level_boundary[3])
     for node_id, name, variable in ((4, "afvoer", "flow_rate"), (5, "peil", "level"), (6, "los", "flow_rate")):
         model.observation.add(
-            Node(node_id, Point(10, 5 * node_id), name=name),
+            Node(node_id, Point(10, 5 * node_id), name=name, meta_aan_af="Afvoer"),
             [observation.Time(time=time, variable=variable, value=observed.to_numpy())],
         )
     model.link.add(model.observation[4], model.outlet[2])

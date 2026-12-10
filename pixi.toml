@@ -105,6 +105,8 @@ viewer = { cmd = "python -m ribasim_nl.webmap_local", depends-on = ["viewer-buil
 viewer-dev = { cmd = "npm run dev", cwd = "viewer", depends-on = ["viewer-install"] }
 # Compare the results of two runs of the coupled model, see `ribasim_nl.run_comparison`
 compare-runs = "python -m ribasim_nl.run_comparison"
+# Compare a run of the coupled model with the LHM at its validation locations, see `ribasim_nl.lhm_comparison`
+compare-lhm = "python -m ribasim_nl.lhm_comparison"
 # Publish the model for the docs viewer, see `ribasim_nl.webmap_publish`: `pixi run publish-webmap [--pr N | --main]`
 publish-webmap = "python -m ribasim_nl.webmap_publish"
 # Delete old data from the DVC remote and the model viewer, see scripts/prune_remote.py: `pixi run prune-remote [--delete]`
