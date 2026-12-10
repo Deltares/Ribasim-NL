@@ -51,6 +51,18 @@ pixi run dvc metrics diff main
 
 The metrics also include the computation time in hours, but it is not checked, since it depends on the machine and its load. The other solver metrics hardly do, so they catch slowdowns more reliably. If a change of the results is intended, change `LIMITS` in the same pull request and explain why.
 
+## Comparison with the LHM
+
+In the LHM, Mozart and the distribution model DM compute the surface water, which Ribasim replaces. `pixi run compare-lhm` repeats the test of the validation of the surface water of LHM 4.1 for a run of the coupled model and for LHM 4.1, on the same measurements, with `ribasim_nl.lhm_comparison`:
+
+```sh
+pixi run compare-lhm --base origin/main > comparison.md
+```
+
+Per validation location it scores the flows per decade: the NSE and the deviation of the total flow, per year and averaged over the years; discharge over the whole year and supply over the summer half year. It writes the fractions of the locations that pass the three tests (NSE above 0.2, NSE above 0.5, and a deviation within 25% for locations above 5 m³/s, 33% for smaller discharges and 50% for smaller supplies), the number of locations at which the run is better than the LHM, and the scores per location. The validation asks for 80%, 60% and 80% of the locations. It reads the run in the working tree, or that of `--head <commit>`, and with `--base <commit>` it also lists the locations that changed since the run of that commit.
+
+The koppeltabel and the series of LHM 4.1 are downloaded from the cloud storage when they are missing; DVC does not track them. Series of LHM 4.3 are not available yet, see `LHM_VERSION`.
+
 ## Completed-model result checks
 
 `Control.run()` exports selected result metrics to `results/output_controle.gpkg`. It defaults to `DYNAMIC_FORCING_METRICS`; use `STATIC_FORCING_METRICS` or `AFVOER_METRICS` for the other established workflows, or pass a custom metric set. Call `Control.validate_result_conditions()` after export to enforce conditions. It logs every violation with its Basin node ID before raising one error, so all failures can be addressed together.
