@@ -1367,11 +1367,26 @@ export class Panel {
   /** One chart with the flow rate of each link, merged on time. */
   private async linkFlows(links: [number, string][], width: number): Promise<(Node | string)[]> {
     const flow = this.manifest.results!.flow;
+    const base = this.comparison?.base.results?.flow;
     const shown = links.slice(0, MAX_LINK_SERIES);
-    const series = await Promise.all(shown.map(([id]) => readRowsById(flow.by_id, "link_id", id)));
-    const rows = mergeOnTime(series.map((rows, i) => ({ rows, columns: (row) => ({ [shown[i][1]]: row.flow_rate }) })));
-    const chart = timeChart(rows, width);
-    const cumulative = cumulativeChart(rows, width, shown.map(([, label]) => label));
+    // Links are renumbered, so a link in both models can have another id in the base model
+    const baseRows = (id: number) => {
+      const baseId = this.network.baseLinkId.get(id);
+      return base && baseId !== undefined ? readRowsById(base.by_id, "link_id", baseId) : [];
+    };
+    const [series, baseSeries] = await Promise.all([
+      Promise.all(shown.map(([id]) => readRowsById(flow.by_id, "link_id", id))),
+      Promise.all(shown.map(([id]) => baseRows(id))),
+    ]);
+    const rows = mergeOnTime(
+      shown.flatMap(([, label], i) => [
+        { rows: series[i], columns: (row: Row) => ({ [label]: row.flow_rate }) },
+        { rows: baseSeries[i], columns: (row: Row) => ({ [`${label}${BASE}`]: row.flow_rate }) },
+      ]),
+    );
+    const columns = shown.flatMap(([, label]) => [label, `${label}${BASE}`]);
+    const chart = timeChart(rows, width, columns);
+    const cumulative = cumulativeChart(rows, width, columns);
     const notes = links.length > shown.length ? [note(`Showing ${shown.length} of ${links.length} links.`)] : [];
     return chart ? [el("h4", {}, "Flow rate (m³ s⁻¹)"), chart, ...cumulative, ...notes] : ["No results for these links."];
   }
