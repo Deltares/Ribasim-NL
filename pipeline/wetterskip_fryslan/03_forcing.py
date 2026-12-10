@@ -5,7 +5,8 @@ from typing import TypedDict
 import pandas as pd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim_nl.control import (
-    set_continuous_level_control,
+    FlushingDemand,
+    add_flushing_demands,
     set_discrete_level_control,
     set_flow_rate,
     set_node_functions,
@@ -225,95 +226,102 @@ appelscha_control_ids = control_link_df.loc[control_link_df.to_node_id.isin(APPE
 assert len(appelscha_control_ids) == len(APPELSCHA_OUTLETS), "Expected one DiscreteControl per Appelscha outlet"
 ribasim_model.node.df.loc[appelscha_control_ids, "name"] = "uitlaat: 9.40/9.38 [m+NAP]"
 
-# Boezem in- and outlets are controlled on the level of the Pikmeer, deeper in the boezem than the Basins next to them,
-# with the relations of the Landelijk Sobek Model (LSM3), see https://github.com/Deltares/Ribasim-NL/issues/878.
+# The boezem in- and outlets let water through in steps of the level of the Pikmeer, deeper in the boezem than the
+# Basins next to them, see https://github.com/Deltares/Ribasim-NL/issues/878.
 # The Pikmeer is far from these structures in the model, so the Basins next to them get safety limits around the
 # streefpeil of -0.52 m NAP, with which inlets do not overfill them and drains do not empty them.
-# The Hooglandgemaal and Woudagemaal pump in steps of their pumps, of the capacity on gemalen.nl. Makkum, Workum and
-# Hindelopen keep their DiscreteControl. The relations are tuned to the measured discharges, see
+# The Hooglandgemaal and Woudagemaal pump in steps of their pumps, of the capacity on gemalen.nl. The steps of the other
+# structures follow the relations of the Landelijk Sobek Model (LSM3), tuned to the measured discharges in
 # https://github.com/Deltares/Ribasim-NL/issues/1060, https://github.com/Deltares/Ribasim-NL/pull/1076 and
-# https://github.com/Deltares/Ribasim-NL/pull/1126.
+# https://github.com/Deltares/Ribasim-NL/pull/1126: each point of a relation holds halfway to the next. The lowest
+# points of the drains at Harlingen and Dokkumer Nieuwe Zijlen, the flushing of the Distributiemodel, are now their
+# flushing demands below. Makkum, Workum and Hindelopen keep their DiscreteControl.
 PIKMEER_BASIN = n("PBH0248142/1")
 
 
-class LevelControlOptions(TypedDict, total=False):
-    """The keyword arguments of `set_continuous_level_control` used here."""
+class LevelLimits(TypedDict, total=False):
+    """The level limits of `set_discrete_level_control` used here."""
 
     min_upstream_level: float
     max_downstream_level: float
 
 
-INLET_LIMIT: LevelControlOptions = {"max_downstream_level": -0.45}
-DRAIN_LIMIT: LevelControlOptions = {"min_upstream_level": -0.60}
-LAUWERSMEER_LIMIT: LevelControlOptions = {"max_downstream_level": -0.60}
-# (node_id, name, [(level [m+NAP], flow_rate [m3/s]), ...], keyword arguments)
-BOEZEM_CONTROLS: tuple[tuple[int, str, list[tuple[float, float]], LevelControlOptions], ...] = (
+INLET_LIMIT: LevelLimits = {"max_downstream_level": -0.45}
+DRAIN_LIMIT: LevelLimits = {"min_upstream_level": -0.60}
+LAUWERSMEER_LIMIT: LevelLimits = {"max_downstream_level": -0.60}
+# (node_id, name, levels [m+NAP] at which the steps switch on, flow rates [m3/s] below and above them, limits)
+BOEZEM_STEPS: tuple[tuple[int, str, list[float], list[float], LevelLimits], ...] = (
     (
         n("loc:174961,539814"),
         "inlaat: Lemmer/Teroelsterkolk",
-        [(-1.0, 46), (-0.54, 46), (-0.525, 23), (-0.52, 0)],
+        [-0.5325, -0.5225],
+        [46.0, 23.0, 0.0],
         INLET_LIMIT,
     ),
-    (
-        n("ow:OAF-F1021392"),
-        "inlaat: Tacozijl",
-        [(-1.0, 40), (-0.56, 40), (-0.54, 30), (-0.53, 23), (-0.52, 0)],
-        INLET_LIMIT,
-    ),
+    (n("ow:OAF-F1021392"), "inlaat: Tacozijl", [-0.55, -0.535, -0.525], [40.0, 30.0, 23.0, 0.0], INLET_LIMIT),
     (
         n("loc:153406,543502"),
         "inlaat: Stavoren",
-        [(-1.0, 33), (-0.65, 33), (-0.61, 22), (-0.58, 11), (-0.56, 5.5), (-0.54, 3), (-0.53, 0)],
+        [-0.63, -0.595, -0.57, -0.55, -0.535],
+        [33.0, 22.0, 11.0, 5.5, 3.0, 0.0],
         INLET_LIMIT,
     ),
-    # The drains below are closed under -0.52 m NAP, so level control takes priority over flushing (doorspoeling).
-    (
-        n("ow:OAF-F1021117"),
-        "uitlaat: Harlingen",
-        [(-1.0, 0), (-0.52, 0), (-0.515, 5.1), (-0.48, 10), (-0.37, 30)],
-        DRAIN_LIMIT,
-    ),
+    (n("ow:OAF-F1021117"), "uitlaat: Harlingen", [-0.4975, -0.425], [0.0, 10.0, 30.0], DRAIN_LIMIT),
     # The stuw drains before the schutsluis, which only takes the peaks
     (
         n("loc:206421,592530"),
         "uitlaat: Dokkumer Nieuwe Zijlen schutsluis",
-        [(-1.0, 0), (-0.54, 0), (-0.53, 0), (-0.51, 0), (-0.48, 0), (-0.44, 40)],
+        [-0.46],
+        [0.0, 40.0],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
     (
         n("loc:206360,592679"),
         "uitlaat: Dokkumer Nieuwe Zijlen stuw",
-        [(-1.0, 0), (-0.53, 0), (-0.52, 5.8), (-0.51, 22), (-0.48, 40), (-0.44, 60)],
+        [-0.515, -0.495, -0.46],
+        [0.0, 22.0, 40.0, 60.0],
         DRAIN_LIMIT | LAUWERSMEER_LIMIT,
     ),
-)
-for node_id, name, points, kwargs in BOEZEM_CONTROLS:
-    levels, flow_rates = zip(*points, strict=True)
-    set_continuous_level_control(
-        ribasim_model, node_id, PIKMEER_BASIN, level=levels, flow_rate=flow_rates, name=name, **kwargs
-    )
-# (node_id, name, levels [m+NAP] at which the steps switch on, flow rates [m3/s] below and above them)
-BOEZEMGEMALEN: tuple[tuple[int, str, list[float], list[float]], ...] = (
     (
         n("loc:153456,543428"),
         "uitlaat: Hooglandgemaal",
         [-0.505, -0.50, -0.49, -0.44],
         [0.0, 30.583, 61.165, 91.75, 122.35],
+        DRAIN_LIMIT,
     ),
     # The Woudagemaal, a steam pumping station, only pumps in emergencies, when the other gemalen fall short, with all
     # its pumps
-    (n("KGM0000014"), "uitlaat: Woudagemaal", [-0.40], [0.0, 66.66]),
+    (n("KGM0000014"), "uitlaat: Woudagemaal", [-0.40], [0.0, 66.66], DRAIN_LIMIT),
 )
-for node_id, name, levels, flow_rates in BOEZEMGEMALEN:
+for node_id, name, levels, flow_rates, limits in BOEZEM_STEPS:
     set_discrete_level_control(
-        ribasim_model,
-        node_id,
-        PIKMEER_BASIN,
-        level=levels,
-        flow_rate=flow_rates,
-        name=name,
-        min_upstream_level=DRAIN_LIMIT["min_upstream_level"],
+        ribasim_model, node_id, PIKMEER_BASIN, level=levels, flow_rate=flow_rates, name=name, **limits
     )
+
+# The net flushing of 10.3 m3/s of the Bestuursovereenkomst regio IJsselmeergebied (2022), in its watervraagtabellen,
+# Bijlage 2, flows out at the exits of the Distributiemodel (DM), all year (links 10551 and 10481 of its lnks.txt).
+# It stops at the safety limit of the drains, so the boezem stays above it when the inlets fall short.
+WATERVRAAGTABELLEN = "Toelichting actualisatie watervraagtabellen IJsselmeergebied (2021)"
+FLUSHING = (
+    FlushingDemand(
+        "ow:OAF-F1021117",
+        summer=4.5,
+        winter=4.5,
+        category="4.2",
+        stop_level=DRAIN_LIMIT["min_upstream_level"],
+        source=f"{WATERVRAAGTABELLEN}, Tabel 4; exit and all year from DM",
+    ),
+    # for the cooling water of the power station at Bergum
+    FlushingDemand(
+        "loc:206360,592679",
+        summer=5.8,
+        winter=5.8,
+        category="4.5",
+        stop_level=DRAIN_LIMIT["min_upstream_level"],
+        source=f"{WATERVRAAGTABELLEN}, Tabel 5; exit and all year from DM",
+    ),
+)
+add_flushing_demands(ribasim_model, FLUSHING)
 
 # The inlets from the IJsselmeer have no name in the source data, see https://github.com/Deltares/Ribasim-NL/issues/1010,
 # nor the drains at the Dokkumer Nieuwe Zijlen added by the feedback, see #824

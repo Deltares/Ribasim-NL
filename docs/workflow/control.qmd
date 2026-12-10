@@ -66,8 +66,8 @@ Its other control states must not stop draining above it, since a drain that hol
 
 Some systems need more than a DiscreteControl node per connector:
 
-- Noorderzijlvest and Wetterskip Fryslân use `set_continuous_level_control` in places.
-- Rijnland uses `set_discrete_level_control`, with control states `stap n`.
+- Noorderzijlvest uses `set_continuous_level_control` at Gaarkeuken.
+- Rijnland and Wetterskip Fryslân use `set_discrete_level_control` for their boezems, with control states `stap n`, on the level of a Basin in the middle of the boezem.
 - Aa en Maas, Limburg and Rijnland also add FlowDemand nodes in their own scripts. In Rijnland, Katwijk flushes at least 1.07 m³/s this way.
 - The main water system has its own control with DiscreteControl, ContinuousControl and FlowDemand nodes, see [Main water system](main-watersystem.qmd#control-and-demands).
 
