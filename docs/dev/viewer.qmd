@@ -21,7 +21,7 @@ The choice is kept in the URL, as `#authority=<waterbeheercode>`, like the base 
 A link to a node or link in the panel and the lists goes to it, and opens the viewer on it in a new tab with Ctrl or the middle button.
 The browser goes back to the feature and the view before it.
 Escape closes the panel.
-*Zoom to* shows a Basin with the nodes it exchanges water with, so a lake is shown whole.
+*Zoom to* shows a Basin with the nodes it exchanges water with, also through its Junctions, so a lake is shown whole.
 
 The *Basins* choice in the time bar colors the Basins and their Basin / areas by a result.
 The areas of `bergend` Basins stay uncolored, since they overlap those of the `doorgaand` Basins; only their nodes are colored.

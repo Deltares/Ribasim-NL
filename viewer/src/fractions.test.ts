@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   basinFlowParts,
+  basinNodes,
   basinFractions,
   flowParts,
   labelFractions,
@@ -63,6 +64,12 @@ function lake(reversed = false): FlowGraph {
     ],
   );
 }
+
+test("the nodes of a Basin are those it exchanges water with, also through its Junctions", () => {
+  assert.deepEqual(basinNodes(lake(), 1).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7]);
+  // A Basin without a tree has only its connector nodes
+  assert.deepEqual(basinNodes(lake(), 9), [9, 5]);
+});
 
 test("the water over a link comes from the node it flows out of, past connector nodes and Junction groups", () => {
   const model = lake();

@@ -46,12 +46,14 @@ import {
   writeHash,
   type Selection,
 } from "./hash.ts";
+import { basinNodes } from "./fractions.ts";
 import { fitPadding, panelCover } from "./layout.ts";
 import { isId } from "./matching.ts";
 import {
   ALWAYS_SHOWN_TYPES,
   idLabel,
   loadNetwork,
+  flowGraph,
   loadSearchIndex,
   type Group,
   type LayerData,
@@ -1413,7 +1415,7 @@ class Viewer {
       const row = network.nodeRow.get(selection.id);
       if (row === undefined) return;
       if (network.nodeType[row] === "Basin") {
-        this.map.fitBounds(this.basinBounds(selection.id, row), { padding: this.fitPadding(), maxZoom: NODE_ZOOM });
+        this.map.fitBounds(this.basinBounds(selection.id), { padding: this.fitPadding(), maxZoom: NODE_ZOOM });
         return;
       }
       // An offset rather than padding, which MapLibre would keep for later moves
@@ -1437,21 +1439,16 @@ class Viewer {
   }
 
   /**
-   * The extent of a Basin: its node, the nodes it exchanges water with, which are along its edge, and its area as far
-   * as the map has read it. So a lake is shown whole, where zooming in on its node would show only water.
+   * The extent of a Basin: that of the nodes along its edge, see `basinNodes`, and of its area as far as the map has
+   * read it. So a lake is shown whole, where zooming in on its node would show only water.
    */
-  private basinBounds(id: number, row: number): maplibregl.LngLatBounds {
+  private basinBounds(id: number): maplibregl.LngLatBounds {
     const { network } = this;
     const bounds = new maplibregl.LngLatBounds();
-    const extend = (nodeRow: number | undefined) => {
+    for (const node of basinNodes(flowGraph(network, new Set()), id)) {
+      const nodeRow = network.nodeRow.get(node);
       if (nodeRow !== undefined) bounds.extend([network.nodeX[nodeRow], network.nodeY[nodeRow]]);
-    };
-    extend(row);
-    network.linkType.forEach((type, link) => {
-      if (type !== "flow") return;
-      if (network.fromNodeId[link] === id) extend(network.nodeRow.get(network.toNodeId[link]));
-      if (network.toNodeId[link] === id) extend(network.nodeRow.get(network.fromNodeId[link]));
-    });
+    }
     if (this.map.getSource(BASIN_AREAS.source)) {
       const filter: maplibregl.FilterSpecification = ["==", ["get", "node_id"], id];
       for (const { geometry } of this.map.querySourceFeatures(BASIN_AREAS.source, { ...BASIN_AREAS, filter })) {

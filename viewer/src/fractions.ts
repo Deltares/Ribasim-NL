@@ -63,6 +63,23 @@ export interface FlowGraph {
  */
 const isPlain = (graph: FlowGraph, node: number) => graph.nodeType(node) === "Junction" && !graph.inStatic(node);
 
+/**
+ * A Basin with the nodes along its edge: the nodes it exchanges water with, also through its Junctions, which are
+ * inside it. Their extent is about that of the Basin.
+ */
+export function basinNodes(graph: Pick<FlowGraph, "nodeType" | "neighbors">, basin: number): number[] {
+  const nodes = new Set([basin]);
+  const walk = [basin];
+  for (let node = walk.pop(); node !== undefined; node = walk.pop()) {
+    for (const { node: neighbor } of graph.neighbors(node)) {
+      if (nodes.has(neighbor)) continue;
+      nodes.add(neighbor);
+      if (graph.nodeType(neighbor) === "Junction") walk.push(neighbor);
+    }
+  }
+  return [...nodes];
+}
+
 /** The Basins and other nodes next to the connected plain Junctions of `start`, walking around `skipLink`. */
 function walkJunctions(graph: FlowGraph, start: number, skipLink?: number): { basins: Set<number>; others: FlowNeighbor[] } {
   const basins = new Set<number>();
