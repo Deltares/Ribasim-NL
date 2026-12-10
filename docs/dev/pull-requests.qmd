@@ -91,6 +91,17 @@ The service resets the worktree to `origin/main` before each run, and refuses to
 If it fails, it shows a desktop notification.
 Follow it with `journalctl --user -fu ribasim-nl-repro-main`, start it right away with `systemctl --user start --no-block ribasim-nl-repro-main`, and stop it with `systemctl --user stop ribasim-nl-repro-main`.
 
+It runs in `ribasim-runs.slice`, which keeps all runs together below 80% of the memory, so that several can run at once without the out-of-memory killer taking the desktop.
+Optionally, start the runs of pull requests on the same workstation in it too, so they outlive the terminal and are killed first:
+
+```sh
+systemd-run --user --slice=ribasim-runs.slice --unit=ribasim-repro-<name> -p OOMScoreAdjust=500 \
+  --working-directory=$PWD --setenv=PATH="$PATH" -p StandardOutput=file:$PWD/repro.log -p StandardError=file:$PWD/repro.log \
+  $(command -v pixi) run repro-local --push
+```
+
+Pause all runs with `systemctl --user freeze ribasim-runs.slice`, for instance to time a benchmark, and resume them with `systemctl --user thaw ribasim-runs.slice`.
+
 The service runs the code of `main` unattended, with your credentials: the MinIO key in `.env`, `gh`, and `claude`.
 It runs without new privileges and creates files that only you can read.
 It only pushes to `repro-main-*` branches and never merges, and it checks that the description it publishes contains no credentials.
