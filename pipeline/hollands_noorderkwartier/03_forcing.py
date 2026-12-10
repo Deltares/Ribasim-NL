@@ -3,7 +3,7 @@
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim import Node
 from ribasim.nodes import level_boundary, manning_resistance, pump
-from ribasim_nl.control import set_flow_rate, set_node_functions
+from ribasim_nl.control import FlushingDemand, add_flushing_demands, set_flow_rate, set_node_functions
 from ribasim_nl.design_capacities import set_design_capacities
 from ribasim_nl.workflow import (
     WaterBoardPaths,
@@ -271,4 +271,21 @@ ribasim_model = complete_parametrization(
 
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
 set_design_capacities(ribasim_model, from_to_node_function_table)
+
+# The Schermerboezem is flushed at Den Helder against the salt of the locks, through the spui and gemaal Helsdeur. The
+# spui drains at low tide, which the daily mean sea level of the model leaves out, so the gemaal flushes. The inlets
+# of the boezem open 5 cm below its streefpeil of -0.50 m NAP, so the flushing stops 10 cm below it, see #1151.
+add_flushing_demands(
+    ribasim_model,
+    [
+        FlushingDemand(
+            key="KGM-Q-29234",  # gemaal Helsdeur
+            summer=7.0,
+            winter=0.0,
+            category="4.2",
+            stop_level=-0.60,
+            source="HHNK, kwantificering en ruimtelijke verdeling posten verdringingsreeks, 2017, p. 31",
+        )
+    ],
+)
 write_and_run_forcing_model(ribasim_model, paths)
