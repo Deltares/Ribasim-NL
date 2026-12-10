@@ -26,6 +26,7 @@ import {
   nodeFlow,
   OTHER,
   partsTotal,
+  pastJunctions,
   stackLayers,
   tracedWaters,
   visibleLayers,
@@ -37,7 +38,7 @@ import {
   type UsedWaters,
 } from "./fractions.ts";
 import { LevelDiagram, type LevelSeries, type LevelSide } from "./levels.ts";
-import { flowGraph, idLabel, type Network, pastJunctions } from "./network.ts";
+import { flowGraph, idLabel, type Network } from "./network.ts";
 import { fitFacts, loadFits, loadObservedLinks, type Fits } from "./observations.ts";
 import { addSubstances } from "./timebar.ts";
 
@@ -1177,24 +1178,24 @@ export class Panel {
     return typeof constant?.level === "number" ? new Float64Array(steps).fill(constant.level) : null;
   }
 
-  /** The levels on one side of a connector node, looking past Junctions to the Basin behind them. */
+  /** The levels on one side of a connector node, looking past Junctions to the node the core connects it to. */
   private async levelSide(
     neighbor: number | undefined,
     direction: "upstream" | "downstream",
     limit: LevelSeries | null,
   ): Promise<LevelSide> {
-    const nodeId = neighbor === undefined ? undefined : pastJunctions(this.network, neighbor, direction);
+    const nodeId = neighbor === undefined ? undefined : pastJunctions(await this.graph(), neighbor, direction);
     const row = nodeId === undefined ? undefined : this.network.nodeRow.get(nodeId);
-    if (nodeId === undefined || row === undefined) return { name: "none", levels: null, bottom: null, limit };
+    if (nodeId === undefined || row === undefined) return { name: "none", via: null, levels: null, bottom: null, limit };
     const nodeType = this.network.nodeType[row];
-    const via = nodeId === neighbor ? "" : ` (via Junction #${neighbor})`;
     const [levels, profile] = await Promise.all([
       this.levelSeries(nodeType, nodeId),
       nodeType === "Basin" ? this.tableRows(nodeType, "profile", nodeId) : [],
     ]);
     const bottoms = profile.map((r) => r.level).filter((level): level is number => typeof level === "number");
     return {
-      name: `${nodeType} #${nodeId}${via}`,
+      name: `${nodeType} #${nodeId}`,
+      via: nodeId === neighbor ? null : `via Junction #${neighbor}`,
       levels,
       bottom: bottoms.length ? Math.min(...bottoms) : null,
       limit,
