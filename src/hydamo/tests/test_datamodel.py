@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import geopandas as gpd
@@ -52,7 +53,7 @@ def test_geopackage_roundtrip(tmp_path):
     assert result["created_date"].iloc[0] == pd.Timestamp("2024-01-02T03:04:05")
     assert result.geometry.equals(source.geometry)
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         column_types = {row[1]: row[2] for row in connection.execute("PRAGMA table_info(stuw)")}
     assert column_types["globalid"] == "TEXT"
     assert column_types["objectid"] == "INTEGER"

@@ -15,6 +15,7 @@ import argparse
 import sqlite3
 import sys
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -85,7 +86,7 @@ def compare_gpkg(ref: Path, cand: Path, rtol: float) -> list[str]:
 
     def tables(path: Path) -> dict[str, pd.DataFrame]:
         # as_uri percent-encodes characters like `?` and `#` that would otherwise end the path
-        with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as con:
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as con:
             names = [
                 r[0]
                 for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")

@@ -99,7 +99,7 @@ OS_grouped = df_obs2.groupby("KRWWatertypeCode").agg(
 )
 
 # %% Calculate IM1 from grouped data
-IM1_grouped = OS_grouped.copy().join(GR_grouped, how="outer", lsuffix="_OS", rsuffix="_GR", on="KRWWatertypeCode")
+IM1_grouped = OS_grouped.merge(GR_grouped, how="outer", left_index=True, right_index=True, suffixes=("_OS", "_GR"))
 IM1_grouped["IM1"] = IM1_grouped["OS_mean"] * (IM1_grouped["GR_mean"] * 0.01)
 
 # %% Print grouped data

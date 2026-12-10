@@ -50,6 +50,12 @@ description = [
 KEY = "key"
 
 
+def sheet_names(xlsx: Path) -> list[str]:
+    """The names of the sheets of a workbook."""
+    with pd.ExcelFile(xlsx, engine="calamine") as workbook:
+        return [str(name) for name in workbook.sheet_names]
+
+
 def read_node_sheet(model: Model, static_data_xlsx: Path, node_type: str) -> pd.DataFrame:
     """Read the sheet of a node type, with the `node_id` of the nodes that its `key` column refers to.
 
@@ -88,7 +94,9 @@ def upstream_peilgebied_levels(
     lines = gpd.GeoSeries(links.loc[node_ids, "geometry"], crs=links.crs)
     assert lines.index.is_unique, f"Nodes with several flow links into them: {lines.index[lines.index.duplicated()]}"
     points = lines.interpolate((lines.length - distance).clip(lower=0))
-    peilgebieden = peilgebieden.reset_index(drop=True)
+    # the peilgebieden may be in RD with NAP heights, EPSG:7415, which has the same horizontal coordinates
+    assert links.crs is not None, "links without CRS"
+    peilgebieden = peilgebieden.to_crs(links.crs).reset_index(drop=True)
     joined = gpd.sjoin(gpd.GeoDataFrame(geometry=points), peilgebieden[["level", "geometry"]], predicate="within")
     first = joined.groupby(level=0)["index_right"].min()
     levels = pd.Series(peilgebieden["level"].to_numpy(dtype=float)[first.to_numpy()], index=first.index)
@@ -442,7 +450,7 @@ class StaticData(BaseModel):
 
         # fix formatting
         wb = load_workbook(self.xlsx_path)
-        for sheet_name in pd.ExcelFile(self.xlsx_path, engine="calamine").sheet_names:
+        for sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
 
             # freeze panes

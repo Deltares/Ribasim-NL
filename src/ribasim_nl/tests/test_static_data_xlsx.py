@@ -1,3 +1,5 @@
+import warnings
+
 import geopandas as gpd
 import numpy as np
 from ribasim import Node
@@ -37,3 +39,9 @@ def test_upstream_peilgebied_levels():
     # outside all peilgebieden
     levels = upstream_peilgebied_levels(model, [2], peilgebieden.iloc[:1], distance=30)
     assert levels.isna().all()
+    # peilgebieden in RD with NAP heights, EPSG:7415, have the same horizontal coordinates, without a CRS mismatch
+    peilgebieden_nap = peilgebieden.set_crs("EPSG:7415", allow_override=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        levels = upstream_peilgebied_levels(model, [2, 4], peilgebieden_nap, distance=30)
+    assert levels.to_dict() == {2: 2.0, 4: 2.0}

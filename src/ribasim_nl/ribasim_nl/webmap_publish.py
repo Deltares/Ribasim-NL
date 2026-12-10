@@ -446,7 +446,8 @@ def publish_main(store: Store, commit: str) -> str:
 
 def check_working_tree() -> str:
     """Assert the `export_webmap` output in the working tree is up to date; return its md5 in `dvc.lock`."""
-    changed = Repo(str(REPO_DIR)).status(targets=[STAGE])
+    with Repo(str(REPO_DIR)) as repo:
+        changed = repo.status(targets=[STAGE])
     assert not changed, f"{STAGE} is not up to date, reproduce it first: {changed}"
     md5 = export_hash(lock_at(None))
     if subprocess.run(

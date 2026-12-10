@@ -93,7 +93,8 @@ def fetch(path: Path, commit: str | None, cache_dir: Path = CACHE_DIR) -> Path:
         print(f"Getting {path} at {commit}", file=sys.stderr)
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(f"{target.name}.partial")
-        DVCFileSystem(str(REPO_DIR), rev=commit).get_file(path.as_posix(), str(partial))
+        with closing(DVCFileSystem(str(REPO_DIR), rev=commit)) as fs:
+            fs.get_file(path.as_posix(), str(partial))
         shutil.move(partial, target)
     return target
 

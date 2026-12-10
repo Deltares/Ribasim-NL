@@ -3,6 +3,7 @@
 import ast
 import shlex
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -17,8 +18,9 @@ PACKAGE = "src/ribasim_nl/ribasim_nl"
 
 
 @pytest.fixture(scope="module")
-def repo() -> Repo:
-    return Repo(str(ROOT))
+def repo() -> Iterator[Repo]:
+    with Repo(str(ROOT)) as repo:
+        yield repo
 
 
 @pytest.fixture(scope="module")

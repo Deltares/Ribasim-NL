@@ -43,7 +43,7 @@ def test_extended_geodataframe_slice():
 
     # Add some data
     egdf["test_col"] = [1, 2, 3, 4, 5]
-    egdf["geometry"] = [Point(i, i) for i in range(5)]
+    egdf.set_geometry([Point(i, i) for i in range(5)], inplace=True)
 
     # Test slicing
     sliced = egdf.iloc[1:3]
@@ -66,7 +66,7 @@ def test_extended_geodataframe_operations():
 
     # Add data
     egdf["value"] = [1, 2, 3]
-    egdf["geometry"] = [Point(i, i) for i in range(3)]
+    egdf.set_geometry([Point(i, i) for i in range(3)], inplace=True)
 
     # Filter operation should preserve type
     filtered = egdf[egdf["value"] > 1]

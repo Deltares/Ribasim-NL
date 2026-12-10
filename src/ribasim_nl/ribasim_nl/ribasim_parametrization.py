@@ -142,7 +142,7 @@ def write_steady_state_regression_models(
         scenario_model.basin.time.filepath = None  # not needed from ribasim v2026.1.3
         set_static_forcing(
             timesteps=2,
-            timestep_size="d",
+            timestep_size="D",
             start_time=starttime,
             forcing_dict={
                 key: convert_mm_day_to_m_sec(value)

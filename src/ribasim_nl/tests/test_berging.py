@@ -125,7 +125,14 @@ def test_vd_gaast_berging_unknown_manning_basin_ids(model, tmp_path):
 
 
 def test_band_index():
-    profile = {"driver": "GTiff", "width": 1, "height": 1, "count": 2, "dtype": "float32"}
+    profile = {
+        "driver": "GTiff",
+        "width": 1,
+        "height": 1,
+        "count": 2,
+        "dtype": "float32",
+        "transform": rasterio.transform.from_origin(0, 1, 1, 1),
+    }
     with rasterio.MemoryFile() as memfile:
         with memfile.open(**profile) as dst:
             dst.descriptions = ("maaiveld", "opp_primair")

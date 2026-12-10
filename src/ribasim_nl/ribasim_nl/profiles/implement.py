@@ -4,6 +4,7 @@ import functools
 import logging
 import typing
 
+import geopandas as gpd
 import pandas as pd
 import pydantic
 import shapely
@@ -360,7 +361,9 @@ def set_basin_profiles(ribasim_model: Model, water_authority: str, **kwargs) -> 
             meta_categorie="bergend",
         )
     )
-    link = pd.concat([sm_link, mf_link], axis=0, ignore_index=True)
+    link = gpd.GeoDataFrame(
+        pd.concat([sm_link, mf_link], axis=0, ignore_index=True), geometry="geometry", crs=ribasim_model.link.df.crs
+    )
     incr_link_id = ribasim_model.link.df.index.max() + 1
     link["link_id"] = link.index + incr_link_id
     link = link.set_index("link_id")
