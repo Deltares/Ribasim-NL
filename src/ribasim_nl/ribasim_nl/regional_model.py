@@ -69,6 +69,17 @@ def read_lhm_budgets(path: Path = LHM_BUDGETS) -> xr.Dataset:
     return budgets.assign_coords(time=time + LHM_DAY_START)
 
 
+def check_basin_meta_categorie(model: Model) -> None:
+    """Raise if not all basins have a meta_categorie."""
+    basin_node_df = model.filter_nodes("Basin")
+    missing_node_ids = basin_node_df.loc[basin_node_df["meta_categorie"].isna()].index.tolist()
+    if missing_node_ids:
+        raise ValueError(
+            "Not all basins have a meta_categorie assigned. "
+            f"Missing meta_categorie for basin node IDs: {missing_node_ids}"
+        )
+
+
 def add_lhm_forcing(
     model: Model,
     output_dir: Path,
@@ -90,6 +101,7 @@ def add_lhm_forcing(
     :param fraction_prefix: prefix of the fractions, the `waterbeheercode` of the authority
     :return: the model with forcing
     """
+    check_basin_meta_categorie(model)
     budgets = read_lhm_budgets()
     offline_budgets = AssignOfflineBudgets(budgets)
     primary_budgets = offline_budgets.primary_budget_keys - {SPRINKLING_BUDGET}
