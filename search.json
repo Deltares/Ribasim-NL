@@ -2003,6 +2003,17 @@
     ]
   },
   {
+    "objectID": "dev/testing.html#comparison-with-the-lhm",
+    "href": "dev/testing.html#comparison-with-the-lhm",
+    "title": "Testing",
+    "section": "Comparison with the LHM",
+    "text": "Comparison with the LHM\nIn the LHM, Mozart and the distribution model DM compute the surface water, which Ribasim replaces. pixi run compare-lhm repeats the test of the validation of the surface water of LHM 4.1 for a run of the coupled model and for LHM 4.1, on the same measurements, with ribasim_nl.lhm_comparison:\npixi run compare-lhm --base origin/main &gt; comparison.md\nPer validation location it scores the flows per decade: the NSE and the deviation of the total flow, per year and averaged over the years; discharge over the whole year and supply over the summer half year. It writes the fractions of the locations that pass the three tests (NSE above 0.2, NSE above 0.5, and a deviation within 25% for locations above 5 m³/s, 33% for smaller discharges and 50% for smaller supplies), the number of locations at which the run is better than the LHM, and the scores per location. The validation asks for 80%, 60% and 80% of the locations. It reads the run in the working tree, or that of --head &lt;commit&gt;, and with --base &lt;commit&gt; it also lists the locations that changed since the run of that commit.\nThe koppeltabel and the series of LHM 4.1 are downloaded from the cloud storage when they are missing; DVC does not track them. Series of LHM 4.3 are not available yet, see LHM_VERSION.",
+    "crumbs": [
+      "Contributing",
+      "Testing"
+    ]
+  },
+  {
     "objectID": "dev/testing.html#completed-model-result-checks",
     "href": "dev/testing.html#completed-model-result-checks",
     "title": "Testing",
