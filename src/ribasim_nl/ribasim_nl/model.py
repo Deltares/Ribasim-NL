@@ -111,8 +111,9 @@ def typed_meta_columns(df: pd.DataFrame) -> None:
     """Give each `meta_` column of a table one type, in place, so that it is written as that type.
 
     SQLite stores a column of mixed Python objects as text, such as booleans with missing values as 'True', and numbers
-    as '1.0'. An empty string is a missing value, a column of booleans becomes a nullable boolean column, and one of
-    numbers, with or without booleans, a float column. Other columns, such as those of text, keep their values.
+    as '1.0'. A column of booleans becomes a nullable boolean column, and one of numbers, with or without booleans, a
+    float column, with empty strings as missing values. Other columns, such as those of text, keep their values, also
+    their empty strings: `StaticData.fill_streefpeil_from_downstream_structures` drops structures without a code.
     """
     for column in df.columns:
         values = df[column]
@@ -126,8 +127,6 @@ def typed_meta_columns(df: pd.DataFrame) -> None:
             df[column] = values.astype("boolean")
         elif not present.empty and (is_bool | is_number).all():
             df[column] = values.astype(float)
-        elif values.isna().sum() > df[column].isna().sum():
-            df[column] = values
 
 
 def set_df_unvalidated(table: Any, df: pd.DataFrame | None) -> None:

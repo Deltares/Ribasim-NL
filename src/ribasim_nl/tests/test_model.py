@@ -360,11 +360,11 @@ def test_imposed_settings(model, tmp_path):
 
 
 def test_typed_meta_columns():
-    """A `meta_` column of booleans or numbers gets that type, and an empty string is a missing value."""
+    """A `meta_` column of booleans or numbers gets that type, with an empty string as a missing value."""
     df = pd.DataFrame(
         {
             "meta_bool": pd.Series([True, None, False], dtype=object),
-            "meta_number": pd.Series([1, True, None], dtype=object),
+            "meta_number": pd.Series([1, True, ""], dtype=object),
             "meta_text": pd.Series(["a", "", None], dtype=object),
             "meta_empty": pd.Series([None, None, None], dtype=object),
             "name": pd.Series(["", "b", None], dtype=object),
@@ -375,8 +375,10 @@ def test_typed_meta_columns():
     assert df["meta_bool"].tolist() == [True, pd.NA, False]
     assert df["meta_number"].dtype == float
     assert df["meta_number"].tolist()[:2] == [1.0, 1.0]
-    assert df["meta_text"].tolist()[0] == "a"
-    assert df["meta_text"].isna().tolist() == [False, True, True]
+    assert df["meta_number"].isna().tolist() == [False, False, True]
+    # text keeps its empty strings, which some steps tell apart from missing values
+    assert df["meta_text"].tolist()[:2] == ["a", ""]
+    assert df["meta_text"].isna().tolist() == [False, False, True]
     assert df["meta_empty"].isna().all()
     # other columns are left as they are
     assert df["name"].tolist()[:2] == ["", "b"]
@@ -392,8 +394,8 @@ def test_write_typed_meta_columns(model, tmp_path):
     nodes = Model.read(tmp_path / "model.toml").node.df
     assert nodes.loc[[1, 3], "meta_gestuwd"].tolist() == [True, False]
     assert nodes["meta_gestuwd"].drop(index=[1, 3]).isna().all()
-    assert nodes.at[1, "meta_code"] == "a"
-    assert nodes["meta_code"].drop(index=1).isna().all()
+    assert nodes.loc[[1, 2], "meta_code"].tolist() == ["a", ""]
+    assert nodes["meta_code"].drop(index=[1, 2]).isna().all()
     static = Model.read(tmp_path / "model.toml").outlet.static.df
     assert static["meta_known_flow_rate"].dtype == float
     assert static["meta_known_flow_rate"].tolist()[:2] == [1.0, 1.0]
