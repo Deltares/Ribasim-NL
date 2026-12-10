@@ -12,7 +12,6 @@ documentation = "https://ribasim.nl/"
 repository = "https://github.com/Deltares/Ribasim-NL"
 
 [dependencies]
-bokeh = ">=3.8"
 contextily = ">=1.6"
 dvc = ">=3.66"
 dvc-s3 = "*"

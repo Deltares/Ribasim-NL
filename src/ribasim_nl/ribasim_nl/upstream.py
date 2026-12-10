@@ -5,16 +5,16 @@ import networkx as nx
 
 
 def upstream_nodes(
-    graph: nx.DiGraph, node_id: int, stop_at_inlet: bool = False, stop_at_node_type: str | None = None
+    graph: nx.DiGraph, node_id: int, stop_at_supply: bool = False, stop_at_node_type: str | None = None
 ) -> set[int]:
     """Efficiently find all upstream nodes in a directed graph starting from a given node,
-    stopping traversal at nodes stopping at the next inlet.
+    stopping traversal at the next supply nodes.
 
     Parameters
     ----------
     - graph (nx.DiGraph): The directed graph.
     - node_id (int): The node to start the search from.
-    - stop_at_inlet (bool): To stop at the next inlet(s)
+    - stop_at_supply (bool): To stop at the next supply node(s), with `function` supply
     - stop_at_node_type (str | None): To stop at a specific node type (e.g., 'Basin', 'LevelBoundary')
 
     Returns
@@ -41,10 +41,10 @@ def upstream_nodes(
                 node_ids.add(predecessor)
 
             # Stop traversal if 'node_type is 'level boundary' or '
-            # Stop traversal if `function` is inlet (and we check on it)
+            # Stop traversal if `function` is supply (and we check on it)
             if (
                 graph.nodes[predecessor].get("node_type") != "LevelBoundary"
-                and not (stop_at_inlet and (graph.nodes[predecessor].get("function") == "inlet"))
+                and not (stop_at_supply and (graph.nodes[predecessor].get("function") == "supply"))
                 and (stop_at_node_type is None or graph.nodes[predecessor].get("node_type") != stop_at_node_type)
             ):
                 queue.append(predecessor)

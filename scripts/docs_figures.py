@@ -506,9 +506,7 @@ def seasonal() -> None:
 
     # the level of a Basin with a clear difference, with a median fit to its levels
     results = xr.open_dataset(run / "results/basin.nc")
-    candidates = areas[(difference >= 0.2) & (difference <= 0.4) & (areas["meta_area_m2"].fillna(0) >= 0)].sort_values(
-        "node_id", kind="stable"
-    )
+    candidates = areas[(difference >= 0.2) & (difference <= 0.4)].sort_values("node_id", kind="stable")
     level = results["level"].sel(node_id=candidates["node_id"].to_numpy()).to_pandas()
     summer = (level.index.month >= 4) & (level.index.month < 10)
     zomer = candidates.set_index("node_id")["meta_streefpeil_zomer"]

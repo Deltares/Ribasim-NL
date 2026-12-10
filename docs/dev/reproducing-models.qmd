@@ -31,7 +31,7 @@ This code is ported to `ribasim_nl.crossings`, together with the scripts that tu
 All tables of the 10 input models are reproduced from the deliveries, but for one pump of Wetterskip Fryslân, and the node IDs of 7 of them, see [below](#the-node-ids).
 Three things are no longer reproduced.
 Crossings that differ only in their location are one node, so Hollands Noorderkwartier, Rijnland, Rivierenland and Wetterskip Fryslân have 2 to 14 nodes fewer.
-The color of a Basin area, `meta_color`, follows from the key of its Basin rather than from the order of the rows.
+Metadata that nothing uses are left out: the color of a Basin area, `meta_color`, the category of a link, and the kind of connection, `meta_type_verbinding`, in the static tables, where it was joined by index, so that it belonged to other nodes.
 And 12 links of Hollands Noorderkwartier to its boezem keep their geometry. HKV meant to give them the geometry of the link into their crossing, but that was assigned by index, so they got none. The feedback step draws their geometry again, so the models after it keep the geometry they had.
 Some links to and from the boezems get another geometry, since they follow shortest paths, of which a few now take another route of the same length or have their vertices in another order, and some nodes and areas differ by less than a centimetre, see [GEOS](#sec-geos).
 

@@ -286,53 +286,33 @@ class Control:
 
         return control_dict
 
-    def water_aanvoer_afvoer_pumps(self, control_dict):
-        """Retrieve the nodes (points) of the wateraan- and afvoer pumps"""
+    def _nodes_by_function(self, node_type: str, functions: set[str]) -> gpd.GeoDataFrame:
+        """Return the nodes of `node_type` with one of `functions` in the node column `meta_function`."""
         _, _, model = self._loaded()
-        assert model.pump.static.df is not None
-        aanvoer_afvoer_pumps = model.pump.static.df.copy(deep=True)
-        aanvoer_afvoer_pumps_nodes = model.pump.node.df.copy(deep=True).reset_index()
-        aanvoer_afvoer_pumps = aanvoer_afvoer_pumps.merge(
-            aanvoer_afvoer_pumps_nodes[["node_id", "geometry"]], on="node_id", how="left"
-        )
+        nodes = model.node.df
+        nodes = nodes[nodes["node_type"] == node_type]
+        selected = nodes.reindex(columns=["meta_function"])["meta_function"].isin(functions)
+        return gpd.GeoDataFrame(nodes.loc[selected].reset_index()[["node_id", "geometry"]], crs="EPSG:28992")
 
-        aanvoer_afvoer_pumps = gpd.GeoDataFrame(
-            aanvoer_afvoer_pumps[["node_id", "meta_func_afvoer", "meta_func_aanvoer", "geometry"]], crs="EPSG:28992"
-        )
-        afvoer_pumps = aanvoer_afvoer_pumps.loc[aanvoer_afvoer_pumps.meta_func_afvoer == 1]
-        aanvoer_pumps = aanvoer_afvoer_pumps.loc[aanvoer_afvoer_pumps.meta_func_aanvoer == 1]
-        AanAfvoer_pumps = aanvoer_afvoer_pumps.loc[
-            (aanvoer_afvoer_pumps.meta_func_aanvoer == 1) & (aanvoer_afvoer_pumps.meta_func_afvoer == 1)
-        ]
-
-        control_dict["afvoer_pumps"] = afvoer_pumps
-        control_dict["aanvoer_pumps"] = aanvoer_pumps
-        control_dict["AanAfvoer_pumps"] = AanAfvoer_pumps
-
+    def water_aanvoer_afvoer_pumps(self, control_dict):
+        """Retrieve the nodes (points) of the pumps that drain, supply, or both"""
+        control_dict["afvoer_pumps"] = self._nodes_by_function("Pump", {"drain", "flow_control", "flushing"})
+        control_dict["aanvoer_pumps"] = self._nodes_by_function("Pump", {"supply", "flow_control"})
+        control_dict["AanAfvoer_pumps"] = self._nodes_by_function("Pump", {"flow_control"})
         return control_dict
 
     def water_aanvoer_outlets(self, control_dict):
-        """Retrieve the nodes (points) of the wateraan outlets"""
-        _, _, model = self._loaded()
-        assert model.outlet.static.df is not None
-        aanvoer_outlets = model.outlet.static.df.copy(deep=True)
-        outlet_nodes = model.outlet.node.df.copy(deep=True).reset_index()
-        aanvoer_outlets = aanvoer_outlets.merge(
-            outlet_nodes[["node_id", "geometry"]], on="node_id", how="left"
-        )  # merge to retrieve the geoms
-        aanvoer_outlets = aanvoer_outlets.loc[
-            aanvoer_outlets.meta_aanvoer == 1
-        ].reset_index()  # only select the aanvoer nodes
-        aanvoer_outlets = gpd.GeoDataFrame(aanvoer_outlets[["node_id", "geometry"]], crs="EPSG:28992")
-        control_dict["aanvoer_outlets"] = aanvoer_outlets
-
+        """Retrieve the nodes (points) of the outlets that supply"""
+        control_dict["aanvoer_outlets"] = self._nodes_by_function("Outlet", {"supply", "flow_control"})
         return control_dict
 
     def mask_basins(self, control_dict):
-        if "meta_gestuwd" in self._basin_node_df().columns:
-            control_dict["mask_afvoer"] = self._basin_node_df()[
-                self._basin_node_df()["meta_gestuwd"] == "False"
-            ].reset_index()[["node_id", "geometry"]]
+        basins = self._basin_node_df()
+        if "meta_gestuwd" in basins.columns:
+            # the Basins known not to be gestuwd
+            gestuwd = basins["meta_gestuwd"]
+            ungestuwd = basins[gestuwd.notna() & ~self._to_bool_series(gestuwd)]
+            control_dict["mask_afvoer"] = ungestuwd.reset_index()[["node_id", "geometry"]]
 
         return control_dict
 

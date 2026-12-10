@@ -1,9 +1,16 @@
 import numpy as np
+import pandas as pd
 import pytest
 from ribasim import Node
-from ribasim.nodes import basin, discrete_control, level_boundary, outlet
-from ribasim_nl.control import set_continuous_level_control, set_discrete_level_control
+from ribasim.nodes import basin, discrete_control, level_boundary, outlet, pump
+from ribasim_nl.control import (
+    _replace_static,
+    add_controllers_to_connector_nodes,
+    set_continuous_level_control,
+    set_discrete_level_control,
+)
 from ribasim_nl.coupling_level_common import LEVEL_UPDATE_PROTECTION_COLUMN, THRESHOLD_UPDATE_PROTECTION_COLUMN
+from ribasim_nl.workflow import LINK_WORKING_COLUMNS, STATIC_WORKING_COLUMNS, drop_working_columns, node_function_table
 from shapely.geometry import MultiPolygon, Point, Polygon
 
 from ribasim_nl import Model
@@ -178,3 +185,49 @@ def test_set_discrete_level_control(model):
 def test_set_discrete_level_control_invalid(model, level, flow_rate, hysteresis):
     with pytest.raises(ValueError):
         set_discrete_level_control(model, 2, listen_node_id=3, level=level, flow_rate=flow_rate, hysteresis=hysteresis)
+
+
+def test_replace_static(model):
+    """New static rows keep the metadata of the first old row, but not the protection of the old levels."""
+    static = model.outlet.static.df
+    static["meta_categorie"] = "hoofdwater"
+    static[LEVEL_UPDATE_PROTECTION_COLUMN] = True
+    _replace_static(model, 4, "Outlet", outlet.Static(control_state=["a", "b"], flow_rate=[1.0, 2.0]))
+    rows = model.outlet.static.df[model.outlet.static.df.node_id == 4]
+    assert rows.flow_rate.tolist() == [1.0, 2.0]
+    assert rows.meta_categorie.tolist() == ["hoofdwater", "hoofdwater"]
+    assert rows[LEVEL_UPDATE_PROTECTION_COLUMN].ne(True).all()
+
+
+def test_drop_working_columns(model):
+    """The working columns of the links and the Outlet and Pump static tables are dropped, other metadata kept."""
+    model.link.df["meta_from_node_type"] = model.link_from_node_type
+    model.link.df["meta_to_node_type"] = model.link_to_node_type
+    model.outlet.static.df["meta_categorie"] = "hoofdwater"
+    model.outlet.static.df["meta_to_node_id"] = 1
+    model.outlet.static.df["meta_aanvoer"] = True
+    drop_working_columns(model)
+    assert not set(LINK_WORKING_COLUMNS) & set(model.link.df.columns)
+    assert not set(STATIC_WORKING_COLUMNS) & set(model.outlet.static.df.columns)
+    assert "meta_categorie" in model.outlet.static.df.columns
+
+
+def test_node_functions(model):
+    """In the level controlled models the function follows from the category, unless a node is a supply node.
+
+    The controllers set the function they apply in the node column `meta_function`. Pump 7 is parallel to Outlet 4.
+    """
+    model.remove_node(6, remove_links=True)
+    model.pump.add(Node(7, Point(3000, -100)), [pump.Static(flow_rate=[1.0])])
+    model.link.add(model.basin[3], model.pump[7])
+    model.link.add(model.pump[7], model.level_boundary[5])
+    categories = {2: "Inlaat buitenwater peilgebied, stuw", 4: "Uitlaat buitenwater peilgebied, afvoer gemaal"}
+    model.outlet.static.df["meta_categorie"] = model.outlet.static.df["node_id"].map(categories)
+    model.pump.static.df["meta_categorie"] = "Uitlaat buitenwater peilgebied, afvoer gemaal"
+    model.node.df.loc[7, "meta_supply_node"] = True
+
+    functions = node_function_table(model)
+    assert functions["function"].to_dict() == {2: "supply", 4: "drain", 7: "supply"}
+    add_controllers_to_connector_nodes(model, functions)
+    assert model.node.df["meta_function"][[2, 4, 7]].tolist() == ["supply", "drain", "supply"]
+    assert pd.isna(model.node.df.at[3, "meta_function"])

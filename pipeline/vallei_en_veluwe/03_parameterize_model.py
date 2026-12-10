@@ -82,8 +82,6 @@ model.outlet.static.df.loc[model.outlet.static.df.node_id == n("KDU-3178"), "met
 
 # %%
 # Write model
-assert model.basin.area.df is not None
-model.basin.area.df.loc[:, "meta_area_m2"] = model.basin.area.df.area
 ribasim_toml = cloud.joinpath(authority, "modellen", f"{authority}_parameterized_model", f"{short_name}.toml")
 sync_min_upstream_levels_with_profile_bottoms(model=model)
 model.write(ribasim_toml)

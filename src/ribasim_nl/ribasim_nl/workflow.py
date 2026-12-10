@@ -5,8 +5,6 @@ water board specific edits. The steps they have in common are defined here.
 """
 
 import warnings
-from collections.abc import Generator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -43,24 +41,19 @@ from ribasim_nl.structure_locations import Crossings, move_to_structures
 # streefpeil used where it is unknown; we need one to create the profiles, Q(h)-relations, and af- and aanslag peil
 UNKNOWN_STREEFPEIL = 0.00012345
 
-# meta columns of the Outlet and Pump static tables that add_controllers_to_connector_nodes doesn't preserve
-OUTLET_META_COLUMNS = [
-    "meta_categorie",
+# working copies of the types, IDs and target levels of the nodes around the links and the Outlets and Pumps, which
+# `drop_working_columns` drops before the layout and the coupling outdate them, and the flags from which the Outlets
+# and Pumps get their function, which is in the node column `meta_function` from then on
+LINK_WORKING_COLUMNS = ["meta_from_node_type", "meta_to_node_type"]
+STATIC_WORKING_COLUMNS = [
     "meta_from_node_id",
     "meta_to_node_id",
     "meta_from_level",
     "meta_to_level",
     "meta_aanvoer",
-]
-PUMP_META_COLUMNS = [
-    "meta_categorie",
     "meta_func_afvoer",
     "meta_func_aanvoer",
     "meta_func_circulatie",
-    "meta_from_node_id",
-    "meta_to_node_id",
-    "meta_from_level",
-    "meta_to_level",
 ]
 
 
@@ -266,26 +259,16 @@ def node_function_table(model: Model) -> gpd.GeoDataFrame:
     return node_functions
 
 
-def add_controllers(
-    model: Model,
-    node_functions: gpd.GeoDataFrame,
-    *,
-    remove_duplicates: bool,
-    method: Literal["merge", "combine_first"] = "merge",
-) -> None:
-    """Add the controllers of `node_functions` to the Outlets and Pumps, keeping their meta columns.
+def add_controllers(model: Model, node_functions: gpd.GeoDataFrame, *, remove_duplicates: bool) -> None:
+    """Add the controllers of `node_functions` to the Outlets and Pumps.
 
     :param model: model
     :param node_functions: table of `node_function_table`
     :param remove_duplicates: remove DiscreteControls that control the same node
-    :param method: how to restore the meta columns, see `preserve_connector_meta`
     """
-    with preserve_connector_meta(model, method=method):
-        add_controllers_to_connector_nodes(
-            model, node_functions, target_level_column="meta_streefpeil", drain_capacity=20
-        )
-        if remove_duplicates:
-            remove_duplicate_controls(model)
+    add_controllers_to_connector_nodes(model, node_functions, target_level_column="meta_streefpeil", drain_capacity=20)
+    if remove_duplicates:
+        remove_duplicate_controls(model)
 
 
 def complete_parametrization(
@@ -333,34 +316,13 @@ def complete_parametrization(
     return model
 
 
-@contextmanager
-def preserve_connector_meta(model: Model, method: Literal["merge", "combine_first"] = "merge") -> Generator[None]:
-    """Restore Outlet and Pump meta columns after adding controllers, which may change or add node_ids.
-
-    With "merge", the meta columns are replaced by their values before the block. With "combine_first",
-    only missing values are filled in.
-    """
-    assert model.outlet.static.df is not None
-    assert model.pump.static.df is not None
-    outlet_meta = model.outlet.static.df[["node_id", *OUTLET_META_COLUMNS]].copy()
-    pump_meta = model.pump.static.df[["node_id", *PUMP_META_COLUMNS]].copy()
-    yield
-    assert model.outlet.static.df is not None
-    assert model.pump.static.df is not None
-    if method == "merge":
-        model.outlet.static.df = model.outlet.static.df.drop(columns=OUTLET_META_COLUMNS).merge(
-            outlet_meta, on="node_id", how="left"
-        )
-        model.pump.static.df = model.pump.static.df.drop(columns=PUMP_META_COLUMNS).merge(
-            pump_meta, on="node_id", how="left"
-        )
-    else:
-        model.outlet.static.df = (
-            model.outlet.static.df.set_index("node_id").combine_first(outlet_meta.set_index("node_id")).reset_index()
-        )
-        model.pump.static.df = (
-            model.pump.static.df.set_index("node_id").combine_first(pump_meta.set_index("node_id")).reset_index()
-        )
+def drop_working_columns(model: Model) -> None:
+    """Drop the working columns of the links and the Outlet and Pump static tables that the model has."""
+    model.link.df = model.link.df.drop(columns=LINK_WORKING_COLUMNS, errors="ignore")
+    for df in (model.outlet.static.df, model.pump.static.df):
+        for column in STATIC_WORKING_COLUMNS:
+            if df is not None and column in df.columns:
+                del df[column]
 
 
 def write_and_run_forcing_model(
@@ -376,6 +338,7 @@ def write_and_run_forcing_model(
     """
     check_basin_meta_categorie(model)
     bound_supply_inflows(model)
+    drop_working_columns(model)
 
     def snap(model: Model) -> Model:
         """Move Pumps and Outlets to their structures, route links along the hydro-objects, and merge them.

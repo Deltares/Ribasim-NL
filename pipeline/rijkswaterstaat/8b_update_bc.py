@@ -133,7 +133,7 @@ model = merge_rwzi_model(
 
 # %% label the water by its origin
 # The two rivers, and the two FlowBoundaries from Belgium, without a flow: the Kanaal van Gent naar Terneuzen and the
-# Schelde. The RWZIs have their label from merge_rwzi_model.
+# Schelde. The RWZIs have their label from the RWZI model.
 model.node.df.loc[lobith_node_id, "meta_categorie"] = "Rijn"
 model.node.df.loc[monsin_node_id, "meta_categorie"] = "Maas"
 model.node.df.loc[[n("loc:44217,358803"), n("loc:75398,374208")], "meta_categorie"] = "buitenlandse aanvoer"

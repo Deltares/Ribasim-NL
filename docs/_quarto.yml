@@ -54,6 +54,7 @@ website:
             - workflow/couple.qmd
             - workflow/hws-plus.qmd
             - workflow/allocation.qmd
+            - workflow/metadata.qmd
     - title: "Contributing"
       contents:
         - dev/index.qmd

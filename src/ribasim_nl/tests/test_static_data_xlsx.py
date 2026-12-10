@@ -2,8 +2,10 @@ import warnings
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 from ribasim import Node
 from ribasim.nodes import basin, outlet
+from ribasim_nl.parametrization.node_table import populate_function_column
 from ribasim_nl.parametrization.static_data_xlsx import upstream_peilgebied_levels
 from shapely.geometry import LineString, Point, box
 
@@ -45,3 +47,21 @@ def test_upstream_peilgebied_levels():
         warnings.simplefilter("error", UserWarning)
         levels = upstream_peilgebied_levels(model, [2, 4], peilgebieden_nap, distance=30)
     assert levels.to_dict() == {2: 2.0, 4: 2.0}
+
+
+def test_populate_function_column(tmp_path):
+    """The function of the category of a node in the defaults sheet, inlet or outlet, is supply or drain."""
+    model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
+    for node_id, key in ((1, "a"), (2, "b"), (3, "c")):
+        model.outlet.add(Node(node_id, Point(node_id, 0), meta_key=key), [outlet.Static(flow_rate=[1.0])])
+    static_data_xlsx = tmp_path / "static_data.xlsx"
+    with pd.ExcelWriter(static_data_xlsx) as writer:
+        pd.DataFrame({"key": ["a", "b"], "categorie": ["Inlaat", "Uitlaat"]}).to_excel(
+            writer, sheet_name="Outlet", index=False
+        )
+        pd.DataFrame({"function": ["inlet", "outlet"]}, index=["Inlaat", "Uitlaat"]).to_excel(
+            writer, sheet_name="defaults"
+        )
+    populate_function_column(model, "Outlet", static_data_xlsx)
+    assert model.node.df["meta_function"][[1, 2]].tolist() == ["supply", "drain"]
+    assert pd.isna(model.node.df.at[3, "meta_function"])

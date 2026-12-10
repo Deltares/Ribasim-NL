@@ -343,7 +343,7 @@ ribasim_param.Terminals_to_LevelBoundaries(ribasim_model=ribasim_model, default_
 ribasim_param.FlowBoundaries_to_LevelBoundaries(ribasim_model=ribasim_model, default_level=default_level)
 
 # add outlet
-ribasim_param.add_outlets(ribasim_model, delta_crest_level=0.10)
+ribasim_param.add_outlets(ribasim_model)
 
 # outlets near Groesbeek drain via Germany into the Ooijpolder, entering it near (193612, 426427)
 # see https://github.com/Deltares/Ribasim-NL/issues/743

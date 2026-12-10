@@ -326,12 +326,12 @@ def set_basin_profiles(ribasim_model: Model, water_authority: str, **kwargs) -> 
         lambda row: shapely.LineString((row["manning_geometry"], row["flowing_geometry"])), axis=1
     )
 
-    # create node table: ManningResistance
+    # create node table: ManningResistance, which is bergend as its Basin, as in the gravity controlled models
     manning_node = basin_node[["manning_id", "manning_geometry"]].reset_index(drop=True)
     manning_node = (
         manning_node.rename(columns={"manning_id": "node_id", "manning_geometry": "geometry"})
         .set_index("node_id")
-        .assign(node_type="ManningResistance")
+        .assign(node_type="ManningResistance", meta_categorie="bergend")
     )
 
     # create static table: ManningResistance
@@ -348,7 +348,6 @@ def set_basin_profiles(ribasim_model: Model, water_authority: str, **kwargs) -> 
             link_type="flow",
             meta_from_node_type="Basin",
             meta_to_node_type="ManningResistance",
-            meta_categorie="bergend",
         )
     )
     mf_link = (
@@ -358,7 +357,6 @@ def set_basin_profiles(ribasim_model: Model, water_authority: str, **kwargs) -> 
             link_type="flow",
             meta_from_node_type="ManningResistance",
             meta_to_node_type="Basin",
-            meta_categorie="bergend",
         )
     )
     link = gpd.GeoDataFrame(

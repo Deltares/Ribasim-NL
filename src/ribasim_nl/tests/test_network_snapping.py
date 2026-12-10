@@ -264,8 +264,8 @@ def test_route_basin_links_detour():
     assert routes == {}
 
 
-def test_snap_to_network():
-    """Basin 1 -> Outlet 3 -> Basin 2, with the Outlet slightly off the network."""
+def two_basins(**outlet_meta: str) -> tuple[Model, gpd.GeoDataFrame]:
+    """Basin 1 -> Outlet 3 -> Basin 2, with the Outlet slightly off the network, and the hydro-objects of that network."""
     model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
     for node_id, (x, y), area in ((1, (50, 20), box(0, -50, 100, 50)), (2, (150, -20), box(100, -50, 200, 50))):
         model.basin.add(
@@ -276,16 +276,21 @@ def test_snap_to_network():
                 basin.Area(geometry=[shapely.MultiPolygon([area])]),
             ],
         )
-    model.outlet.add(Node(3, Point(100, 5)), [outlet.Static(flow_rate=[1.0])])
+    model.outlet.add(Node(3, Point(100, 5), **outlet_meta), [outlet.Static(flow_rate=[1.0])])
     model.link.add(model.basin[1], model.outlet[3])
     model.link.add(model.outlet[3], model.basin[2])
-    # a broken geometry that does not connect its nodes
-    model.link.df.loc[model.link.df.index[1], "geometry"] = LineString([(0, 0), (1, 1)])
     hydro_objects = gpd.GeoDataFrame(
         {"main-route": [True, True]},
         geometry=[LineString([(10, 0), (100, 0)]), LineString([(100, 0), (190, 0)])],
         crs="EPSG:28992",
     )
+    return model, hydro_objects
+
+
+def test_snap_to_network():
+    model, hydro_objects = two_basins()
+    # a broken geometry that does not connect its nodes
+    model.link.df.loc[model.link.df.index[1], "geometry"] = LineString([(0, 0), (1, 1)])
 
     model = snap_to_network(model, hydro_objects)
     nodes = model.node.df
@@ -295,6 +300,13 @@ def test_snap_to_network():
     links = model.link.df.geometry.tolist()
     assert list(links[0].coords) == [(50, 0), (100, 0), (100, 5)]
     assert list(links[1].coords) == [(100, 5), (100, 0), (150, 0)]
+
+
+def test_snap_to_network_bergend():
+    """The links of a bergend node are not routed along the network."""
+    model, hydro_objects = two_basins(meta_categorie="bergend")
+    model = snap_to_network(model, hydro_objects)
+    assert [len(geometry.coords) for geometry in model.link.df.geometry] == [2, 2]
 
 
 def test_snap_to_network_cost():
