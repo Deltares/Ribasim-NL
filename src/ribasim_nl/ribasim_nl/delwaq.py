@@ -1,4 +1,4 @@
-"""Run the full Delwaq pipeline (generate -> run -> parse) for a Ribasim model."""
+"""Run Delwaq for a Ribasim model: generate its input, then run it and parse its results."""
 
 from pathlib import Path
 
@@ -34,9 +34,7 @@ def compute_delwaq(
 ) -> Model:
     """Generate, run and parse a Delwaq model for the given Ribasim model.
 
-    If the core wrote concentrations, the substances that only Delwaq has, like the nutrients of emissions, are
-    added to these, see `add_delwaq_substances`. So the tracers stay those of the core. Otherwise `parse` writes
-    the concentrations of Delwaq to `concentration.nc` in the results.
+    See `generate_delwaq` and `run_and_parse_delwaq`, to change the generated input before running it.
 
     Args:
         model: A loaded `Model` or a path to a Ribasim TOML file.
@@ -50,12 +48,55 @@ def compute_delwaq(
         The `Model` with parsed Delwaq results.
     """
     ribasim_model = model if isinstance(model, Model) else Model.read(model)
+    # Check before generating, which takes minutes for the LHM
     d3d_home = check_d3d_home(d3d_home)
+    delwaq_dir = generate_delwaq(ribasim_model, output_path)
+    return run_and_parse_delwaq(ribasim_model, delwaq_dir, d3d_home, to_input)
 
+
+def generate_delwaq(model: Model | Path | str, output_path: Path | None = None) -> Path:
+    """Write the Delwaq input for the given Ribasim model, and return its directory.
+
+    Args:
+        model: A loaded `Model` or a path to a Ribasim TOML file.
+        output_path: Directory for the Delwaq input. Defaults to `delwaq` next to the model TOML.
+    """
+    ribasim_model = model if isinstance(model, Model) else Model.read(model)
     delwaq_dir = (output_path or ribasim_model.toml_path.with_name("delwaq")).absolute()
-
     print(f"generate DELWAQ model in {delwaq_dir}")
     generate(ribasim_model, output_path=delwaq_dir)
+    return delwaq_dir
+
+
+def run_and_parse_delwaq(
+    model: Model | Path | str,
+    delwaq_dir: Path,
+    d3d_home: Path | None = None,
+    to_input: bool = False,
+) -> Model:
+    """Run the Delwaq input that `generate_delwaq` wrote, possibly changed since, and parse its results.
+
+    If the core wrote concentrations, the substances that only Delwaq has, like the nutrients of emissions, are
+    added to these, see `add_delwaq_substances`. So the tracers stay those of the core. Otherwise `parse` writes
+    the concentrations of Delwaq to `concentration.nc` in the results.
+
+    Args:
+        model: The `Model` that the input was generated for, or a path to its TOML file.
+        delwaq_dir: Directory with the Delwaq input.
+        d3d_home: Root of the Delft3D installation, which holds `bin/run_delwaq.sh` or `bin/run_delwaq.bat`.
+            Defaults to `settings.d3d_home`, the `D3D_HOME` setting.
+        to_input: Whether to write the parsed results back as model input.
+
+    Returns
+    -------
+        The `Model` with parsed Delwaq results.
+    """
+    ribasim_model = model if isinstance(model, Model) else Model.read(model)
+    d3d_home = check_d3d_home(d3d_home)
+    delwaq_dir = delwaq_dir.absolute()
+    for name in ("delwaq.inp", "ribasim.nc"):
+        if not (delwaq_dir / name).is_file():
+            raise FileNotFoundError(f"No {name} in {delwaq_dir}, generate the Delwaq input first")
 
     run_delwaq(model_dir=delwaq_dir, d3d_home=d3d_home)
 

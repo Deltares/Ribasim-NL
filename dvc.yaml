@@ -1585,12 +1585,14 @@ stages:
       - pixi run python notebooks/ribasim_delwaq/ANIMO_to_delwaq/get_basin_polygons.py
       - pixi run python-headless notebooks/ribasim_delwaq/01_prepare_and_verify_inputs.py
       - pixi run python notebooks/ribasim_delwaq/02_build_delwaq_model.py
-      - pixi run python notebooks/ribasim_delwaq/03_run_and_analyse_delwaq.py
+      - pixi run python notebooks/ribasim_delwaq/03_generate_delwaq.py
+      - pixi run python notebooks/ribasim_delwaq/04_run_delwaq.py
     deps:
       - notebooks/ribasim_delwaq/00_copy_lhm_run.py
       - notebooks/ribasim_delwaq/01_prepare_and_verify_inputs.py
       - notebooks/ribasim_delwaq/02_build_delwaq_model.py
-      - notebooks/ribasim_delwaq/03_run_and_analyse_delwaq.py
+      - notebooks/ribasim_delwaq/03_generate_delwaq.py
+      - notebooks/ribasim_delwaq/04_run_delwaq.py
       - notebooks/ribasim_delwaq/config.py
       - notebooks/ribasim_delwaq/config.toml
       - notebooks/ribasim_delwaq/scripts
