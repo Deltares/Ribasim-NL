@@ -1,6 +1,5 @@
 # %%
 import inspect
-import numbers
 from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from os import PathLike
@@ -108,12 +107,12 @@ def node_properties_to_table(table, node_properties, node_id) -> None:
 
 
 def typed_meta_columns(df: pd.DataFrame) -> None:
-    """Give each `meta_` column of a table one type, in place, so that it is written as that type.
+    """Make each `meta_` column of booleans a nullable boolean column, in place, so that it is written as booleans.
 
-    SQLite stores a column of mixed Python objects as text, such as booleans with missing values as 'True', and numbers
-    as '1.0'. A column of booleans becomes a nullable boolean column, and one of numbers, with or without booleans, a
-    float column, with empty strings as missing values. Other columns, such as those of text, keep their values, also
-    their empty strings: `StaticData.fill_streefpeil_from_downstream_structures` drops structures without a code.
+    SQLite stores a column of mixed Python objects as text, such as booleans with missing values as 'True' and 'False',
+    the latter of which is true as text. An empty string in such a column is a missing value. Other columns keep their
+    values: the level controlled models keep levels as text until they replace "Onbekend streefpeil", and
+    `StaticData.fill_streefpeil_from_downstream_structures` tells an empty code apart from a missing one.
     """
     for column in df.columns:
         values = df[column]
@@ -121,12 +120,8 @@ def typed_meta_columns(df: pd.DataFrame) -> None:
             continue
         values = values.mask(values.eq(""))
         present = values.dropna()
-        is_bool = present.map(lambda value: isinstance(value, bool | np.bool_))
-        is_number = present.map(lambda value: isinstance(value, numbers.Real))
-        if not present.empty and is_bool.all():
+        if not present.empty and present.map(lambda value: isinstance(value, bool | np.bool_)).all():
             df[column] = values.astype("boolean")
-        elif not present.empty and (is_bool | is_number).all():
-            df[column] = values.astype(float)
 
 
 def set_df_unvalidated(table: Any, df: pd.DataFrame | None) -> None:

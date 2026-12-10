@@ -3,7 +3,7 @@ title: "Metadata"
 ---
 
 Columns whose name starts with `meta_` hold metadata: the Ribasim core ignores them, while the pipeline, the [viewer](../dev/viewer.qmd) and users read them.
-`Model.write` gives each column of booleans or numbers one type, with an empty string as a missing value. Columns of text keep their empty strings.
+`Model.write` writes the columns of booleans as booleans, with an empty string as a missing value, since `"False"` is true as text. Other columns keep their values.
 The working columns of the level controlled models, with the types, IDs and levels of the nodes around a link, Outlet or Pump, are dropped once the forcing is added, as the layout and the coupling would outdate them.
 So are the flags in the static tables from which the function of an Outlet or Pump follows, such as `meta_func_aanvoer`: from then on the function is `meta_function`.
 

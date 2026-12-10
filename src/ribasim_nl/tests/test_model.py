@@ -360,11 +360,11 @@ def test_imposed_settings(model, tmp_path):
 
 
 def test_typed_meta_columns():
-    """A `meta_` column of booleans or numbers gets that type, with an empty string as a missing value."""
+    """A `meta_` column of booleans gets that type, with an empty string as a missing value; others stay as they are."""
     df = pd.DataFrame(
         {
-            "meta_bool": pd.Series([True, None, False], dtype=object),
-            "meta_number": pd.Series([1, True, ""], dtype=object),
+            "meta_bool": pd.Series([True, "", False], dtype=object),
+            "meta_level": pd.Series([1.5, "Onbekend streefpeil", None], dtype=object),
             "meta_text": pd.Series(["a", "", None], dtype=object),
             "meta_empty": pd.Series([None, None, None], dtype=object),
             "name": pd.Series(["", "b", None], dtype=object),
@@ -373,9 +373,8 @@ def test_typed_meta_columns():
     typed_meta_columns(df)
     assert df["meta_bool"].dtype == "boolean"
     assert df["meta_bool"].tolist() == [True, pd.NA, False]
-    assert df["meta_number"].dtype == float
-    assert df["meta_number"].tolist()[:2] == [1.0, 1.0]
-    assert df["meta_number"].isna().tolist() == [False, False, True]
+    # levels stay as they are, until the steps that read them replace the unknown ones
+    assert df["meta_level"].tolist()[:2] == [1.5, "Onbekend streefpeil"]
     # text keeps its empty strings, which some steps tell apart from missing values
     assert df["meta_text"].tolist()[:2] == ["a", ""]
     assert df["meta_text"].isna().tolist() == [False, False, True]
@@ -385,20 +384,15 @@ def test_typed_meta_columns():
 
 
 def test_write_typed_meta_columns(model, tmp_path):
-    """The `meta_` columns are written with one type, so they are read back as booleans, numbers or text."""
+    """The `meta_` columns of booleans are written as booleans, so they are read back as booleans."""
     model.node.df["meta_gestuwd"] = pd.Series({1: True, 2: None, 3: False}, dtype=object)
     model.node.df["meta_code"] = pd.Series({1: "a", 2: ""}, dtype=object)
-    static = model.outlet.static.df
-    static["meta_known_flow_rate"] = pd.Series([1, True, None], index=static.index, dtype=object)
     model.write(tmp_path / "model.toml")
     nodes = Model.read(tmp_path / "model.toml").node.df
     assert nodes.loc[[1, 3], "meta_gestuwd"].tolist() == [True, False]
     assert nodes["meta_gestuwd"].drop(index=[1, 3]).isna().all()
     assert nodes.loc[[1, 2], "meta_code"].tolist() == ["a", ""]
     assert nodes["meta_code"].drop(index=[1, 2]).isna().all()
-    static = Model.read(tmp_path / "model.toml").outlet.static.df
-    assert static["meta_known_flow_rate"].dtype == float
-    assert static["meta_known_flow_rate"].tolist()[:2] == [1.0, 1.0]
 
 
 def test_link_node_types(model):
