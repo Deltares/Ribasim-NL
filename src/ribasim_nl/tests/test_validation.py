@@ -1,11 +1,14 @@
 import geopandas as gpd
+import numpy as np
 import pytest
 from ribasim import Node
 from ribasim.nodes import basin, level_boundary, manning_resistance, pump, user_demand
+from ribasim_nl.coupling_level_common import THRESHOLD_UPDATE_PROTECTION_COLUMN
 from ribasim_nl.keys import duplicate_key_issues
 from ribasim_nl.validation import (
     _basin_area_issues,
     _connector_through_junction_issues,
+    _coupled_supply_threshold_issues,
     _deep_basin_profile_issues,
     _flow_demand_capacity_issues,
     _listen_to_junction_issues,
@@ -283,3 +286,28 @@ def test_deep_basin_profile_issues(model: Model, category: str | None, bottom: f
     assert len(issues) == n_issues
     if n_issues:
         assert "1:" in issues[0]
+
+
+def test_coupled_supply_threshold_issues(coupled_inlet_model):
+    """Thresholds of the LevelBoundary that a Basin of another authority replaced, as in the leaks into Rijnland."""
+    model = coupled_inlet_model
+    assert _coupled_supply_threshold_issues(model) == [
+        "DiscreteControl thresholds on the level of a Basin of another authority that its connector flows into must be "
+        "within 0.1 m of its target level, see ribasim_nl.coupling_levels; invalid (DiscreteControl, Basin) node IDs: "
+        "[(4, 3)]"
+    ]
+    condition = model.discrete_control.condition.df
+    # the fixed thresholds of the seasons count, see `ribasim_nl.seasonal_levels`
+    condition["meta_fixed_threshold_low"] = -0.635
+    condition["meta_fixed_threshold_high"] = -0.585
+    assert _coupled_supply_threshold_issues(model) == []
+    condition[["threshold_low", "threshold_high"]] = [-0.635, -0.585]
+    condition[["meta_fixed_threshold_low", "meta_fixed_threshold_high"]] = np.nan
+    assert _coupled_supply_threshold_issues(model) == []
+    # a level of the own authority is not checked, nor a protected threshold
+    condition[["threshold_low", "threshold_high"]] = [-0.445, -0.395]
+    model.node.df.loc[3, "meta_waterbeheerder"] = "A"
+    assert _coupled_supply_threshold_issues(model) == []
+    model.node.df.loc[3, "meta_waterbeheerder"] = "B"
+    condition[THRESHOLD_UPDATE_PROTECTION_COLUMN] = 1.0
+    assert _coupled_supply_threshold_issues(model) == []

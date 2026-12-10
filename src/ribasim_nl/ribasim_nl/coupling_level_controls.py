@@ -356,8 +356,6 @@ def protected_controller_threshold_updates(
             and str(target_authority) != str(control_authority)
         )
         named_layout_mismatch = has_intentional_named_layout_mismatch(function, control_name)
-        if named_layout_mismatch and not (is_coupled_control or sync_from_static_level):
-            continue
         layout_key = control_layout_key(
             function=function,
             flow_demand_controlled=False,
@@ -382,6 +380,8 @@ def protected_controller_threshold_updates(
                 and is_present(listen_authority)
                 and str(target_authority) != str(listen_authority)
             )
+            if named_layout_mismatch and not (is_coupled_control or is_coupled_condition or sync_from_static_level):
+                continue
             source_layout_key = static_level_layout_key(layout_key, function)
             if sync_from_static_level:
                 level_value, update_basis = static_level_for_condition(

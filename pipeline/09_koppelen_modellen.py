@@ -69,6 +69,8 @@ COUPLING_LEVEL_APPLY_RWS_INLET_MIN_UPSTREAM = True
 COUPLING_LEVEL_APPLY_MAX_DOWNSTREAM_LEVEL = True
 COUPLING_LEVEL_APPLY_DIRECT_MIN_UPSTREAM_LEVEL = True
 COUPLING_LEVEL_TOLERANCE = 1e-6
+# the authorities whose min_upstream_level the coupling-level check corrects; a connector that supplies a Basin of
+# another authority stops at its target level for every authority
 COUPLING_LEVEL_APPLY_AUTHORITIES = {
     "DrentsOverijsselseDelta",
     "Noorderzijlvest",
@@ -792,12 +794,9 @@ def save_model_and_outputs(model: Model, all_link_table: list[dict], toml_file: 
     model_name = f"{decoupled_model_name}_coupled"
     model_path = root / model_name
     output_toml_file = model_path / f"{model_name}.toml"
-    ensure_doorlaat_afvoer_max_downstream_level(
-        model,
-        apply_authorities=COUPLING_LEVEL_APPLY_AUTHORITIES,
-    )
+    ensure_doorlaat_afvoer_max_downstream_level(model)
+    # validated after the coupling-level check, which sets the controls on the levels of the neighbours
     model.write(output_toml_file)
-    model.validate_ribasim_nl()
 
     # Save links
     links = gpd.GeoDataFrame(all_link_table)
@@ -820,10 +819,7 @@ def run_configured_coupling_level_check(toml_file: Path) -> None:
         apply_authorities=COUPLING_LEVEL_APPLY_AUTHORITIES,
     )
     model = Model.read(toml_file)
-    if ensure_doorlaat_afvoer_max_downstream_level(
-        model,
-        apply_authorities=COUPLING_LEVEL_APPLY_AUTHORITIES,
-    ):
+    if ensure_doorlaat_afvoer_max_downstream_level(model):
         model.write(toml_file)
         model.validate_ribasim_nl()
 
