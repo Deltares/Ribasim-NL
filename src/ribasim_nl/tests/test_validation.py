@@ -1,8 +1,9 @@
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pytest
 from ribasim import Node
-from ribasim.nodes import basin, level_boundary, manning_resistance, pump, user_demand
+from ribasim.nodes import basin, discrete_control, flow_demand, level_boundary, manning_resistance, pump, user_demand
 from ribasim_nl.coupling_level_common import THRESHOLD_UPDATE_PROTECTION_COLUMN
 from ribasim_nl.keys import duplicate_key_issues
 from ribasim_nl.validation import (
@@ -11,6 +12,7 @@ from ribasim_nl.validation import (
     _coupled_supply_threshold_issues,
     _deep_basin_profile_issues,
     _flow_demand_capacity_issues,
+    _flow_demand_stop_level_issues,
     _listen_to_junction_issues,
     _manning_resistance_issues,
     _observation_distance_issues,
@@ -286,6 +288,41 @@ def test_deep_basin_profile_issues(model: Model, category: str | None, bottom: f
     assert len(issues) == n_issues
     if n_issues:
         assert "1:" in issues[0]
+
+
+def test_flow_demand_stop_level(lock_model: Model) -> None:
+    """A lock that stops at the target level of its canal, above the spuisluis that holds it, never runs."""
+    assert len(_flow_demand_stop_level_issues(lock_model)) == 1
+    static = lock_model.outlet.static.df
+    # stopping where the spuisluis stops is allowed, if not enough for the full demand
+    static.loc[static["node_id"] == 2, "min_upstream_level"] = 0.975
+    assert _flow_demand_stop_level_issues(lock_model) == []
+
+
+def test_flow_demand_stop_level_drain_with_demand(lock_model: Model) -> None:
+    """A drain that drains no more than its own FlowDemand does not hold the Basin, like Sluis Ternaaien3."""
+    lock_model.flow_demand.add(Node(7, Point(10, -25)), [flow_demand.Static(demand=[100.0], demand_priority=[1])])
+    lock_model.link.add(lock_model.flow_demand[7], lock_model.outlet[4])
+    assert _flow_demand_stop_level_issues(lock_model) == []
+
+
+def test_flow_demand_stop_level_controlled_lock(lock_model: Model) -> None:
+    """A lock that is itself a controlled drain of the canal follows its own control, like Sluis Panheel."""
+    static = lock_model.outlet.static.df
+    lock = static[static["node_id"] == 4].assign(node_id=2, min_upstream_level=1.0)
+    lock_model.outlet.static.df = pd.concat([static[static["node_id"] != 2], lock], ignore_index=True)
+    lock_model.discrete_control.add(
+        Node(7, Point(10, 25)),
+        [
+            discrete_control.Variable(listen_node_id=[1], variable=["level"], compound_variable_id=[1]),
+            discrete_control.Condition(
+                threshold_high=[1.05], threshold_low=[1.0], compound_variable_id=[1], condition_id=[1]
+            ),
+            discrete_control.Logic(truth_state=["F", "T"], control_state=["aanvoer", "afvoer"]),
+        ],
+    )
+    lock_model.link.add(lock_model.discrete_control[7], lock_model.outlet[2])
+    assert _flow_demand_stop_level_issues(lock_model) == []
 
 
 def test_coupled_supply_threshold_issues(coupled_inlet_model):

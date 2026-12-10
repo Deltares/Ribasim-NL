@@ -338,6 +338,79 @@ def _flow_demand_capacity_issues(model: "Model") -> list[str]:
     ]
 
 
+def flow_demand_held_levels(model: "Model") -> pd.DataFrame:
+    """The Pumps and Outlets with a FlowDemand, and the lowest level at which a controlled drain holds their Basin.
+
+    A controlled drain is a Pump or Outlet out of the Basin, under a DiscreteControl that listens to the level of that
+    Basin, with a min_upstream_level, that drains more than its own FlowDemand in some control state. While it drains,
+    it holds the Basin just above its min_upstream_level, see `ribasim_nl.rws_kunstwerken.read_static`. A connector
+    that is itself a controlled drain of the Basin is left out: its levels follow from its own control. Junctions are
+    resolved as Ribasim does, see `ribasim_nl.flow_paths`.
+
+    Returns a row per connector and upstream Basin with such a drain: `node_id`, its `min_upstream_level` (the highest
+    of its control states), `basin_id`, `drain_id`, the drain that stops lowest, and `held_level`, where it stops.
+    """
+    from ribasim_nl.flow_paths import simplified_links
+
+    columns = ["node_id", "min_upstream_level", "basin_id", "drain_id", "held_level"]
+    node_type = model.node.df["node_type"]
+    links = model.link.df
+    control = links[links["link_type"] == "control"]
+    control_type = control["from_node_id"].map(node_type)
+    demand_links = control[control_type == "FlowDemand"]
+    statics = [model.get_component(i).static.df for i in ("Pump", "Outlet")]
+    statics = [df[["node_id", "flow_rate", "min_upstream_level"]] for df in statics if df is not None]
+    demands = [table.df for table in (model.flow_demand.static, model.flow_demand.time) if table.df is not None]
+    variable = model.discrete_control.variable.df
+    if demand_links.empty or not statics or not demands or variable is None:
+        return pd.DataFrame(columns=columns)
+    static = pd.concat(statics)
+    flow_rate = static.groupby("node_id")["flow_rate"].max()
+    stops = static.dropna(subset=["min_upstream_level"]).groupby("node_id")["min_upstream_level"]
+    stop_high, stop_low = stops.max(), stops.min()
+    demand_by_node = pd.concat([df[["node_id", "demand"]] for df in demands]).groupby("node_id")["demand"].max()
+    demand = demand_links.groupby("to_node_id")["from_node_id"].first().map(demand_by_node)
+
+    level = variable[(variable["variable"] == "level") & (variable["listen_node_id"].map(node_type) == "Basin")]
+    listened = level.groupby("node_id")["listen_node_id"].agg(set).to_dict()
+    upstream: dict[int, set[int]] = {}
+    for from_node_id, to_node_id in simplified_links(model):
+        upstream.setdefault(to_node_id, set()).add(from_node_id)
+    drains: dict[int, set[int]] = {}
+    discrete = control[control_type == "DiscreteControl"]
+    for control_id, node_id in zip(discrete["from_node_id"].tolist(), discrete["to_node_id"].tolist(), strict=True):
+        if node_id in stop_low.index and flow_rate[node_id] > demand.get(node_id, 0.0):
+            for basin_id in listened.get(control_id, set()) & upstream.get(node_id, set()):
+                drains.setdefault(basin_id, set()).add(node_id)
+
+    rows = []
+    for node_id in sorted(set(demand.index) & set(stop_high.index)):
+        for basin_id in sorted(upstream.get(node_id, set())):
+            basin_drains = drains.get(basin_id, set())
+            if basin_drains and node_id not in basin_drains:
+                drain_id = min(basin_drains, key=lambda i: (stop_low[i], i))
+                rows.append((node_id, stop_high[node_id], basin_id, drain_id, stop_low[drain_id]))
+    return pd.DataFrame(rows, columns=columns)
+
+
+def _flow_demand_stop_level_issues(model: "Model") -> list[str]:
+    """Return Pumps and Outlets with a FlowDemand that stop above the level at which a controlled drain holds the Basin.
+
+    Without allocation, a Pump or Outlet with a FlowDemand only runs above its min_upstream_level. When a controlled
+    drain of its Basin stops lower, it holds the Basin below that level, and the minimum flow, like the losses of a
+    lock, is never delivered, see `flow_demand_held_levels` and `ribasim_nl.rws_kunstwerken.lower_flow_demand_stops`.
+    """
+    held = flow_demand_held_levels(model)
+    invalid = held[held["min_upstream_level"] > held["held_level"] + 1e-6]
+    if invalid.empty:
+        return []
+    pairs = sorted(zip(invalid["node_id"].tolist(), invalid["drain_id"].tolist(), strict=True))
+    return [
+        "Pumps and Outlets with a FlowDemand must not stop above the min_upstream_level of a controlled drain of their "
+        f"Basin; invalid (connector, drain) node IDs: {pairs}"
+    ]
+
+
 def _user_demand_return_factor_issues(model: "Model") -> list[str]:
     """Return UserDemand nodes that return more than they take, or a negative fraction, see #1027."""
     tables = [table.df for table in (model.user_demand.static, model.user_demand.time) if table.df is not None]
@@ -478,6 +551,7 @@ def validate_model(model: "Model", layout: bool = True) -> None:
         *_listen_to_junction_issues(model),
         *_unused_listen_link_issues(model),
         *_flow_demand_capacity_issues(model),
+        *_flow_demand_stop_level_issues(model),
         *_user_demand_return_factor_issues(model),
         *_observation_distance_issues(model),
         *duplicate_key_issues(model),

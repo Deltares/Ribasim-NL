@@ -773,6 +773,10 @@ model.outlet.static.df.loc[mask, "max_flow_rate"] = 0
 # %% Toevoegen sturing op inlaten
 
 # add discharge supply nodes -> no control, but flow-demand-node
+# 235A supplies from up:2011600, so its links are reversed before it gets the target level of that Basin as stop
+for link_id in [lk("235A", "up:2011600"), lk("up:2320035", "235A")]:
+    model.reverse_link(link_id=link_id)
+
 add_discharge_supply_nodes(model, discharge_supply_nodes)
 
 # add level supply nodes -> discrete control, no flow-demand
@@ -824,12 +828,6 @@ model.outlet.static.df.loc[model.outlet.static.df.node_id == n("2110005"), "max_
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("211LH"), "max_flow_rate"] = 0
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("211SPV"), "max_flow_rate"] = 16.67
 model.outlet.static.df.loc[model.outlet.static.df.node_id == n("211LK"), "max_flow_rate"] = 5
-
-reverse_link_ids = [lk("235A", "up:2011600"), lk("up:2320035", "235A")]
-
-
-for link_id in reverse_link_ids:
-    model.reverse_link(link_id=link_id)
 
 
 # Inlaat Sambeek
