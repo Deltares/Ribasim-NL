@@ -5,6 +5,8 @@ title: "Node keys"
 Scripts, edit files and feedback forms refer to nodes by their key, not by their node ID.
 A key follows from the source data, so it stays the same when the node IDs change: with another library version, or when a node is added or removed elsewhere in the model.
 A node ID is the next free number, and nothing may depend on its value.
+The models that are built from source data number their nodes and links in the order of their keys, with `ribasim_nl.reset_index.number_by_key`.
+Later steps treat nodes in the order of their IDs in places, so that order follows from the keys too.
 
 ## The key of a node
 

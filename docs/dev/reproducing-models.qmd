@@ -18,7 +18,7 @@ This code is ported to `ribasim_nl.lumping`, and the DVC pipeline runs it:
 
 The input model of Brabantse Delta is no longer that of 2024: since November 2026 its HyDAMO data comes from the national GKW-HyDAMO package, see [HyDAMO data from GKW](gkw-hydamo.qmd).
 
-All node IDs and link IDs of the 11 input models were reproduced, but for 21 basins that the lumping of 2024 left out, see [Moving fixes into the lumping](#sec-moving-fixes): 2 in De Dommel, 4 in Limburg and 15 in Vechtstromen. They get the IDs after those of the other nodes, and no longer the IDs that the fix scripts gave them.
+All node IDs and link IDs of the 11 input models were reproduced, until the input models got their IDs from their [keys](node-keys.qmd) in December 2026, but for 21 basins that the lumping of 2024 left out, see [Moving fixes into the lumping](#sec-moving-fixes): 2 in De Dommel, 4 in Limburg and 15 in Vechtstromen. They get the IDs after those of the other nodes, and no longer the IDs that the fix scripts gave them.
 In Limburg, whose input data differs from the data of the run in 2024, 4 nodes get another name.
 The basin areas are no longer reproduced, since the lumping now gives every area to a basin, see [Moving fixes into the lumping](#sec-moving-fixes).
 
@@ -58,13 +58,13 @@ Other findings:
 
 ### The node IDs
 
-The input models keep the IDs that `ribasim_nl.crossings.model` gives their nodes and links, in the order of the crossings.
+Since December 2026 the input models number their nodes and links in the order of their [keys](node-keys.qmd), not in the order of the crossings.
 Until the feedback forms, the feedback scripts and the coupling referred to nodes by their [key](node-keys.qmd), the nodes and links were numbered after those of the input models of 2024.
 The feedback step numbers the links anew, in their order, so a link that is added or removed before it shifts the IDs of the links after it; the scripts that follow refer to links by their nodes.
 
-With exactly the same postprocessed data, 7 input models have the IDs of 2024. The coordinate noise above swaps a few nodes at the same place: 9 nodes of Amstel, Gooi en Vecht and 8 of Zuiderzeeland have another ID.
+Before that, with exactly the same postprocessed data, 7 input models had the IDs of 2024. The coordinate noise above swapped a few nodes at the same place: 9 nodes of Amstel, Gooi en Vecht and 8 of Zuiderzeeland had another ID.
 The crossings of Wetterskip Fryslân of May 2025 cannot be reproduced: the same code on the same data finds some stacked crossings in another order, with numpy 2.2 and GEOS 3.13, with or without AVX2 and AVX-512, and so does the port.
-Of its 3852 nodes, 3033 have another ID than in 2025; 9 of them, crossings that moved along the boundary of their peilgebied, are 4 to 134 m from where they were, and one pump that the feedback form does not use is gone.
+Of its 3852 nodes, 3033 had another ID than in 2025; 9 of them, crossings that moved along the boundary of their peilgebied, are 4 to 134 m from where they were, and one pump that the feedback form does not use is gone.
 
 In Hollandse Delta, a hydro-object crosses the boundary between peilgebieden 94 and 95 almost in parallel, so the direction of the crossing depends on rounding: GEOS 3.12 found it from 95 to 94, GEOS 3.14 also from 94 to 95.
 `pipeline/00c_parse_crossings.py` excludes the second, and checks that it is found.
@@ -144,7 +144,7 @@ These have moved:
 
 - **Lost basins.** The lumping of 2024 left out the basins whose ID was taken by a split node, and those at a LevelBoundary without split node, while links still referred to them. The fix scripts added them again, and removed the duplicate links. `ribasim_nl.lumping.model.number_lost_basins` now does that.
 - **Basin areas.** Every area of `verwerkt/3_input/areas.gpkg` goes to a basin, see `ribasim_nl.lumping.network.assign_areas`: the basin it drains to, or else the basin with whose areas it shares the longest border, preferably in its drainage area. Each basin gets one MultiPolygon, and gaps between them up to 5000 m² are filled. The fix scripts no longer fill holes from `verwerkt/4_ribasim/areas.gpkg`, which differed from it for 3 authorities. As their last step, they fill the holes that their own edits leave with `Model.fill_basin_area_holes`, by the same rules, which also checks that every Basin has a basin area. A Basin that a fix script adds gets its areas by their code, since the area that its node lies in can be far too small. Parts outside the model are excluded there, such as the Twentekanaal of the Rijkswaterstaat model in Vechtstromen.
-- **Node IDs.** They follow from the order of the boundaries, split nodes and basins, so a new split node renumbers all basins after it. The fix scripts, `model_edits.gpkg` and `pipeline/09_koppelen_modellen.py` refer to nodes by their [key](node-keys.qmd), so that no longer breaks them. Nothing gives a node a fixed ID anymore: the lost basins, and the nodes that the fix scripts and model edits add, get the next free ID.
+- **Node IDs.** They follow from the keys of the nodes, see `ribasim_nl.reset_index.number_by_key`, so a new split node renumbers the nodes whose key comes after its own. The fix scripts, `model_edits.gpkg` and `pipeline/09_koppelen_modellen.py` refer to nodes by their [key](node-keys.qmd), so that no longer breaks them. Nothing gives a node a fixed ID anymore: the lost basins, and the nodes that the fix scripts and model edits add, get the next free ID.
 
 These remain:
 

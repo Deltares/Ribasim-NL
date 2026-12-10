@@ -132,10 +132,12 @@ def test_boezem_model(tmp_path: Path, postprocessed: Path):
 
     model, checks = boezem_model(postprocessed, crossings_path, shortest_path_path, Options())
     node = model.node.df
-    # the basins are numbered in order of appearance in the crossings, B before A, followed by the crossings
+    # the nodes are numbered in the order of their keys: the peilgebieden, then the gemaal
+    assert node["meta_key"].tolist() == ["A", "B", "g1"]
     assert node["node_type"].tolist() == ["Basin", "Basin", "Pump"]
-    assert model.link.df[["from_node_id", "to_node_id"]].to_numpy().tolist() == [[1, 3], [3, 2]]
-    assert model.basin.state.df["meta_categorie"].tolist() == ["doorgaand", "hoofdwater"]
+    assert model.link.df[["from_node_id", "to_node_id"]].to_numpy().tolist() == [[2, 3], [3, 1]]
+    state = model.basin.state.df.set_index("node_id")["meta_categorie"]
+    assert state.to_dict() == {1: "hoofdwater", 2: "doorgaand"}
     assert model.pump.static.df["meta_func_afvoer"].tolist() == [1]
     assert set(checks) >= {"sinks", "sources", "boezem", "inlaten_uitlaten_boezems"}
 

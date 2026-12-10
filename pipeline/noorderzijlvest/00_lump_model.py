@@ -13,6 +13,7 @@ from ribasim_nl.lumping.dhydro import read_dhydro_network, select_split_nodes
 from ribasim_nl.lumping.hydamo import read_areas
 from ribasim_nl.lumping.model import lumped_model, read_krw
 from ribasim_nl.lumping.network import lump_network
+from ribasim_nl.reset_index import number_by_key
 
 from ribasim_nl import CloudStorage
 
@@ -81,4 +82,5 @@ model = lumped_model(lumped, "NL34", read_krw(verwerkt / "4_ribasim/krw.gpkg"), 
 # the keys of the nodes, by which the scripts that follow refer to them, see `ribasim_nl.keys`. All connector nodes
 # have the name of their structure or grid edge in the D-HYDRO model
 model.node.df[KEY_COLUMN], _ = lumped_keys(model.node.df, model.link.df, hydroobject=None)
+number_by_key(model)
 model.write(cloud.model_dir(authority, "2024_6_3") / "model.toml")
