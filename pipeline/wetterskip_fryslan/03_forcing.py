@@ -233,9 +233,11 @@ ribasim_model.node.df.loc[appelscha_control_ids, "name"] = "uitlaat: 9.40/9.38 [
 # The Hooglandgemaal and Woudagemaal pump in steps of their pumps, of the capacity on gemalen.nl. The steps of the other
 # structures follow the relations of the Landelijk Sobek Model (LSM3), tuned to the measured discharges in
 # https://github.com/Deltares/Ribasim-NL/issues/1060, https://github.com/Deltares/Ribasim-NL/pull/1076 and
-# https://github.com/Deltares/Ribasim-NL/pull/1126: each point of a relation holds halfway to the next. The lowest
-# points of the drains at Harlingen and Dokkumer Nieuwe Zijlen, the flushing of the Distributiemodel, are now their
-# flushing demands below. Makkum, Workum and Hindelopen keep their DiscreteControl.
+# https://github.com/Deltares/Ribasim-NL/pull/1126: each point of a relation holds halfway to the next. The inlets
+# switch on at higher levels than their relations, so that enough water reaches Dokkumer Nieuwe Zijlen, see
+# https://github.com/Deltares/Ribasim-NL/pull/1155. The lowest points of the drains at Harlingen and Dokkumer Nieuwe
+# Zijlen, the flushing of the Distributiemodel, are now their flushing demands below. Makkum, Workum and Hindelopen keep
+# their DiscreteControl.
 PIKMEER_BASIN = n("PBH0248142/1")
 
 
@@ -254,15 +256,15 @@ BOEZEM_STEPS: tuple[tuple[int, str, list[float], list[float], LevelLimits], ...]
     (
         n("loc:174961,539814"),
         "inlaat: Lemmer/Teroelsterkolk",
-        [-0.5325, -0.5225],
+        [-0.53, -0.5225],
         [46.0, 23.0, 0.0],
         INLET_LIMIT,
     ),
-    (n("ow:OAF-F1021392"), "inlaat: Tacozijl", [-0.55, -0.535, -0.525], [40.0, 30.0, 23.0, 0.0], INLET_LIMIT),
+    (n("ow:OAF-F1021392"), "inlaat: Tacozijl", [-0.54, -0.53, -0.5225], [40.0, 30.0, 23.0, 0.0], INLET_LIMIT),
     (
         n("loc:153406,543502"),
         "inlaat: Stavoren",
-        [-0.63, -0.595, -0.57, -0.55, -0.535],
+        [-0.63, -0.595, -0.57, -0.55, -0.53],
         [33.0, 22.0, 11.0, 5.5, 3.0, 0.0],
         INLET_LIMIT,
     ),
