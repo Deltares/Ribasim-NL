@@ -48,7 +48,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 - `3_netwerk.py` derives a `ribasim_nl.Network` (not a Ribasim network yet!) from OpenStreetMap, with modifications mainly in the IJsselmeer, to build the model network with in `5_model_netwerk.py`. It needs the Basins of `2_basins.py`, since a network node goes at each intersection of a Basin area with the network. This network, `verwerkt/netwerk.gpkg`, also guides the links in the [coupling](couple.qmd).
 - `4_kunstwerken.py` combines the structures from NIS (Netwerk Informatie Systeem) of Rijkswaterstaat, Baseline, OpenStreetMap, the structures in the primary flood defences, and the abstractions, into a HyDAMO-based format, from which the Ribasim network is derived.
 - `5_model_netwerk.py` combines the results of steps 2 to 4 into a first Ribasim model, `modellen/hws_netwerk/hws.toml`. It includes the distribution keys (verdeelsleutels) of Lobith and Monsin as structures, but no control nodes, and no demands. The Waal at Tiel is a TabulatedRatingCurve with the Q(h) relation of a calculation with LSM, `verwerkt/kunstwerken/QhTielWaal.xlsx`, downstream of the branch to the Amsterdam-Rijnkanaal, with the flow downstream of it.
-  Basins that meet without a structure between them are connected by a ManningResistance. So are two Basins with a storm surge barrier between them, NIS soort `Stormvloedkeringen`, since it stands open except during storm surges: at the Ramspol, the Hartelkering and the Hollandsche IJsselkering. Their sheets say so. A ManningResistance cannot border a LevelBoundary, so at the sea the Haringvlietsluizen and the Oosterscheldekering keep the structure of their sheet.
+  Basins that meet without a structure between them are connected by a ManningResistance. So are two Basins with a storm surge barrier between them, NIS soort `Stormvloedkeringen`, since it stands open except during storm surges: at the Ramspol, the Hartelkering and the Hollandsche IJsselkering. Their sheets say so. A ManningResistance cannot border a LevelBoundary, so open water at a LevelBoundary flows through a LinearResistance, with a head of 1 cm at its capacity: between the Westerschelde and the sea, between the Antwerp canal pool and the Schelde-Rijnkanaal in Belgium, and at the Oosterscheldekering, by its sheet. The Brouwerssluis and the Katse Heule, which let the tide in and out, are LinearResistances without control as well, with a resistance from observations. The Haringvlietsluizen keep the structure of their sheet.
 
 ## Control and demands
 
@@ -65,6 +65,8 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 | Discharges of the Rhine at Lobith and the Meuse at Monsin | Daily means, `aangeleverd/Matroos_debieten_2017_2022_Lobith_Monsin.xlsx` |
 | Levels at Kornwerderzand and Den Oever | The levels over the year of the IJsselmeer sheet of `verwerkt/kunstwerken/IJsselmeer-Markermeer.xlsx`, −0.4 to −0.1 m, which `5_model_netwerk.py` gives them |
 | Level at IJmuiden | Constant −0.4 m |
+| Level of the Antwerp canal pool, the Schelde-Rijnkanaal at the Belgian border | Constant 1.8 m, its target level |
+| Level of the other LevelBoundaries, at the sea | Constant 0 m, without tides |
 | Precipitation and evaporation | LHM, as in the [forcing](forcing.qmd) of the regional models |
 | Wastewater | The [RWZI model](forcing.qmd#sec-rwzi) |
 | Measurements | Observation nodes, see `ribasim_nl.observations` |

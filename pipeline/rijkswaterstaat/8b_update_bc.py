@@ -137,8 +137,8 @@ model = merge_rwzi_model(
 model.node.df.loc[lobith_node_id, "meta_categorie"] = "Rijn"
 model.node.df.loc[monsin_node_id, "meta_categorie"] = "Maas"
 model.node.df.loc[[n("loc:44217,358803"), n("loc:75398,374208")], "meta_categorie"] = "buitenlandse aanvoer"
-# All LevelBoundaries lie on the sea, except the one on the Schelde at the Belgian border. koppelen keeps these labels
-# as boundaries.
+# All LevelBoundaries lie on the sea, except the one on the Schelde-Rijnkanaal at the Belgian border, the Antwerp canal
+# pool. koppelen keeps these labels as boundaries.
 model.node.df.loc[model.level_boundary.node.df.index, "meta_couple_authority"] = "Noordzee"
 model.node.df.loc[n("loc:79328,376119"), "meta_couple_authority"] = "Buitenland"
 assign_lhm_fractions(model)

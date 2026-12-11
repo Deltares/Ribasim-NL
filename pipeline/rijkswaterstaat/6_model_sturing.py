@@ -22,17 +22,21 @@ from ribasim_nl.rws_kunstwerken import (
     flow_demand_tables,
     has_discrete_control,
     has_flow_demand,
+    held_by_boundary,
     line_along,
+    listen_locations,
     listen_node,
     listen_variable,
     lower_flow_demand_stops,
     network_node,
     read_control_thresholds,
     read_kwk_properties,
+    read_linear_resistance,
     read_qq_curve,
     read_rating_curve,
     read_static,
 )
+from ribasim_nl.validation import CONNECTOR_NODE_TYPES
 from shapely.geometry import LineString, Point
 
 from ribasim_nl import CloudStorage, Model, Network
@@ -56,6 +60,8 @@ cloud = CloudStorage()
 # Keersluis Limmel gets a DiscreteControl that closes it at a high Maas, see https://github.com/Deltares/Ribasim-NL/issues/922
 # Gemaal Ternaaien4 supplies the Albertkanaal, and Sluis Lommel gets a FlowDemand, see https://github.com/Deltares/Ribasim-NL/issues/1038
 VERDEELSLEUTEL_KWK_FROM_SHEET = ["61F-001-01", "750028686", "776214280"]
+# The node types whose flow rate a DiscreteControl can listen to, see `discrete_control_tables`
+FLOW_RATE_NODE_TYPES = {*CONNECTOR_NODE_TYPES, "FlowBoundary"}
 
 
 # %% functies
@@ -156,8 +162,15 @@ def update_kwk(kwk, kwk_df: pd.DataFrame) -> None:
         model.node.df.loc[node_id, "name"] = kwk.naam
         return
 
-    # prepare static-data for updating node
+    # open water that flows both ways, without control
     node_type = kwk_properties["Ribasim type"]
+    if node_type == "LinearResistance":
+        assert not TABLE_HEADERS & set(kwk_df["Eigenschap"]), f"{kwk.naam} is open water, but its sheet has a table"
+        assert not has_discrete_control(kwk_properties), f"{kwk.naam} is open water, but has DiscreteControl"
+        model.update_node(node_id, node_type, [read_linear_resistance(kwk_properties)], {"name": kwk.naam})
+        return
+
+    # prepare static-data for updating node
     listen_node_id, listen_side = (
         listen_node(model, kwk_df, node_id) if has_discrete_control(kwk_properties) else (None, None)
     )
@@ -246,12 +259,25 @@ def update_kwk(kwk, kwk_df: pd.DataFrame) -> None:
             subtract_node_id = n(str(kwk_properties[SUBTRACT_PROPERTY]))
             assert model.node.df.at[subtract_node_id, "node_type"] == "Basin", f"{subtract_node_id} not a Basin"
         unit = "m3/s" if listen_variable(kwk_properties) == "flow_rate" else "m" if subtract_node_id else "m+NAP"
+        name = f"{label}: {levels} [{unit}]"
+        # a second listened node gives the range of its flow rate within which the structure follows the thresholds
+        range_node_id = None
+        locations = listen_locations(kwk_df)
+        if len(locations) > 1:
+            range_key, range_variable = locations[1]
+            range_node_id = n(range_key)
+            range_type = model.node.df.at[range_node_id, "node_type"]
+            assert range_variable == "flow_rate" and range_type in FLOW_RATE_NODE_TYPES, (
+                f"{kwk.naam} listens to the {range_variable} of {range_type} {range_key}"
+            )
+            bounds = read_control_thresholds(kwk_df, range_variable)
+            name += f", {range_key} {bounds.threshold_low.iloc[0]:.0f}-{bounds.threshold_high.iloc[0]:.0f} [m3/s]"
         model.add_control_node(
             to_node_id=node_id,
-            data=discrete_control_tables(kwk_df, listen_node_id, starttime, endtime, subtract_node_id),
+            data=discrete_control_tables(kwk_df, listen_node_id, starttime, endtime, subtract_node_id, range_node_id),
             ctrl_type="DiscreteControl",
             node_offset=20,
-            node_properties={"name": f"{label}: {levels} [{unit}]"},
+            node_properties={"name": name},
         )
 
     # check if structure has a minimum flow, such as the losses of a lock
@@ -260,8 +286,13 @@ def update_kwk(kwk, kwk_df: pd.DataFrame) -> None:
         static_df = model.get_component(node_type).static.df
         assert static_df is not None
         static_rows = static_df[static_df.node_id == node_id]
-        # without allocation a FlowDemand is a minimum flow, also from an empty Basin, so it needs a level to stop
-        assert static_rows["min_upstream_level"].notna().all(), f"FlowDemand of {kwk.naam} needs an upstream level"
+        # without allocation a FlowDemand is a minimum flow, also from an empty Basin, so it needs a level to stop,
+        # unless the sea keeps the Basin from running dry
+        upstream_id = model.upstream_node_id(node_id)
+        assert isinstance(upstream_id, int | np.integer), f"Expected one node upstream of {kwk.naam}"
+        assert static_rows["min_upstream_level"].notna().all() or held_by_boundary(model, int(upstream_id)), (
+            f"FlowDemand of {kwk.naam} needs an upstream level"
+        )
         max_flow_rate = static_rows["max_flow_rate"].min()
         assert all(table.df is not None for table in tables)
         demand = max(cast(pd.DataFrame, table.df)["demand"].max() for table in tables)

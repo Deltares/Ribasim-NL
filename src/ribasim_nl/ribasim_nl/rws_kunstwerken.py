@@ -12,6 +12,15 @@ change this. A pump that supplies a canal therefore pumps while the canal is bel
 with `Meetlocatievariabele` flow_rate on the flow rate of the connector node of the `Meetlocatiecode`. Both refer to
 a node by its key, see `ribasim_nl.keys`.
 
+A second `Meetlocatiecode`, with `Meetlocatievariabele` flow_rate, limits the control to a range of a flow rate, like the
+Volkeraksluizen, which supply the Volkerak only while the Rhine at Lobith carries between 1000 and 3500 m3/s. The
+thresholds are then in a table per variable, `Toestand (control_state level)` and `Toestand (control_state flow)`, and
+outside the range between the lower and the upper bound of the latter the structure is in the other control state, see
+`discrete_control_tables`.
+
+A `LinearResistance` is open water that flows both ways, with the `Weerstand` (s/m2) and the `Maximale capaciteit`
+(m3/s) of its sheet, like the Brouwerssluis.
+
 A structure in `PARALLEL_KWK` is next to another structure, between the same Basins, so it has no place of its own in
 the network. `5_model_netwerk` leaves it out, and `6_model_sturing` adds it.
 
@@ -27,7 +36,7 @@ import numpy as np
 import pandas as pd
 import shapely
 import shapely.ops
-from ribasim.nodes import discrete_control, flow_demand, outlet, pump, tabulated_rating_curve
+from ribasim.nodes import discrete_control, flow_demand, linear_resistance, outlet, pump, tabulated_rating_curve
 from shapely.geometry import LineString, Point
 
 from ribasim_nl.keys import NodeKey
@@ -36,35 +45,47 @@ from ribasim_nl.network import Network
 from ribasim_nl.validation import CONNECTOR_NODE_TYPES, flow_demand_held_levels
 
 UPSTREAM_LEVEL = "Streefpeil bovenstrooms (m +NAP)"
+MAX_FLOW_RATE = "Maximale capaciteit (m3/s)"
+RESISTANCE = "Weerstand"
 FLOW_KWARGS = {
     "Capaciteit (m3/s)": "flow_rate",
     "Minimale capaciteit (m3/s)": "min_flow_rate",
-    "Maximale capaciteit (m3/s)": "max_flow_rate",
+    MAX_FLOW_RATE: "max_flow_rate",
     UPSTREAM_LEVEL: "min_upstream_level",
     "Streefpeil benedenstrooms (m +NAP)": "max_downstream_level",
 }
 CONTROL_STATES = {"aanvoer": "Aanvoer Capaciteit (m3/s)", "afvoer": "Afvoer Capaciteit (m3/s)"}
 CONTROL_TABLE = "Toestand (control_state)"
+# `Meetlocatievariabele` values of a DiscreteControl, and their name in the header of their own thresholds table
+LISTEN_VARIABLES = {"level": "level", "flow_rate": "flow"}
+VARIABLE_CONTROL_TABLES = {variable: f"Toestand (control_state {name})" for variable, name in LISTEN_VARIABLES.items()}
 FLOW_DEMAND_TABLE = "FlowDemand (m3/s)"
-TABLE_HEADERS = {CONTROL_TABLE, FLOW_DEMAND_TABLE, "QQ relatie", "Q(h) relatie", "QHQ relatie", "PidControl"}
+TABLE_HEADERS = {
+    CONTROL_TABLE,
+    *VARIABLE_CONTROL_TABLES.values(),
+    FLOW_DEMAND_TABLE,
+    "QQ relatie",
+    "Q(h) relatie",
+    "QHQ relatie",
+    "PidControl",
+}
 # The Basin of which the level is subtracted from that of the Meetlocatiecode, in a DiscreteControl on a difference
 SUBTRACT_PROPERTY = "Meetlocatiecode aftrek"
+# The node that is listened to and its variable, which come in pairs, see `listen_locations`
+LISTEN_PROPERTIES = ("Meetlocatiecode", "Meetlocatievariabele")
 # properties that are read, and so cannot have conflicting duplicates in a sheet
 USED_PROPERTIES = {
     *FLOW_KWARGS,
     *CONTROL_STATES.values(),
     "Ribasim type",
     "Kunstwerkcode",
-    "Meetlocatiecode",
     SUBTRACT_PROPERTY,
-    "Meetlocatievariabele",
     "Type sturing",
     "FlowDemand",
+    RESISTANCE,
 }
 # `Type sturing` values without a control node
 LOCAL_CONTROL = {"lokaal", "geen"}
-# `Meetlocatievariabele` values of a DiscreteControl
-LISTEN_VARIABLES = ("level", "flow_rate")
 # Node types between Basins that do not control the flow, so a DiscreteControl may listen across them
 FREE_FLOW_NODE_TYPES = {"Basin", "ManningResistance", "LinearResistance", "Junction"}
 YES_NO = {"ja": True, "nee": False}
@@ -140,6 +161,8 @@ PARALLEL_KWK = {
     "25A-001-16": ParallelKwk("25A-001-09", xy=(101627.0, 498352.0), downstream_network_xy=(101603.0, 498351.0)),
     "39B-002-01": ParallelKwk("39B-002-02", xy=(150388.0, 442145.0)),  # Prs. Irenesluis-Doorspoeling
     "39D-001-01": ParallelKwk("39D-001-02", xy=(159593.0, 434770.0)),  # Pr. Bernhardsluis-omloopriool
+    # Gemaal Kreekrak pumps from the Zoommeer to the Antwerp canal pool, which the Kreekraksluizen drain, see #1037
+    "49D-400-01": ParallelKwk("49D-350-02", reverse=True, xy=(75048.0, 383505.0)),
 }
 
 
@@ -257,25 +280,69 @@ def read_qq_curve(kwk_df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def read_kwk_properties(kwk_df: pd.DataFrame) -> pd.Series:
-    """General properties of a structure, in the rows above its first table.
-
-    A property can occur twice, as long as the values of the properties that are read agree.
-    """
+def _property_rows(kwk_df: pd.DataFrame) -> pd.DataFrame:
+    """The `Eigenschap` and `Waarde` of the rows above the first table of a sheet, without empty ones."""
     eigenschap = kwk_df["Eigenschap"]
     # a table starts at a known header, or at the first number in the Eigenschap column
     is_table = eigenschap.isin(TABLE_HEADERS) | eigenschap.map(lambda x: pd.notna(x) and not isinstance(x, str))
     end = int(is_table.to_numpy().argmax()) if is_table.any() else len(kwk_df)
-    rows = kwk_df.iloc[:end][["Eigenschap", "Waarde"]].dropna()
+    return kwk_df.iloc[:end][["Eigenschap", "Waarde"]].dropna()
+
+
+def listen_locations(kwk_df: pd.DataFrame) -> list[tuple[str, Literal["level", "flow_rate"]]]:
+    """The keys of the nodes a DiscreteControl listens to, with their `Meetlocatievariabele`, in the order of the sheet.
+
+    A `Meetlocatievariabele` belongs to the `Meetlocatiecode` above it, and is level without it. A pair that is repeated
+    counts once. Each variable is listened to at one node.
+    """
+    locations: list[tuple[str, str]] = []
+    for eigenschap, waarde in zip(*_property_rows(kwk_df).to_numpy().T, strict=True):
+        if eigenschap == "Meetlocatiecode":
+            locations.append((str(waarde), "level"))
+        elif eigenschap == "Meetlocatievariabele":
+            assert locations, "A Meetlocatievariabele without a Meetlocatiecode above it"
+            locations[-1] = (locations[-1][0], str(waarde))
+    for _, variable in locations:
+        assert variable in LISTEN_VARIABLES, f"Meetlocatievariabele should be one of {list(LISTEN_VARIABLES)}"
+    locations = list(dict.fromkeys(locations))
+    variables = [variable for _, variable in locations]
+    if len(set(variables)) < len(variables):
+        raise ValueError(f"Conflicting values for 'Meetlocatiecode', of one variable: {locations}")
+    return cast(list[tuple[str, Literal["level", "flow_rate"]]], locations)
+
+
+def read_kwk_properties(kwk_df: pd.DataFrame) -> pd.Series:
+    """General properties of a structure, in the rows above its first table.
+
+    A property can occur twice, as long as the values of the properties that are read agree. The `Meetlocatiecode`
+    and `Meetlocatievariabele` are those of the first node that is listened to, see `listen_locations`.
+    """
+    rows = _property_rows(kwk_df)
 
     for key, values in rows.groupby("Eigenschap")["Waarde"]:
         if key in USED_PROPERTIES and len(set(values.astype(str))) > 1:
             raise ValueError(f"Conflicting values for {key!r}: {values.to_list()}")
-    properties = rows.drop_duplicates("Eigenschap", keep="first").set_index("Eigenschap")["Waarde"]
+    properties = rows[~rows["Eigenschap"].isin(LISTEN_PROPERTIES)]
+    properties = properties.drop_duplicates("Eigenschap", keep="first").set_index("Eigenschap")["Waarde"]
+    locations = listen_locations(kwk_df)
+    if locations:
+        code, variable = locations[0]
+        properties["Meetlocatiecode"] = code
+        if "Meetlocatievariabele" in set(rows["Eigenschap"]):
+            properties["Meetlocatievariabele"] = variable
 
     if "Kunstwerkcode" in properties:
         properties["Kunstwerkcode"] = str(properties["Kunstwerkcode"])
     return properties
+
+
+def read_linear_resistance(kwk_properties: pd.Series) -> linear_resistance.Static:
+    """Static table of open water that flows both ways, with the `Weerstand` and `Maximale capaciteit` of its sheet."""
+    assert RESISTANCE in kwk_properties, f"A LinearResistance needs a {RESISTANCE} (s/m2)"
+    resistance = float(kwk_properties[RESISTANCE])
+    assert resistance > 0, f"{RESISTANCE} should be positive, not {resistance}"
+    max_flow_rate = float(kwk_properties[MAX_FLOW_RATE]) if MAX_FLOW_RATE in kwk_properties else np.nan
+    return linear_resistance.Static(resistance=[resistance], max_flow_rate=[max_flow_rate])
 
 
 def read_flow_kwargs(kwk_properties: pd.Series) -> dict[str, Any]:
@@ -316,7 +383,9 @@ def has_discrete_control(kwk_properties: pd.Series) -> bool:
 def listen_variable(kwk_properties: pd.Series) -> Literal["level", "flow_rate"]:
     """The `Meetlocatievariabele` of a DiscreteControl: the level of a Basin, or the flow rate of a connector node."""
     variable = kwk_properties.get("Meetlocatievariabele", "level")
-    assert variable in LISTEN_VARIABLES, f"Meetlocatievariabele should be one of {LISTEN_VARIABLES}, not {variable!r}"
+    assert variable in LISTEN_VARIABLES, (
+        f"Meetlocatievariabele should be one of {list(LISTEN_VARIABLES)}, not {variable!r}"
+    )
     return variable
 
 
@@ -382,7 +451,9 @@ def read_static(
     structure where the listened Basin is, rather than from the Streefpeil properties. A structure that drains the
     listened Basin stops at the lowest `threshold_low`, and one that supplies it stops at the highest
     `threshold_high`. This holds the level between the evaluations of the DiscreteControl, also against a FlowDemand.
-    If these do not stop a structure with a FlowDemand, it stops at `Streefpeil bovenstrooms (m +NAP)`.
+    If these do not stop a structure with a FlowDemand, it stops at `Streefpeil bovenstrooms (m +NAP)`. So does a drain
+    with a FlowDemand in the aanvoer state, below its thresholds, if that is lower, like the flushing of the Bathse
+    spuisluis, which goes on below the level above which it drains the Volkerak-Zoommeer.
     """
     kwk_properties = read_kwk_properties(kwk_df)
     table = {"Outlet": outlet.Static, "Pump": pump.Static}[node_type]
@@ -419,7 +490,14 @@ def read_static(
         # above the thresholds a structure is in the afvoer state, so it drains an upstream Basin in that state, and it
         # supplies a downstream Basin in the aanvoer state
         if listen_side == "upstream" and flow_rate["afvoer"] > 0:
-            kwargs["min_upstream_level"] = [thresholds["threshold_low"].min()] * 2
+            stop = thresholds["threshold_low"].min()
+            # below the thresholds its FlowDemand goes on down to a lower Streefpeil, like flushing
+            demand_stop = (
+                float(kwk_properties[UPSTREAM_LEVEL])
+                if has_flow_demand(kwk_properties) and UPSTREAM_LEVEL in kwk_properties
+                else stop
+            )
+            kwargs["min_upstream_level"] = [min(stop, demand_stop), stop]
         elif listen_side == "downstream" and flow_rate["aanvoer"] > 0:
             kwargs["max_downstream_level"] = [thresholds["threshold_high"].max()] * 2
     if "min_upstream_level" not in kwargs and has_flow_demand(kwk_properties) and UPSTREAM_LEVEL in kwk_properties:
@@ -450,10 +528,26 @@ def lower_flow_demand_stops(model: Model) -> pd.DataFrame:
     return lowered
 
 
-def read_control_thresholds(kwk_df: pd.DataFrame) -> pd.DataFrame:
-    """DiscreteControl thresholds of a structure: `control_state`, `threshold_high`, `threshold_low` and `time`."""
-    table = _read_table(kwk_df, CONTROL_TABLE, ["control_state", "threshold_high", "threshold_low", "time"])
-    assert len(table) > 0, f"No rows in {CONTROL_TABLE!r}"
+def read_control_thresholds(
+    kwk_df: pd.DataFrame, variable: Literal["level", "flow_rate"] | None = None
+) -> pd.DataFrame:
+    """DiscreteControl thresholds of a structure: `control_state`, `threshold_high`, `threshold_low` and `time`.
+
+    Those of the `variable` of a node it listens to, by default the first one, see `listen_locations`. They are in the
+    table `Toestand (control_state)`, or with several listened variables in a table per variable, like `Toestand
+    (control_state level)`.
+    """
+    locations = listen_locations(kwk_df)
+    if variable is None:
+        variable = locations[0][1] if locations else "level"
+    headers = set(kwk_df["Eigenschap"].dropna())
+    if len(locations) > 1:
+        assert CONTROL_TABLE not in headers, f"With several listened variables, give a table per variable: {locations}"
+        header = VARIABLE_CONTROL_TABLES[variable]
+    else:
+        header = CONTROL_TABLE if CONTROL_TABLE in headers else VARIABLE_CONTROL_TABLES[variable]
+    table = _read_table(kwk_df, header, ["control_state", "threshold_high", "threshold_low", "time"])
+    assert len(table) > 0, f"No rows in {header!r}"
     states = set(table["control_state"])
     assert len(states) == 1 and states <= set(CONTROL_STATES), f"Expected aanvoer or afvoer, got {states}"
     table[["threshold_high", "threshold_low"]] = table[["threshold_high", "threshold_low"]].astype(float)
@@ -464,22 +558,35 @@ def read_control_thresholds(kwk_df: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
+# The band below each bound of a range of a flow rate, as a fraction of the bound, within which the DiscreteControl
+# keeps its state, see `discrete_control_tables`
+RANGE_BAND = 0.05
+
+
 def discrete_control_tables(
     kwk_df: pd.DataFrame,
     listen_node_id: int,
     starttime: pd.Timestamp,
     endtime: pd.Timestamp,
     subtract_node_id: int | None = None,
+    range_node_id: int | None = None,
 ) -> list[Any]:
     """DiscreteControl tables that switch a structure to afvoer above the thresholds, and to aanvoer below them.
 
     Dated thresholds are a yearly pattern, repeated over the simulation period. The thresholds are on the
     `listen_variable` of `listen_node_id`. With `subtract_node_id`, they are on the level of `listen_node_id` minus
     that of this Basin.
+
+    With a second listened node, `range_node_id`, the structure is only in the control state of its thresholds while
+    the variable of that node is between the lower and upper bound of its own table, and in the other state outside
+    them. It switches when the variable crosses a bound, and back when it is `RANGE_BAND` of the bound below it.
     """
+    locations = listen_locations(kwk_df)
+    assert (len(locations) > 1) == (range_node_id is not None), f"Expected a range node for {locations}"
     variable = listen_variable(read_kwk_properties(kwk_df))
     assert subtract_node_id is None or variable == "level", "Only a level difference is implemented"
     thresholds = read_control_thresholds(kwk_df)
+    label = thresholds["control_state"].iloc[0]
     time = thresholds["time"]
     if time.notna().all():
         repeated = repeat_yearly(time, starttime, endtime)
@@ -487,23 +594,74 @@ def discrete_control_tables(
     else:
         assert len(thresholds) == 1, "Give a date with each of multiple thresholds"
         thresholds = thresholds.assign(time=starttime)
-    n = len(thresholds)
     listen_node_ids = [listen_node_id] if subtract_node_id is None else [listen_node_id, subtract_node_id]
+    variables = pd.DataFrame(
+        {
+            "compound_variable_id": 1,
+            "listen_node_id": listen_node_ids,
+            "variable": variable,
+            "weight": [1.0, -1.0][: len(listen_node_ids)],
+        }
+    )
+    conditions = pd.DataFrame(
+        {
+            "compound_variable_id": 1,
+            "condition_id": 1,
+            "threshold_high": thresholds["threshold_high"].to_numpy(),
+            "threshold_low": thresholds["threshold_low"].to_numpy(),
+            "time": thresholds["time"].to_numpy(),
+        }
+    )
+    # afvoer above the thresholds, also for an aanvoer structure
+    logic = {"F": "aanvoer", "T": "afvoer"}
+
+    if range_node_id is not None:
+        assert len(locations) == 2, f"Only one range is implemented, got {locations}"
+        range_variable = locations[1][1]
+        bounds = read_control_thresholds(kwk_df, range_variable)
+        assert len(bounds) == 1 and bounds["time"].isna().all(), f"Expected one range without a date, got\n{bounds}"
+        assert bounds["control_state"].iloc[0] == label, (
+            f"The range is of {bounds['control_state'].iloc[0]}, not {label}"
+        )
+        low, high = float(bounds["threshold_low"].iloc[0]), float(bounds["threshold_high"].iloc[0])
+        assert low > 0, f"The range of a flow rate starts above 0, not at {low}"
+        variables = pd.concat(
+            [
+                variables,
+                pd.DataFrame(
+                    {"compound_variable_id": 2, "listen_node_id": [range_node_id], "variable": range_variable}
+                ).assign(weight=1.0),
+            ],
+            ignore_index=True,
+        )
+        conditions = pd.concat(
+            [
+                conditions,
+                pd.DataFrame(
+                    {
+                        "compound_variable_id": 2,
+                        "condition_id": [1, 2],
+                        "threshold_high": [low, high],
+                        "threshold_low": [low * (1 - RANGE_BAND), high * (1 - RANGE_BAND)],
+                        "time": starttime,
+                    }
+                ),
+            ],
+            ignore_index=True,
+        )
+        other = next(state for state in CONTROL_STATES if state != label)
+        active = next(truth for truth, state in logic.items() if state == label)
+        # the two conditions of the range are false below it, true and false within it, and true above it
+        logic = {
+            truth + inside: label if (truth == active and inside == "TF") else other
+            for truth in logic
+            for inside in ("FF", "TF", "TT")
+        }
+
     return [
-        discrete_control.Variable(
-            compound_variable_id=[1] * len(listen_node_ids),
-            listen_node_id=listen_node_ids,
-            variable=[variable] * len(listen_node_ids),
-            weight=[1.0, -1.0][: len(listen_node_ids)],
-        ),
-        discrete_control.Condition(
-            compound_variable_id=[1] * n,
-            condition_id=[1] * n,
-            threshold_high=thresholds["threshold_high"].to_list(),
-            threshold_low=thresholds["threshold_low"].to_list(),
-            time=thresholds["time"].to_list(),
-        ),
-        discrete_control.Logic(truth_state=["F", "T"], control_state=["aanvoer", "afvoer"]),
+        discrete_control.Variable(**cast(dict[str, Any], variables.to_dict("list"))),
+        discrete_control.Condition(**cast(dict[str, Any], conditions.to_dict("list"))),
+        discrete_control.Logic(truth_state=list(logic), control_state=list(logic.values())),
     ]
 
 
@@ -533,20 +691,36 @@ def flow_demand_tables(
     ]
 
 
-def connected_basin_ids(model: Model, basin_id: int) -> set[int]:
-    """Basins connected to `basin_id` without a structure that controls the flow in between."""
+def _open_water(model: Model, node_id: int) -> set[int]:
+    """The nodes connected to `node_id` without a structure that controls the flow in between, and LevelBoundaries."""
     links = model.link.df[model.link.df.link_type == "flow"]
     node_type = model.node.df["node_type"]
-    found, front = {basin_id}, [basin_id]
+    found, front = {node_id}, [node_id]
     while front:
-        node_id = front.pop()
-        neighbors = links.loc[links.to_node_id == node_id, "from_node_id"].to_list()
-        neighbors += links.loc[links.from_node_id == node_id, "to_node_id"].to_list()
+        current = front.pop()
+        neighbors = links.loc[links.to_node_id == current, "from_node_id"].to_list()
+        neighbors += links.loc[links.from_node_id == current, "to_node_id"].to_list()
         for neighbor in neighbors:
-            if neighbor not in found and node_type[neighbor] in FREE_FLOW_NODE_TYPES:
+            if neighbor in found:
+                continue
+            if node_type[neighbor] in FREE_FLOW_NODE_TYPES:
                 found.add(neighbor)
                 front.append(neighbor)
-    return {i for i in found if node_type[i] == "Basin"}
+            elif node_type[neighbor] == "LevelBoundary":
+                found.add(neighbor)
+    return found
+
+
+def connected_basin_ids(model: Model, basin_id: int) -> set[int]:
+    """Basins connected to `basin_id` without a structure that controls the flow in between."""
+    node_type = model.node.df["node_type"]
+    return {i for i in _open_water(model, basin_id) if node_type[i] == "Basin"}
+
+
+def held_by_boundary(model: Model, node_id: int) -> bool:
+    """Whether a Basin is open water to a LevelBoundary, which keeps it from running dry, like the Oosterschelde."""
+    node_type = model.node.df["node_type"]
+    return any(node_type[i] == "LevelBoundary" for i in _open_water(model, node_id))
 
 
 def listen_node(
