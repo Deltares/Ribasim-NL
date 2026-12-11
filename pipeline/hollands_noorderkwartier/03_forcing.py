@@ -308,7 +308,13 @@ ribasim_model.outlet.static.df.loc[kolhorn_supply, ["flow_rate", "max_flow_rate"
 # than the default keeps its thresholds in `ribasim_nl.seasonal_levels`.
 condition_df = ribasim_model.discrete_control.condition.df
 assert condition_df is not None
-for key in ["loc:130877,497615", "ow:OAF-QJ-32705_182881"]:  # Inlaat Monnickendam, Hornsluis
+for key in [
+    "ow:OAF-QJ-32705_182881",  # Hornsluis
+    # Inlaat Monnickendam / De Nieuwendam, the culverts KDU-B-848 and KDU-J-148 of GKW-HyDAMO, not the gemaal
+    "ow:OAF-A-4307_67537",
+    "ow:OAF-A-4308_38902",
+    "ow:US_1552_167183",
+]:
     condition = condition_df.node_id == n(f"discrete_control:{key}")
     assert condition.sum() == 1, f"Expected one condition on the level of the boezem for {key}"
     condition_df.loc[condition, ["threshold_low", "threshold_high"]] = -0.525, -0.45
