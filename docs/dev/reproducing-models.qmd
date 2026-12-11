@@ -87,10 +87,12 @@ That of May 2025: Python 3.13.3, numpy 2.2.5, pandas 2.2.3, shapely 2.1.0 with G
 
 ## Library differences
 
+The input models number their nodes by [key](node-keys.qmd), so the old behaviour is only emulated where it decides more than the IDs.
+
 | Library | Old behaviour | Effect | Emulated in `ribasim_nl` |
 |:--------|:--------------|:-------|:-------------------------|
-| pandas < 2.2 | An inner merge groups the rows by key, in order of first appearance in the left table. Since pandas 2.2 it keeps the order of the left table. | The order of the nodes and links, and so their IDs | `lumping.utils.merge_grouped` |
-| numpy < 2 | `argsort(kind="quicksort")`, also used by `sort_values` and `sort_index`, is an unstable introsort, which decides the order of equal values. With AVX-512, numpy 1.26 used another algorithm, and numpy 2 uses yet others, which depend on the CPU as well. The 2024 models were made without AVX-512. | The link IDs of the boundaries, the order of the basin areas, and the order of the crossings | `lumping.utils.quicksort_order`, the introsort of numpy 1.26 in Python, and with it `crossings.parse.sort_index_2024` and `sort_values_2024` |
+| pandas < 2.2 | An inner merge groups the rows by key, in order of first appearance in the left table. Since pandas 2.2 it keeps the order of the left table. | The order of the nodes and links, and so their IDs, and the numbers of the edges of a D-HYDRO network, after which the nodes of Noorderzijlvest on open water are named | `lumping.utils.merge_grouped`, for the edges only |
+| numpy < 2 | `argsort(kind="quicksort")`, also used by `sort_values` and `sort_index`, is an unstable introsort, which decides the order of equal values. With AVX-512, numpy 1.26 used another algorithm, and numpy 2 uses yet others, which depend on the CPU as well. The 2024 models were made without AVX-512. | The link IDs of the boundaries, the order of the basin areas, which of two structures at one location a split node gets, as for 3 culverts that the data of Limburg has twice, and the order of the crossings, which decides which crossing gives a Basin its level, and which of stacked crossings is used | `lumping.utils.quicksort_order`, the introsort of numpy 1.26 in Python, for the structures and the crossings only, with `crossings.parse.sort_index_2024` and `sort_values_2024` |
 | Ribasim 2024.9 | Wrote the tables sorted by node ID with that unstable sort | The row numbers of the basin areas | No longer emulated |
 | Ribasim 2024.11 | Kept the index of a table assigned to a model, on which some joins of `crossings_to_ribasim` aligned the rows | The metadata of the level controlled input models | `crossings.model` keeps the tables as then until the model is written |
 | Ribasim 2025.3 | Changed the geometries of the basin areas when assigned, so their names were not set | No names for the basins of Wetterskip Fryslân | `crossings.model.Options.add_names` names the pumps only |

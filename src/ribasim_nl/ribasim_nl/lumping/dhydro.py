@@ -55,7 +55,7 @@ def points_along_branches(
     branches: gpd.GeoDataFrame, points: pd.DataFrame, distance_column: str = "chainage"
 ) -> gpd.GeoDataFrame:
     """Locate points on the branch of their `branch_id`, at the distance in `distance_column`."""
-    located = gpd.GeoDataFrame(merge_grouped(branches, points, on="branch_id"), geometry="geometry", crs=branches.crs)
+    located = gpd.GeoDataFrame(pd.merge(branches, points, on="branch_id"), geometry="geometry", crs=branches.crs)
     located["geometry"] = located.geometry.interpolate(located[distance_column].astype(float))
     return located
 
@@ -180,8 +180,8 @@ def read_boundaries_and_laterals(
 def read_dhydro_network(mdu_file: Path, crs: str = "EPSG:28992") -> tuple[Network, gpd.GeoDataFrame, gpd.GeoDataFrame]:
     """Read the computational grid of the 1D network of a D-HYDRO model, and its structures, boundaries and laterals.
 
-    The edges are numbered as in 2024, see `ribasim_nl.lumping.utils.merge_grouped`. Returns the network, the
-    boundaries and the laterals.
+    The edges are numbered as in 2024, see `ribasim_nl.lumping.utils.merge_grouped`, since the split nodes on open water
+    are named after their edge. Returns the network, the boundaries and the laterals.
     """
     files = read_mdu_files(mdu_file)
     network = hcdfm.net.models.Network.from_file(files["net_file"])

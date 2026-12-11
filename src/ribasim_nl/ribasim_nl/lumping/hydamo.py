@@ -208,7 +208,8 @@ def read_split_nodes(
     structures["object_type"] = pd.Categorical(
         structures["object_type"], categories=[*STRUCTURE_LAYERS, "openwater"], ordered=True
     )
-    # sorted with the unstable sort of 2024, which decides between structures at one location
+    # sorted with the unstable sort of 2024, which decides between structures at one location, and so the keys of 3
+    # nodes of Limburg on culverts that its data has twice
     structures = gpd.GeoDataFrame(
         structures.iloc[quicksort_order(structures["object_type"].cat.codes)].rename(columns={"code": "split_node_id"}),
         geometry="geometry",
@@ -232,7 +233,7 @@ def read_split_nodes(
         if same_type.empty:
             filtered.append(candidates.iloc[[0]])
         else:
-            filtered.append(same_type.iloc[quicksort_order(same_type["object_type"].cat.codes)].iloc[[0]])
+            filtered.append(same_type.iloc[[0]])
     new_split_nodes = pd.concat([new_split_nodes[~duplicated], *filtered]).drop(columns=["split_node_object_type"])
 
     split_nodes = pd.concat([old_split_nodes, new_split_nodes]).sort_values(by=["split_node", "object_type"])
