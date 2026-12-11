@@ -204,6 +204,9 @@ def full_bgt_coverage(
 ) -> pd.DataFrame | gpd.GeoDataFrame:
     """Enforce full usage of BGT-data per basin by including it in the profiles' A(h)-relation.
 
+    The storing profile of a basin is scaled, so that the flowing and the storing profile together have the BGT water
+    of the basin as area at the top. Profiles that already hold more are left as they are.
+
     :param profiles_fixed: non-expandable basin profiles (i.e., 'doorgaand')
     :param profiles_exp: expandable basin profiles (i.e., 'bergend')
     :param basins: basin polygons
@@ -228,24 +231,24 @@ def full_bgt_coverage(
     margin: float = kwargs.get("margin", 1e-3)
     min_valid_area: float | None = kwargs.get("min_valid_area")
 
-    # determine water surface area per basin based on hydro-objects
-    df_profiles = pd.merge(
-        profiles_fixed, profiles_exp, how="outer", on="node_id", suffixes=("_f", "_s"), validate=None
-    )
-    df_areas = df_profiles.groupby("node_id")[["area_f", "area_s"]].agg("max")
-    df_areas["total_area"] = df_areas.sum(axis=1, skipna=True, numeric_only=True, min_count=1)
+    # water surface area per basin at the top of its profiles, based on hydro-objects
+    top_storing = profiles_exp.groupby("node_id")["area"].max()
+    top_flowing = profiles_fixed.groupby("node_id")["area"].max().reindex(top_storing.index, fill_value=0)
+    assert (top_storing > 0).all(), "The storing profiles must have an area at the top"
 
-    # determine water surface area per basin based on BGT-data
+    # water surface area per basin based on BGT-data
     bgt_basin = gpd.overlay(bgt[["geometry"]], basins[["node_id", "geometry"]], how="intersection", keep_geom_type=True)
     bgt_basin = bgt_basin.dissolve(by="node_id", method="unary")
+    bgt_area = bgt_basin.area.reindex(top_storing.index, fill_value=0)
 
     # set invalid areas to zero (too small/dummy values)
+    profiles_exp = profiles_exp.copy()
     if min_valid_area is not None:
         profiles_exp.loc[profiles_exp["area"] < min_valid_area, "area"] = 0
 
-    # area multiplication factor
-    factor = ((bgt_basin.area - df_areas["total_area"]) / df_areas["total_area"]).clip(lower=0)
-    profiles_exp["area"] *= 1 + factor[profiles_exp["node_id"]].to_numpy(dtype=float)
+    # area multiplication factor: the storing profile gets the BGT water that the flowing profile does not have
+    factor = ((bgt_area - top_flowing) / top_storing).clip(lower=1)
+    profiles_exp["area"] *= profiles_exp["node_id"].map(factor).to_numpy(dtype=float)
     profiles_exp["area"] = np.maximum(profiles_exp["area"], margin)
     profiles_exp = profiles_exp.dropna(subset="area")
 
