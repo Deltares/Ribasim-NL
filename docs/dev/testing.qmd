@@ -71,4 +71,4 @@ New completed-model checks belong on `Control` and can be called after future dy
 
 ### Allowing a known exception
 
-Only after reviewing an intentional model change, add the Basin node ID to `ALLOWED_NON_STEADY_STATE_NODE_IDS` for its authority and scenario. Remove an exception once the Basin becomes steady-state again.
+Only after reviewing an intentional model change, add the key of the Basin to `ALLOWED_NON_STEADY_STATE_KEYS` in `ribasim_nl.steady_state_regression`, for its authority and scenario, with the reason. Remove an exception once the Basin becomes steady-state again.

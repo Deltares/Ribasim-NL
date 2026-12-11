@@ -3,7 +3,13 @@
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim import Node
 from ribasim.nodes import level_boundary, manning_resistance, pump
-from ribasim_nl.control import FlushingDemand, add_flushing_demands, set_flow_rate, set_node_functions
+from ribasim_nl.control import (
+    FlushingDemand,
+    add_flushing_demands,
+    mark_threshold_update_protected,
+    set_flow_rate,
+    set_node_functions,
+)
 from ribasim_nl.design_capacities import set_design_capacities
 from ribasim_nl.workflow import (
     WaterBoardPaths,
@@ -272,11 +278,14 @@ ribasim_model = complete_parametrization(
 # The model has no tide, and the Waddenzee boundaries of HHNK have the levels of `set_boundary_conditions`, above the
 # boezem. The spui of the Helsdeur drains at low tide, so its boundary gets mean low water at Den Helder, -0.80 m NAP
 # (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G), as Harlingen
-# in Fryslân. Draining all day, its capacity is the largest daily mean it drained in 2017-2018, see #1156.
+# in Fryslân. Draining all day, its capacity is the largest daily mean it drained in 2017-2018. The Zeesluis at
+# Oudesluis, between the Schermerboezem and the Amstelmeerboezem, is a lock for recreation, which passes only a few
+# m3/s, see #1156.
 assert ribasim_model.outlet.static.df is not None
-helsdeur_spui = ribasim_model.outlet.static.df.node_id == n("loc:114698,551327")
-assert helsdeur_spui.any(), "Expected the spui of the Helsdeur to be an Outlet"
-ribasim_model.outlet.static.df.loc[helsdeur_spui, ("max_flow_rate", "meta_known_flow_rate")] = 22.7, True
+for key, capacity in [("loc:114698,551327", 22.7), ("KSL-Q-34177", 2.0)]:  # spui Helsdeur, Zeesluis Oudesluis
+    outlet = ribasim_model.outlet.static.df.node_id == n(key)
+    assert outlet.any(), f"Expected {key} to be an Outlet"
+    ribasim_model.outlet.static.df.loc[outlet, ("max_flow_rate", "meta_known_flow_rate")] = capacity, True
 ribasim_param.set_static_level_boundaries(ribasim_model, [n("loc:114728,551405")], level=-0.80)
 
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
@@ -290,6 +299,17 @@ for key in ["ow:OAF-A-11579_55394", "loc:120920,534573"]:
     supply = (ribasim_model.outlet.static.df.node_id == n(key)) & supply_states
     assert supply.any(), f"Expected supply states of {key}"
     ribasim_model.outlet.static.df.loc[supply, ["flow_rate", "max_flow_rate"]] = 0.0
+
+# Inlaat Monnickendam and the Hornsluis supply the Schermerboezem from the Markermeer from 2.5 cm below its streefpeil
+# of -0.50 m NAP, before the other inlets, which start at the lower bound of its target level, see #1156. A band other
+# than the default keeps its thresholds in `ribasim_nl.seasonal_levels`.
+condition_df = ribasim_model.discrete_control.condition.df
+assert condition_df is not None
+for key in ["loc:130877,497615", "ow:OAF-QJ-32705_182881"]:  # Inlaat Monnickendam, Hornsluis
+    condition = condition_df.node_id == n(f"discrete_control:{key}")
+    assert condition.sum() == 1, f"Expected one condition on the level of the boezem for {key}"
+    condition_df.loc[condition, ["threshold_low", "threshold_high"]] = -0.525, -0.45
+    mark_threshold_update_protected(condition_df, condition)
 
 # The Schermerboezem is flushed at Den Helder against the salt of the locks, mostly through the spui of the Helsdeur.
 # The inlets of the boezem open 5 cm below its streefpeil of -0.50 m NAP, so the flushing stops 10 cm below it, see

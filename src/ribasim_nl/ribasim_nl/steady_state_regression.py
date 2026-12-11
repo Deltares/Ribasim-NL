@@ -11,23 +11,6 @@ if TYPE_CHECKING:
 # Basins whose level is allowed to vary at the end of a scenario, by their key, see `ribasim_nl.keys`
 ALLOWED_NON_STEADY_STATE_KEYS = {
     "DeDommel": {"wet": {"up:DO85-gm1"}},
-    # In the dry scenario evaporation lowers the Amstelmeerboezem from its winter level of -0.50 m to -0.60 m, the lower
-    # threshold of the DiscreteControl of its inlets, and the polders it supplies follow it. It refills once each
-    # winter, which can be on the last day
-    "HollandsNoorderkwartier": {
-        "dry": {
-            prefix + key
-            for key in (
-                "peilgebied_2080-09",
-                "peilgebied_02110-01",
-                "peilgebied_2080-06",
-                "peilgebied_2851-02",
-                "peilgebied_2854-04",
-                "peilgebied_2956-16",
-            )
-            for prefix in ("", "bergend:")
-        }
-    },
     # Boezemgemaal Halfweg pumps from the Basin next to it on the level of the Basin in the middle of the boezem. In
     # the wet scenario it pulls that Basin and its storing Basin about 3 cm below the rest of the boezem every other day
     # or so, also with fixed levels. In the dry scenario Inlaatgemaal AGC supplies the boezem up to 0.5 cm above the
