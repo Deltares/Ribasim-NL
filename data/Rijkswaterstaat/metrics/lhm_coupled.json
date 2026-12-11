@@ -1,10 +1,10 @@
 {
   "solver": {
     "computation_time": 1.8,
-    "rhs_calls": 1349000.0,
-    "mean_dt": 220.5,
-    "dt_p05": 137.9,
-    "rejected_fraction": 0.08428
+    "rhs_calls": 1352000.0,
+    "mean_dt": 220.4,
+    "dt_p05": 135.4,
+    "rejected_fraction": 0.08468
   },
   "observations": {
     "compared": 611.0,
@@ -20,29 +20,29 @@
     "Tiel Waal": 0.9318,
     "Haringvlietsluizen binnen": 0.798,
     "Maasmond": 0.439,
-    "Den Oever buiten": 0.3698,
-    "Kornwerderzand buiten": 0.1722,
-    "IJmuiden binnen": 0.5635
+    "Den Oever buiten": 0.37,
+    "Kornwerderzand buiten": 0.172,
+    "IJmuiden binnen": 0.5636
   },
   "level_p01": {
-    "IJsselmeer": -0.3921,
-    "Markermeer": -0.3907,
+    "IJsselmeer": -0.3923,
+    "Markermeer": -0.3904,
     "Veluwemeer": -0.3063,
     "Noordzeekanaal": -0.3978,
     "Amsterdam-Rijnkanaal Breukelen": -0.3899,
     "Volkerak": -0.134,
-    "Haringvliet": 0.02386,
+    "Haringvliet": 0.0235,
     "Twentekanaal (Kanaal Zutphen-Enschede)": 9.975,
     "Julianakanaal": 44.04
   },
   "level_p99": {
     "IJsselmeer": -0.08653,
     "Markermeer": -0.08607,
-    "Veluwemeer": -0.03908,
+    "Veluwemeer": -0.03911,
     "Noordzeekanaal": -0.3919,
     "Amsterdam-Rijnkanaal Breukelen": -0.362,
     "Volkerak": 0.1261,
-    "Haringvliet": 0.09005,
+    "Haringvliet": 0.09014,
     "Twentekanaal (Kanaal Zutphen-Enschede)": 10.02,
     "Julianakanaal": 44.07
   }
