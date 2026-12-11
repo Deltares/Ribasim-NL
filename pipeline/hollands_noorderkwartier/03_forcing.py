@@ -279,10 +279,14 @@ ribasim_model = complete_parametrization(
 # boezem. The spui of the Helsdeur drains at low tide, so its boundary gets mean low water at Den Helder, -0.80 m NAP
 # (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G), as Harlingen
 # in Fryslân. Draining all day, its capacity is the largest daily mean it drained in 2017-2018. The Zeesluis at
-# Oudesluis, between the Schermerboezem and the Amstelmeerboezem, is a lock for recreation, which passes only a few
-# m3/s, see #1156.
+# Oudesluis and the Kooysluis at Den Helder, between the Schermerboezem and the Amstelmeerboezem, are locks, which pass
+# only a few m3/s, see #1156.
 assert ribasim_model.outlet.static.df is not None
-for key, capacity in [("loc:114698,551327", 22.7), ("KSL-Q-34177", 2.0)]:  # spui Helsdeur, Zeesluis Oudesluis
+for key, capacity in [
+    ("loc:114698,551327", 22.7),  # spui Helsdeur
+    ("KSL-Q-34177", 2.0),  # Zeesluis Oudesluis
+    ("ow:OAF-A-11579_55394", 2.0),  # Kooysluis, KSL-Q-34161 in GKW-HyDAMO
+]:
     outlet = ribasim_model.outlet.static.df.node_id == n(key)
     assert outlet.any(), f"Expected {key} to be an Outlet"
     ribasim_model.outlet.static.df.loc[outlet, ("max_flow_rate", "meta_known_flow_rate")] = capacity, True
