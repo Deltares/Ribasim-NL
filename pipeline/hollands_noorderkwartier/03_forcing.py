@@ -291,14 +291,13 @@ ribasim_param.set_static_level_boundaries(ribasim_model, [n("loc:114728,551405")
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
 set_design_capacities(ribasim_model, from_to_node_function_table)
 
-# The doorlaat at Den Helder and the lock at Kolhorn, from the Amstelmeerboezem into the Schermerboezem, only drain:
-# supplying through them took the flushing at the Helsdeur from the IJsselmeer, through the Stontelerkeersluis, instead
-# of the Markermeer, see #1156
-supply_states = ribasim_model.outlet.static.df.control_state.str.startswith("aanvoer")
-for key in ["ow:OAF-A-11579_55394", "loc:120920,534573"]:
-    supply = (ribasim_model.outlet.static.df.node_id == n(key)) & supply_states
-    assert supply.any(), f"Expected supply states of {key}"
-    ribasim_model.outlet.static.df.loc[supply, ["flow_rate", "max_flow_rate"]] = 0.0
+# The lock at Kolhorn, from the Amstelmeerboezem into the Schermerboezem, only drains: supplying through it took the
+# flushing at the Helsdeur from the IJsselmeer, through the Stontelerkeersluis, instead of the Markermeer, see #1156
+kolhorn_supply = (ribasim_model.outlet.static.df.node_id == n("loc:120920,534573")) & (
+    ribasim_model.outlet.static.df.control_state.str.startswith("aanvoer")
+)
+assert kolhorn_supply.any(), "Expected supply states of the lock at Kolhorn"
+ribasim_model.outlet.static.df.loc[kolhorn_supply, ["flow_rate", "max_flow_rate"]] = 0.0
 
 # Inlaat Monnickendam and the Hornsluis supply the Schermerboezem from the Markermeer from 2.5 cm below its streefpeil
 # of -0.50 m NAP, before the other inlets, which start at the lower bound of its target level, see #1156. A band other
