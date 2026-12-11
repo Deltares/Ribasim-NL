@@ -953,6 +953,7 @@ stages:
       - pipeline/hollands_noorderkwartier/02_profiles.py
       - data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_feedback
       - data/HollandsNoorderkwartier/verwerkt/crossings.gpkg
+      - data/HollandsNoorderkwartier/verwerkt/vaarwegdiepte.gpkg
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Basisgegevens/profielen/Profielen_NL.gpkg
       - data/Basisgegevens/Hydrotypen
