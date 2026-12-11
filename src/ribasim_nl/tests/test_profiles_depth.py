@@ -13,6 +13,7 @@ from ribasim_nl.profiles.depth import (
 )
 from ribasim_nl.profiles.gen_profiles import LEVEL_CORRECTIONS, NO_DATA_LEVELS, _read_target_levels
 from ribasim_nl.profiles.hydrotopes import Hydrotope, HydrotopeTable
+from ribasim_nl.profiles.run import _overwrite_depth
 from shapely.geometry import LineString, box
 
 
@@ -157,3 +158,23 @@ def test_drop_implausible_levels():
     assert result.index.tolist() == [5, 7]
     assert [z for *_, z in result.geometry[5].coords] == [-1, -2]
     assert result.geometry[7].equals(cross_sections.geometry[7])
+
+
+def test_overwrite_depth():
+    # two adjacent water bodies of one depth, and one of another depth
+    water_bodies = gpd.GeoDataFrame(
+        {"diepte": [3.7, 3.7, 2.1]}, geometry=[box(0, 0, 10, 2), box(10, 0, 20, 2), box(30, 0, 40, 2)]
+    )
+    hydro_objects = gpd.GeoDataFrame(
+        {"depth": [0.5, 0.5, 0.5, 0.5, 0.5]},
+        geometry=[
+            LineString([(1, 1), (9, 1)]),  # within the first water body
+            LineString([(5, 1), (15, 1)]),  # across the two water bodies of one depth
+            LineString([(5, 1), (5, 30)]),  # a ditch that ends in the water body
+            LineString([(35, 0.5), (35, 3)]),  # mostly within the other water body
+            LineString([(50, 1), (60, 1)]),  # outside
+        ],
+        index=[10, 20, 30, 40, 50],
+    )
+    result = _overwrite_depth(hydro_objects, water_bodies, "diepte")
+    assert result["depth"].to_list() == [3.7, 3.7, 0.5, 2.1, 0.5]

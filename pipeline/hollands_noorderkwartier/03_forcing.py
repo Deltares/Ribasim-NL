@@ -269,17 +269,36 @@ ribasim_model = complete_parametrization(
     },
 )
 
+# The model has no tide, and the Waddenzee boundaries of HHNK have the levels of `set_boundary_conditions`, above the
+# boezem. The spui of the Helsdeur drains at low tide, so its boundary gets mean low water at Den Helder, -0.80 m NAP
+# (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G), as Harlingen
+# in Fryslân. Draining all day, its capacity is the largest daily mean it drained in 2017-2018, see #1156.
+assert ribasim_model.outlet.static.df is not None
+helsdeur_spui = ribasim_model.outlet.static.df.node_id == n("loc:114698,551327")
+assert helsdeur_spui.any(), "Expected the spui of the Helsdeur to be an Outlet"
+ribasim_model.outlet.static.df.loc[helsdeur_spui, ("max_flow_rate", "meta_known_flow_rate")] = 22.7, True
+ribasim_param.set_static_level_boundaries(ribasim_model, [n("loc:114728,551405")], level=-0.80)
+
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
 set_design_capacities(ribasim_model, from_to_node_function_table)
 
-# The Schermerboezem is flushed at Den Helder against the salt of the locks, through the spui and gemaal Helsdeur. The
-# spui drains at low tide, which the daily mean sea level of the model leaves out, so the gemaal flushes. The inlets
-# of the boezem open 5 cm below its streefpeil of -0.50 m NAP, so the flushing stops 10 cm below it, see #1151.
+# The doorlaat at Den Helder and the lock at Kolhorn, from the Amstelmeerboezem into the Schermerboezem, only drain:
+# supplying through them took the flushing at the Helsdeur from the IJsselmeer, through the Stontelerkeersluis, instead
+# of the Markermeer, see #1156
+supply_states = ribasim_model.outlet.static.df.control_state.str.startswith("aanvoer")
+for key in ["ow:OAF-A-11579_55394", "loc:120920,534573"]:
+    supply = (ribasim_model.outlet.static.df.node_id == n(key)) & supply_states
+    assert supply.any(), f"Expected supply states of {key}"
+    ribasim_model.outlet.static.df.loc[supply, ["flow_rate", "max_flow_rate"]] = 0.0
+
+# The Schermerboezem is flushed at Den Helder against the salt of the locks, mostly through the spui of the Helsdeur.
+# The inlets of the boezem open 5 cm below its streefpeil of -0.50 m NAP, so the flushing stops 10 cm below it, see
+# #1151.
 add_flushing_demands(
     ribasim_model,
     [
         FlushingDemand(
-            key="KGM-Q-29234",  # gemaal Helsdeur
+            key="loc:114698,551327",  # spui Helsdeur
             summer=7.0,
             winter=0.0,
             category="4.2",

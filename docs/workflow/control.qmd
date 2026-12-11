@@ -63,7 +63,7 @@ The exit flushes down to a stop level, so it cannot empty the area when the inle
 It flushes in the control state that closes it, since Ribasim stops a minimum flow with the drain: a drain that holds the level at its `min_upstream_level` above the stop level would hold back the flushing.
 Control in steps on the level of the area leaves the level to the inlets.
 A drain on the level of one Basin, which holds it, gets the control of the flushing nodes of the gravity models: it also listens to its own flow rate, and closes when it drains less than the demand of the season while the level is low.
-At the Helsdeur this delivers the demand with a few switches a summer, where steps of its 60 m³/s switched hundreds of times on the small Basin next to it.
+At the spui of the Helsdeur this delivers the demand with a few switches a summer.
 
 ## Exceptions
 

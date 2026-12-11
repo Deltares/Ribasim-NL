@@ -1,0 +1,9 @@
+outs:
+- md5: 4a998ca55affc74e82db7d099333e57b
+  size: 225280
+  hash: md5
+  path: vaarwegdiepte.gpkg
+  desc: The profile depth D of the canals in the Besluit Scheepsafmetingen en vaarwegprofielen 2025 of the Province of
+    Noord-Holland (https://lokaleregelgeving.overheid.nl/CVDR742495/1), on their sections in NWB Vaarwegen
+    (https://api.pdok.nl/rws/nationaal-wegenbestand-vaarwegen/ogc/v1, 11 Dec 2026), buffered 25 m and clipped to the
+    peilgebieden of Hollands Noorderkwartier that they run through. Channels through lakes are left out.
