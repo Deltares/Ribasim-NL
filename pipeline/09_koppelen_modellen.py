@@ -163,7 +163,8 @@ forced_coupling = {
     K("Rijnland", "loc:113762,453622"): K("StichtseRijnlanden", "bergend:up:H034560___0"),
     # pomp naar benedenstroomse TRC-basin
     K("Rijnland", "loc:113762,453619"): K("StichtseRijnlanden", "up:H034560___0"),
-    K("Vechtstromen", "bnd:15"): K("DrentsOverijsselseDelta", "loc:240741,541524"),  # LB ligt op exact dezelfde locatie
+    # Gemaal Orveltersluis (GM00232) pompt uit de DOD-watergang in het Oranjekanaal
+    K("Vechtstromen", "bnd:15"): K("DrentsOverijsselseDelta", "up:duikersifonhevel.24641"),
     K("Vechtstromen", "bnd:15@2"): K("DrentsOverijsselseDelta", "bnd:72"),  # LB ligt op exact dezelfde locatie
     K("Limburg", "bnd:124"): K("Limburg", "loc:189487,383501"),  # Reparatie Helenavaart
     K("Limburg", "bnd:125"): K("AaenMaas", "up:261BR"),  # Forceren Kanaal van Deurne
