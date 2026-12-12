@@ -393,7 +393,8 @@ def remove_seasonal_levels(model: Model) -> None:
     if set(FIXED_THRESHOLDS) <= set(condition_df.columns):
         fixed = condition_df[FIXED_THRESHOLDS[0]].notna()
         changed_nodes = set(condition_df.loc[fixed & condition_df["time"].notna(), "node_id"])
-        own_times = set(condition_df.loc[~fixed & condition_df["time"].notna(), "node_id"])
+        over_time = condition_df.groupby([*keys, "condition_id"])["condition_id"].transform("size").gt(1)
+        own_times = set(condition_df.loc[~fixed & over_time, "node_id"])
         restored = condition_df.loc[fixed].copy()
         restored[THRESHOLDS] = restored[FIXED_THRESHOLDS].to_numpy()
         restored["time"] = pd.NaT
@@ -643,7 +644,7 @@ def apply_seasonal_levels(
     # apart from those that keep their own times
     cyclic = set(changing["node_id"]) | season_states | (cyclic_nodes & set(condition_df["node_id"]))
     in_cyclic = condition_df["node_id"].isin(cyclic) & ~condition_df.index.isin(changing.index)
-    own_times = in_cyclic & condition_df["time"].notna()
+    own_times = in_cyclic & condition_df.groupby(condition_keys)["condition_id"].transform("size").gt(1)
     unchanged = condition_df.loc[in_cyclic & ~own_times].copy()
     fixed = unchanged[FIXED_THRESHOLDS].to_numpy(dtype=float)
     unchanged[FIXED_THRESHOLDS] = np.where(np.isnan(fixed), unchanged[THRESHOLDS].to_numpy(dtype=float), fixed)
