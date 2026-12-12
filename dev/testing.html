@@ -374,7 +374,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>New completed-model checks belong on <code>Control</code> and can be called after future dynamic model exports without changing the dry/wet scenario runner.</p>
 <section id="allowing-a-known-exception" class="level3">
 <h3 class="anchored" data-anchor-id="allowing-a-known-exception">Allowing a known exception</h3>
-<p>Only after reviewing an intentional model change, add the Basin node ID to <code>ALLOWED_NON_STEADY_STATE_NODE_IDS</code> for its authority and scenario. Remove an exception once the Basin becomes steady-state again.</p>
+<p>Only after reviewing an intentional model change, add the key of the Basin to <code>ALLOWED_NON_STEADY_STATE_KEYS</code> in <code>ribasim_nl.steady_state_regression</code>, for its authority and scenario, with the reason. Remove an exception once the Basin becomes steady-state again.</p>
 
 
 </section>
