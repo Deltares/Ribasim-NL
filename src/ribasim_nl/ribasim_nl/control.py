@@ -2,6 +2,7 @@
 import logging
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, cast
 
@@ -1308,6 +1309,125 @@ def add_controllers_to_flow_control_nodes(
     _set_function(model, flow_control_nodes_df.index, "flow_control")
 
 
+# The times of a FlowDemand that differs between summer, from April to September, and winter: a year from the start of
+# the summer, which the cyclic time of the node repeats
+SEASONAL_DEMAND_TIME = [datetime(2020, 4, 1), datetime(2020, 10, 1), datetime(2021, 4, 1)]
+
+
+def seasonal_flow_demand(
+    summer: float, winter: float, demand_priority: int
+) -> tuple[list[flow_demand.Static | flow_demand.Time], bool]:
+    """The tables of a FlowDemand node with a demand [m3/s] in summer and in winter, and whether its time is cyclic.
+
+    The demand is static when it is the same in both seasons, else it follows `SEASONAL_DEMAND_TIME`.
+    """
+    summer, winter = float(summer), float(winter)
+    if not (math.isfinite(summer) and math.isfinite(winter) and summer >= 0 and winter >= 0):
+        raise ValueError(f"Expected finite, non-negative demands, got summer {summer} and winter {winter}")
+    if summer == winter:
+        return [flow_demand.Static(demand=[summer], demand_priority=[demand_priority])], False
+    demand = [summer, winter, summer]
+    return [flow_demand.Time(time=SEASONAL_DEMAND_TIME, demand=demand, demand_priority=[demand_priority] * 3)], True
+
+
+# The demand_priority of a category of the verdringingsreeks, lower being more important. It follows the priorities of
+# the Distributiemodel (DM) of the LHM, see the headers of its `lnks.txt` and `fixed.txt`, which the FlowDemands of the
+# main water system also follow. A category that is not in the table has that of its main category.
+DEMAND_PRIORITY = {
+    "1.3": 2,  # vulnerable wet nature
+    "2.1": 3,  # drinking water
+    "2.2": 4,  # cooling water of power stations
+    "4": 10,  # the other interests, such as most flushing
+}
+
+
+def demand_priority(category: str) -> int:
+    """The demand_priority of a category of the verdringingsreeks, such as "4.2", see `DEMAND_PRIORITY`."""
+    main, _, sub = category.partition(".")
+    if not (main.isdigit() and sub.isdigit()):
+        raise ValueError(f"Expected a category of the verdringingsreeks such as '4.2', got {category!r}")
+    for key in (category, main):
+        if key in DEMAND_PRIORITY:
+            return DEMAND_PRIORITY[key]
+    raise ValueError(f"No demand_priority for category {category!r} in DEMAND_PRIORITY")
+
+
+@dataclass(frozen=True)
+class FlushingDemand:
+    """The flushing demand of an area: a minimum flow rate [m3/s] at its exit, see `add_flushing_demands`."""
+
+    key: str  # meta_key of the Outlet or Pump where the water leaves the area
+    summer: float  # from April to September
+    winter: float  # from October to March
+    category: str  # of the verdringingsreeks, which gives its priority, see `demand_priority`
+    stop_level: float  # level [m+NAP] upstream below which the flushing stops
+    source: str  # where the demand comes from
+
+    def __post_init__(self) -> None:
+        """Check the demand, its category and its stop level."""
+        seasonal_flow_demand(self.summer, self.winter, demand_priority(self.category))
+        if max(self.summer, self.winter) <= 0:
+            raise ValueError(f"Expected a positive flushing demand at {self.key}")
+        if not math.isfinite(self.stop_level):
+            raise ValueError(f"Expected a finite stop level at {self.key}, got {self.stop_level}")
+
+
+def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> list[int]:
+    """Give the Outlet or Pump at the exit of each flushed area a FlowDemand node with its flushing demand.
+
+    A demand at the exit leaves out the evaporation and use within the area, which the model computes itself, and
+    demands in series do not add up, see https://github.com/Deltares/Ribasim-NL/issues/1151. Without allocation, the
+    demand is the minimum flow rate of the node under any control, which the inlets that hold the level of the area
+    supply. The node flushes down to the stop level, its `min_upstream_level` in the control states that close it, see
+    `off_state_mask`, so it cannot empty the area when the inlets fall short. Its other control states must not stop
+    above the stop level: Ribasim stops the demand with the flow, so a drain that holds the level at its
+    `min_upstream_level` would hold back the flushing too. Control in steps on the level of the area, see
+    `set_discrete_level_control`, leaves the level to the inlets. The levels of the node are protected from
+    coupling-level updates, and it gets the function `flushing`.
+
+    :return: the node IDs of the FlowDemand nodes, in the order of `demands`
+    """
+    demands = list(demands)
+    keys = [demand.key for demand in demands]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"Expected one flushing demand per node, got the keys {keys}")
+    node_ids = model.node_ids(keys)
+    demand_node_ids = []
+    for demand, node_id in zip(demands, node_ids, strict=True):
+        node_type = model.get_node_type(node_id)
+        if node_type not in ("Outlet", "Pump"):
+            raise ValueError(f"Flushing demand at {demand.key}, a {node_type}, expected an Outlet or Pump")
+        static_df = model.get_component(node_type).static.df
+        assert static_df is not None
+        rows = static_df["node_id"] == node_id
+        closed = rows & off_state_mask(static_df)
+        if not closed.any():
+            raise ValueError(f"{node_type} {demand.key} needs a control state that closes it, in which it flushes")
+        open_stop = static_df.loc[rows & ~closed, "min_upstream_level"].astype(float).fillna(-math.inf).max()
+        if open_stop > demand.stop_level:
+            raise ValueError(
+                f"{node_type} {demand.key} stops draining at {open_stop}, above its flushing stop level "
+                f"{demand.stop_level}, which would hold back the flushing"
+            )
+        max_flow_rate = static_df.loc[rows, "max_flow_rate"].astype(float).fillna(math.inf)
+        if (max_flow_rate < max(demand.summer, demand.winter)).any():
+            raise ValueError(f"The flushing demand at {demand.key} exceeds its max_flow_rate {max_flow_rate.min()}")
+        static_df.loc[closed, "min_upstream_level"] = demand.stop_level
+        mark_level_update_protected(static_df, rows)
+
+        tables, cyclic = seasonal_flow_demand(demand.summer, demand.winter, demand_priority(demand.category))
+        rates = f"{demand.summer:g}" if not cyclic else f"{demand.summer:g}/{demand.winter:g}"
+        node = model.get_node(node_id)
+        demand_node = model.flow_demand.add(
+            _offset_new_node(node, offset=10, angle=45, name=f"doorspoeling {rates} [m3/s]", cyclic_time=cyclic),
+            tables=tables,
+        )
+        model.link.add(demand_node, node)
+        demand_node_ids.append(demand_node.node_id)
+    _set_function(model, node_ids, "flushing")
+    return demand_node_ids
+
+
 def add_controllers_and_demand_to_flushing_nodes(
     model: Model,
     flushing_nodes_df: gpd.GeoDataFrame,
@@ -1315,8 +1435,6 @@ def add_controllers_and_demand_to_flushing_nodes(
     demand_threshold_offset: float = 0.001,
     us_target_level_offset_supply: float = -0.04,
     target_level_column: str = "meta_streefpeil",
-    summer_season_start: tuple[int, int] = (4, 1),
-    winter_season_start: tuple[int, int] = (10, 1),
     new_nodes_offset: float = 10,
     control_node_angle: int = 90,
     demand_node_angle: int = 45,
@@ -1332,7 +1450,8 @@ def add_controllers_and_demand_to_flushing_nodes(
         Ribasim Model
     flushing_nodes_df : gpd.GeoDataFrame
         GeoDataFrame of connector nodes having a flusing function, including from_node_id and to_node_id, and demand_flow_rate column.
-        Optionally user specifies demand_flow_rate_summer and demand_flow_rate_winter to vary demand over winter/summer time
+        Optionally user specifies demand_flow_rate_summer and demand_flow_rate_winter to vary demand over winter/summer time,
+        see `seasonal_flow_demand`
     us_threshold_offset : float
         Level offset of discrete-control to trigger flow. Should be => model.solver.level_difference_threshold.
         Default is 0.02.
@@ -1344,10 +1463,6 @@ def add_controllers_and_demand_to_flushing_nodes(
         Lowering upstream target levels in supply situation, by default -0.04
     target_level_column : str, optional
         Column in Basin.Area table that contains target level, by default "meta_streefpeil"
-    summer_season_start: tuple[int, int], optional
-        Start of summer-season to populate demand time-table (month, day), by default (4, 1)
-    winter_season_start: tuple[int, int], optional
-        Start of winter-season to populate demand time-table (month, day), by default (10, 1)
     new_nodes_offset : float, optional
         Offset control-node and demand-node with respect to connector-node, by default 10
     control_node_angle : int, optional
@@ -1368,13 +1483,6 @@ def add_controllers_and_demand_to_flushing_nodes(
     for col in ["demand_flow_rate_summer", "demand_flow_rate_winter"]:
         if col not in flushing_nodes_df.columns:
             flushing_nodes_df[col] = flushing_nodes_df["demand_flow_rate"]
-
-    # time list for summer/winter varying demand
-    time = [
-        datetime(2020, *summer_season_start),
-        datetime(2020, *winter_season_start),
-        datetime(2021, *summer_season_start),
-    ]
 
     for connector_node in flushing_nodes_df.itertuples():
         node_id = cast(int, connector_node.Index)
@@ -1487,27 +1595,11 @@ def add_controllers_and_demand_to_flushing_nodes(
 
         if demand_flow_rate_summer != demand_flow_rate_winter:
             demand_node_name = f"{demand_name_prefix} {demand_flow_str} [m3/s]"
-            demand_tables: list[flow_demand.Time | flow_demand.Static] = [
-                flow_demand.Time(
-                    time=time,
-                    demand=[
-                        float(demand_flow_rate_summer),
-                        float(demand_flow_rate_winter),
-                        float(demand_flow_rate_summer),
-                    ],
-                    demand_priority=[1, 1, 1],
-                )
-            ]
-            cyclic = True
         else:
             demand_node_name = f"{demand_name_prefix} {connector_node.demand_flow_rate_summer} [m3/s]"
-            demand_tables = [
-                flow_demand.Static(
-                    demand=[float(cast(float, connector_node.demand_flow_rate_summer))],
-                    demand_priority=[1],
-                )
-            ]
-            cyclic = False
+        demand_tables, cyclic = seasonal_flow_demand(
+            demand_flow_rate_summer, demand_flow_rate_winter, demand_priority=1
+        )
 
         node = model.get_node(node_id=node_id)
 
@@ -2008,13 +2100,6 @@ def add_discharge_supply_nodes(
     """
     node_table_df = get_node_table_with_from_to_node_ids(model, node_ids=list(discharge_supply_nodes.keys()))
     node_types = model.node.df["node_type"]
-    summer_season_start: tuple[int, int] = (4, 1)
-    winter_season_start: tuple[int, int] = (10, 1)
-    time = [
-        datetime(2020, *summer_season_start),
-        datetime(2020, *winter_season_start),
-        datetime(2021, *summer_season_start),
-    ]
 
     for node_id, demand in discharge_supply_nodes.items():
         demand_summer = demand["summer"]
@@ -2041,7 +2126,7 @@ def add_discharge_supply_nodes(
 
         demand_tables = [
             flow_demand.Time(
-                time=time,
+                time=SEASONAL_DEMAND_TIME,
                 demand=[float(demand_summer), float(demand_winter), float(demand_summer)],
                 demand_priority=[1, 1, 1],
             )

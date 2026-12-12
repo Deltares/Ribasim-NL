@@ -51,14 +51,23 @@ The [summer and winter levels](seasonal-levels.qmd) later split each state into 
 The two kinds of models get their function differently.
 
 - **Gravity controlled**: `04_add_full_control.py` calls `add_controllers_to_supply_area` for each supply area, `verwerkt/sturing/aanvoergebieden.gpkg`. The inlets and outlets of the polygon, lists by hand and the nodes with `meta_supply_node` give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is `flow_control`, and the rest drains, except the reverse of a drain node, which supplies. Then `add_controllers_to_uncontrolled_connector_nodes` handles the remaining Outlets and Pumps, without those in `exclude_nodes`. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.
-- **Level controlled**: the `meta_categorie` of a node maps to a function. The nodes with `meta_supply_node`, such as the inlets that the feedback stage adds, supply instead. The exceptions are in `set_node_functions`. This gives no flushing nodes.
+- **Level controlled**: the `meta_categorie` of a node maps to a function. The nodes with `meta_supply_node`, such as the inlets that the feedback stage adds, supply instead. The exceptions are in `set_node_functions`. Flushing comes from the script of the authority, see [Flushing](#flushing).
+
+## Flushing
+
+A flushing demand is a minimum flow at the exit of the flushed area: the Outlet or Pump where the water leaves it, to the sea, the main water system or the next authority.
+The inlets follow by their level control, so the demand leaves out the evaporation and use within the area, and demands in series do not add up, see [#1151](https://github.com/Deltares/Ribasim-NL/issues/1151).
+In the level controlled models, the forcing script of an authority lists its demands as `FlushingDemand`: the key of the exit, the demand in summer and in winter, the category of the verdringingsreeks and the source.
+`add_flushing_demands` gives each exit a FlowDemand node, with the `demand_priority` of its category in `DEMAND_PRIORITY`, the priorities of the Distributiemodel of the LHM, which the main water system also follows.
+The exit flushes down to a stop level, so it cannot empty the area when the inlets fall short.
+Its other control states must not stop draining above it, since a drain that holds the level would also hold back the flushing.
 
 ## Exceptions
 
 Some systems need more than a DiscreteControl node per connector:
 
-- Noorderzijlvest and Wetterskip Fryslân use `set_continuous_level_control` in places.
-- Rijnland uses `set_discrete_level_control`, with control states `stap n`.
+- Noorderzijlvest uses `set_continuous_level_control` at Gaarkeuken.
+- Rijnland and Wetterskip Fryslân use `set_discrete_level_control` for their boezems, with control states `stap n`, on the level of a Basin in the middle of the boezem.
 - Aa en Maas, Limburg and Rijnland also add FlowDemand nodes in their own scripts. In Rijnland, Katwijk flushes at least 1.07 m³/s this way.
 - The main water system has its own control with DiscreteControl, ContinuousControl and FlowDemand nodes, see [Main water system](main-watersystem.qmd#control-and-demands).
 

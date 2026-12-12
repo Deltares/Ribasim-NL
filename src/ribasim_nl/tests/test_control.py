@@ -2,10 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 from ribasim import Node
-from ribasim.nodes import basin, discrete_control, level_boundary, outlet, pump
+from ribasim.nodes import basin, discrete_control, flow_demand, level_boundary, outlet, pump
 from ribasim_nl.control import (
+    FlushingDemand,
     _replace_static,
     add_controllers_to_connector_nodes,
+    add_flushing_demands,
+    demand_priority,
+    seasonal_flow_demand,
     set_continuous_level_control,
     set_discrete_level_control,
 )
@@ -185,6 +189,108 @@ def test_set_discrete_level_control(model):
 def test_set_discrete_level_control_invalid(model, level, flow_rate, hysteresis):
     with pytest.raises(ValueError):
         set_discrete_level_control(model, 2, listen_node_id=3, level=level, flow_rate=flow_rate, hysteresis=hysteresis)
+
+
+def test_demand_priority():
+    assert demand_priority("1.3") == 2
+    assert demand_priority("2.1") == 3
+    # the regional subcategories of category 4 have its priority
+    assert demand_priority("4.2") == 10
+    assert demand_priority("4.5") == 10
+
+
+@pytest.mark.parametrize("category", ["4", "4.", "four.2", "3.1", ""])
+def test_demand_priority_invalid(category):
+    with pytest.raises(ValueError):
+        demand_priority(category)
+
+
+def test_seasonal_flow_demand():
+    tables, cyclic = seasonal_flow_demand(2.0, 2.0, demand_priority=10)
+    assert not cyclic
+    assert isinstance(tables[0], flow_demand.Static)
+    assert tables[0].df.demand.tolist() == [2.0]
+    assert tables[0].df.demand_priority.tolist() == [10]
+
+    tables, cyclic = seasonal_flow_demand(2.0, 1.0, demand_priority=10)
+    assert cyclic
+    assert isinstance(tables[0], flow_demand.Time)
+    assert tables[0].df.demand.tolist() == [2.0, 1.0, 2.0]
+    assert pd.DatetimeIndex(tables[0].df.time).month.tolist() == [4, 10, 4]
+
+
+def flushing(**kwargs) -> FlushingDemand:
+    """A flushing demand at Outlet 4 of the `model` fixture, with the given fields."""
+    fields = {"key": "uitlaat", "summer": 2.0, "winter": 2.0, "category": "4.2", "stop_level": -0.6, "source": "test"}
+    return FlushingDemand(**(fields | kwargs))
+
+
+@pytest.fixture
+def exit_model(model) -> Model:
+    """The `model` fixture with keys, and Outlet 4 draining Basin 3 in a step above -0.50 m, down to -0.60 m."""
+    model.node.df["meta_key"] = ["bnd:1", "inlaat", "basin", "uitlaat", "bnd:5", "control"]
+    set_discrete_level_control(
+        model, 4, listen_node_id=3, level=[-0.50], flow_rate=[0.0, 10.0], min_upstream_level=-0.6
+    )
+    return model
+
+
+def test_add_flushing_demands(exit_model):
+    (demand_id,) = add_flushing_demands(exit_model, [flushing(summer=2.0, winter=1.0)])
+    assert exit_model.get_node_type(demand_id) == "FlowDemand"
+    assert exit_model.node.df.at[demand_id, "name"] == "doorspoeling 2/1 [m3/s]"
+    assert exit_model.node.df.at[demand_id, "cyclic_time"]
+    control_links = exit_model.link.df[exit_model.link.df.from_node_id == demand_id]
+    assert control_links[["to_node_id", "link_type"]].values.tolist() == [[4, "control"]]
+    demand = exit_model.flow_demand.time.df
+    assert demand.demand.tolist() == [2.0, 1.0, 2.0]
+    assert (demand.demand_priority == 10).all()
+
+    static = exit_model.outlet.static.df[exit_model.outlet.static.df.node_id == 4]
+    assert (static.min_upstream_level == -0.6).all()
+    assert static[LEVEL_UPDATE_PROTECTION_COLUMN].all()
+    assert exit_model.node.df.at[4, "meta_function"] == "flushing"
+
+
+def test_add_flushing_demands_stop_level(model):
+    """The control state that closes Outlet 2, afvoer, flushes down to the stop level."""
+    model.node.df["meta_key"] = ["bnd:1", "inlaat", "basin", "uitlaat", "bnd:5", "control"]
+    model.outlet.static.df["max_flow_rate"] = 1.0
+    add_flushing_demands(model, [flushing(key="inlaat", summer=0.5, winter=0.5)])
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])
+    assert static.at[(2, "afvoer"), "min_upstream_level"] == -0.6
+    assert np.isnan(static.at[(2, "aanvoer"), "min_upstream_level"])
+    assert model.flow_demand.static.df.demand.tolist() == [0.5]
+
+
+@pytest.mark.parametrize(
+    "demand",
+    [
+        flushing(stop_level=-0.7),  # the drain stops above the stop level
+        flushing(summer=20.0),  # above the capacity
+        flushing(key="basin"),  # not an Outlet or Pump
+    ],
+)
+def test_add_flushing_demands_invalid(exit_model, demand):
+    with pytest.raises(ValueError):
+        add_flushing_demands(exit_model, [demand])
+
+
+def test_add_flushing_demands_needs_closed_state(model):
+    model.node.df["meta_key"] = ["bnd:1", "inlaat", "basin", "uitlaat", "bnd:5", "control"]
+    with pytest.raises(ValueError, match="closes"):
+        add_flushing_demands(model, [flushing()])
+    with pytest.raises(ValueError, match="one flushing demand per node"):
+        add_flushing_demands(model, [flushing(), flushing()])
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"summer": -1.0}, {"summer": 0.0, "winter": 0.0}, {"category": "4"}, {"stop_level": float("nan")}],
+)
+def test_flushing_demand_invalid(fields):
+    with pytest.raises(ValueError):
+        flushing(**fields)
 
 
 def test_replace_static(model):
