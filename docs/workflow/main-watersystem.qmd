@@ -66,6 +66,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 | Levels at Kornwerderzand and Den Oever | The levels over the year of the IJsselmeer sheet of `verwerkt/kunstwerken/IJsselmeer-Markermeer.xlsx`, −0.4 to −0.1 m, which `5_model_netwerk.py` gives them |
 | Level at IJmuiden | Constant −0.4 m |
 | Level of the Antwerp canal pool, the Schelde-Rijnkanaal at the Belgian border | Constant 1.8 m, its target level |
+| Level of the Westerschelde at sea | Constant −1.76 m, mean low water at Vlissingen (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G): the Bathse spuisluis drains at low tide |
 | Level of the other LevelBoundaries, at the sea | Constant 0 m, without tides |
 | Precipitation and evaporation | LHM, as in the [forcing](forcing.qmd) of the regional models |
 | Wastewater | The [RWZI model](forcing.qmd#sec-rwzi) |
