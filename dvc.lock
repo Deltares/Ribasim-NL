@@ -37,13 +37,13 @@ stages:
     - path: 
         data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_forcing
       hash: md5
-      md5: 72260c72fea2272cd662b422854c2666.dir
+      md5: dbd08f5764d298717f5bf1f4f8a81f36.dir
       size: 50064388
       nfiles: 5
     - path: data/HollandseDelta/modellen/HollandseDelta_forcing
       hash: md5
-      md5: 60ee44d5362ea7faea5e2b6573263568.dir
-      size: 70043892
+      md5: 8eb60ae35b8238e5d6c3ac89b9230b85.dir
+      size: 70146292
       nfiles: 5
     - path: data/HunzeenAas/modellen/HunzeenAas_dynamic_model
       hash: md5
@@ -77,8 +77,8 @@ stages:
       nfiles: 5
     - path: data/Rivierenland/modellen/Rivierenland_forcing
       hash: md5
-      md5: f8b212271a3ec8a55d1b221792775945.dir
-      size: 43552738
+      md5: cc38bd9928847c7a9cf8fb7383d80bf9.dir
+      size: 43626466
       nfiles: 5
     - path: data/Scheldestromen/modellen/Scheldestromen_forcing
       hash: md5
@@ -122,14 +122,14 @@ stages:
       size: 7181
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/lhm_parts
       hash: md5
-      md5: d7b5351ce5a93d5cfecd9bb9281cf8f7.dir
-      size: 1327918325
+      md5: 98c0e7798ec691a200ec442f60375d38.dir
+      size: 1328159989
       nfiles: 3
   bathymetry:
     cmd: pixi run python pipeline/rijkswaterstaat/1_bathymetrie.py
@@ -207,8 +207,8 @@ stages:
       size: 36941824
     - path: data/Rijkswaterstaat/modellen/lhm_parts
       hash: md5
-      md5: d7b5351ce5a93d5cfecd9bb9281cf8f7.dir
-      size: 1327918325
+      md5: 98c0e7798ec691a200ec442f60375d38.dir
+      size: 1328159989
       nfiles: 3
     - path: data/Rijkswaterstaat/verwerkt/netwerk.gpkg
       hash: md5
@@ -232,14 +232,14 @@ stages:
       size: 47962
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/lhm_coupled
       hash: md5
-      md5: 9732dcccbdf5b61af660c0716c3cddac.dir
-      size: 1329253621
+      md5: 246f2b7d46a199fb5d6eb142e493c05f.dir
+      size: 1329519861
       nfiles: 4
   rwzi:
     cmd: pixi run python pipeline/create_rwzi_model.py
@@ -264,8 +264,8 @@ stages:
       size: 21282
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/rwzi
@@ -342,8 +342,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AaenMaas/modellen/AaenMaas_dynamic_model
@@ -420,8 +420,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/modellen/BrabantseDelta_dynamic_model
@@ -498,8 +498,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/DeDommel/modellen/DeDommel_dynamic_model
@@ -578,8 +578,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -657,8 +657,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HunzeenAas/modellen/HunzeenAas_dynamic_model
@@ -735,8 +735,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Limburg/modellen/Limburg_dynamic_model
@@ -813,8 +813,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Noorderzijlvest/modellen/Noorderzijlvest_dynamic_model
@@ -891,8 +891,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/RijnenIJssel/modellen/RijnenIJssel_dynamic_model
@@ -969,8 +969,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/StichtseRijnlanden/modellen/StichtseRijnlanden_dynamic_model
@@ -1047,8 +1047,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/ValleienVeluwe/modellen/ValleienVeluwe_dynamic_model
@@ -1125,8 +1125,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Vechtstromen/modellen/Vechtstromen_dynamic_model
@@ -1265,8 +1265,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/hws_demand
@@ -1348,8 +1348,8 @@ stages:
       size: 6901
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/hws_transient
@@ -1442,8 +1442,8 @@ stages:
       size: 3881
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/RijnenIJssel/modellen/RijnenIJssel_parameterized_model
@@ -1533,8 +1533,8 @@ stages:
       size: 3267
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/ValleienVeluwe/modellen/ValleienVeluwe_parameterized_model
@@ -1651,8 +1651,8 @@ stages:
       size: 5400
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Vechtstromen/modellen/Vechtstromen_parameterized_model
@@ -1744,8 +1744,8 @@ stages:
       size: 3899
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AaenMaas/modellen/AaenMaas_parameterized_model
@@ -1844,8 +1844,8 @@ stages:
       size: 866
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/modellen/BrabantseDelta_parameterized_model
@@ -1926,8 +1926,8 @@ stages:
       size: 2116
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/DeDommel/modellen/DeDommel_parameterized_model
@@ -2041,8 +2041,8 @@ stages:
       size: 9199
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -2137,8 +2137,8 @@ stages:
       size: 3249
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HunzeenAas/modellen/HunzeenAas_parameterized_model
@@ -2230,8 +2230,8 @@ stages:
       size: 684
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Limburg/modellen/Limburg_parameterized_model
@@ -2310,8 +2310,8 @@ stages:
       size: 2045
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Noorderzijlvest/modellen/Noorderzijlvest_parameterized_model
@@ -2406,8 +2406,8 @@ stages:
       size: 4164
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -2462,8 +2462,8 @@ stages:
       size: 28983
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AaenMaas/modellen/AaenMaas_bergend_model
@@ -2507,8 +2507,8 @@ stages:
       size: 12388
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/modellen/BrabantseDelta_bergend_model
@@ -2552,8 +2552,8 @@ stages:
       size: 6813
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/DeDommel/modellen/DeDommel_bergend_model
@@ -2606,8 +2606,8 @@ stages:
       size: 38247
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -2652,8 +2652,8 @@ stages:
       size: 18108
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HunzeenAas/modellen/HunzeenAas_bergend_model
@@ -2697,8 +2697,8 @@ stages:
       size: 22928
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Limburg/modellen/Limburg_bergend_model
@@ -2742,8 +2742,8 @@ stages:
       size: 13318
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Noorderzijlvest/modellen/Noorderzijlvest_bergend_model
@@ -2787,8 +2787,8 @@ stages:
       size: 8579
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/RijnenIJssel/modellen/RijnenIJssel_bergend_model
@@ -2833,8 +2833,8 @@ stages:
       size: 19567
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/StichtseRijnlanden/modellen/StichtseRijnlanden_bergend_model
@@ -2885,8 +2885,8 @@ stages:
       size: 21006
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/ValleienVeluwe/modellen/ValleienVeluwe_bergend_model
@@ -2935,8 +2935,8 @@ stages:
       size: 27371
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Vechtstromen/modellen/Vechtstromen_bergend_model
@@ -2975,8 +2975,8 @@ stages:
       size: 12120
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/modellen/Delfland_feedback
@@ -3004,8 +3004,8 @@ stages:
       size: 12486
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/modellen/AmstelGooienVecht_feedback
@@ -3048,8 +3048,8 @@ stages:
       size: 8870
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -3083,8 +3083,8 @@ stages:
       size: 38018
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/modellen/HollandseDelta_feedback
@@ -3123,8 +3123,8 @@ stages:
       size: 5287
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/modellen/Rijnland_feedback
@@ -3155,8 +3155,8 @@ stages:
       size: 17452
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/modellen/Rivierenland_feedback
@@ -3183,8 +3183,8 @@ stages:
       size: 5751
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/modellen/Scheldestromen_feedback
@@ -3212,8 +3212,8 @@ stages:
       size: 13175
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -3261,8 +3261,8 @@ stages:
       size: 26044
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/modellen/WetterskipFryslan_feedback
@@ -3304,8 +3304,8 @@ stages:
       size: 30425
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/modellen/Zuiderzeeland_feedback
@@ -3350,8 +3350,8 @@ stages:
       size: 9865
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/modellen/Delfland_profiles
@@ -3401,8 +3401,8 @@ stages:
       size: 9865
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/modellen/AmstelGooienVecht_profiles
@@ -3456,8 +3456,8 @@ stages:
       size: 9865
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -3518,8 +3518,8 @@ stages:
       size: 9865
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/modellen/HollandseDelta_profiles
@@ -3578,8 +3578,8 @@ stages:
       size: 1514
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/modellen/Rijnland_profiles
@@ -3629,8 +3629,8 @@ stages:
       size: 684
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/modellen/Rivierenland_profiles
@@ -3685,8 +3685,8 @@ stages:
       size: 1197
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/modellen/Scheldestromen_profiles
@@ -3742,8 +3742,8 @@ stages:
       size: 1060
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -3793,8 +3793,8 @@ stages:
       size: 695
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/modellen/WetterskipFryslan_profiles
@@ -3843,8 +3843,8 @@ stages:
       size: 965
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/modellen/Zuiderzeeland_profiles
@@ -3960,8 +3960,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/modellen/Delfland_forcing
@@ -4075,8 +4075,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/modellen/AmstelGooienVecht_forcing
@@ -4192,14 +4192,14 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
         data/HollandsNoorderkwartier/modellen/HollandsNoorderkwartier_forcing
       hash: md5
-      md5: 72260c72fea2272cd662b422854c2666.dir
+      md5: dbd08f5764d298717f5bf1f4f8a81f36.dir
       size: 50064388
       nfiles: 5
   forcing_hollandse_delta:
@@ -4255,6 +4255,10 @@ stages:
       hash: md5
       md5: 87edca7409b3df7642b5c92120ccd5b2
       size: 25518595
+    - path: data/HollandseDelta/aangeleverd/Na_levering/DoorspoelingWSHD.gpkg
+      hash: md5
+      md5: 611a5012263c52e1a54e60e352e5224b
+      size: 872448
     - path: data/HollandseDelta/aangeleverd/Na_levering/Wateraanvoer
       hash: md5
       md5: 041c497730ad8fead4c3f6bd35f6a05f.dir
@@ -4298,22 +4302,22 @@ stages:
       size: 66547712
     - path: pipeline/hollandse_delta/03_forcing.py
       hash: md5
-      md5: ee3b6188d285da59e07639fd810b876a
-      size: 5547
+      md5: 642d74d32bf5ae7c072c9263da3b7f39
+      size: 6026
     - path: scripts/install_ribasim_core.py
       hash: md5
       md5: 57af6bd8c1e7fe6b15b7050c02113052
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/modellen/HollandseDelta_forcing
       hash: md5
-      md5: 60ee44d5362ea7faea5e2b6573263568.dir
-      size: 70043892
+      md5: 8eb60ae35b8238e5d6c3ac89b9230b85.dir
+      size: 70146292
       nfiles: 5
   forcing_rijnland:
     cmd: pixi run python pipeline/rijnland/03_forcing.py
@@ -4419,8 +4423,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/modellen/Rijnland_forcing
@@ -4494,6 +4498,10 @@ stages:
       hash: md5
       md5: 2f01742b630a0173c342d1c935d52ec1
       size: 66547712
+    - path: data/Rivierenland/aangeleverd/Na_levering/Doorspoeling.gpkg
+      hash: md5
+      md5: d5bd63b6589a7c01477099ce709fd850
+      size: 884736
     - path: data/Rivierenland/aangeleverd/Na_levering/Wateraanvoer
       hash: md5
       md5: 355681b460fa10a6ea95fbb394a6feeb.dir
@@ -4528,22 +4536,22 @@ stages:
       size: 84496384
     - path: pipeline/rivierenland/03_forcing.py
       hash: md5
-      md5: 1412225745452e23b39fed8d36626229
-      size: 6806
+      md5: b7a612ffead45f97cfa86bb00f1fe196
+      size: 7273
     - path: scripts/install_ribasim_core.py
       hash: md5
       md5: 57af6bd8c1e7fe6b15b7050c02113052
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/modellen/Rivierenland_forcing
       hash: md5
-      md5: f8b212271a3ec8a55d1b221792775945.dir
-      size: 43552738
+      md5: cc38bd9928847c7a9cf8fb7383d80bf9.dir
+      size: 43626466
       nfiles: 5
   forcing_scheldestromen:
     cmd: pixi run python pipeline/scheldestromen/03_forcing.py
@@ -4649,8 +4657,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/modellen/Scheldestromen_forcing
@@ -4765,8 +4773,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -4881,8 +4889,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/modellen/WetterskipFryslan_forcing
@@ -4993,8 +5001,8 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/modellen/Zuiderzeeland_forcing
@@ -5011,8 +5019,8 @@ stages:
       size: 4665344
     - path: data/Rijkswaterstaat/runs/lhm_coupled_delwaq
       hash: md5
-      md5: f540333f972223b149fd1b905c3ecdf2.dir
-      size: 8072754886
+      md5: 275239310f4e3d515d9a0341ba4217fa.dir
+      size: 8073671652
       nfiles: 56
     - path: pipeline/export_webmap.py
       hash: md5
@@ -5020,22 +5028,22 @@ stages:
       size: 670
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/webmap/lhm_coupled
       hash: md5
-      md5: db88bb8c73ec58d0e82e71e41828404c.dir
-      size: 2958345907
+      md5: efa3e838e9655d7a432a61d712f7da89.dir
+      size: 2959626969
       nfiles: 39
   run_lhm_coupled:
     cmd: pixi run python pipeline/run_lhm_coupled.py
     deps:
     - path: data/Rijkswaterstaat/modellen/lhm_coupled
       hash: md5
-      md5: 9732dcccbdf5b61af660c0716c3cddac.dir
-      size: 1329253621
+      md5: 246f2b7d46a199fb5d6eb142e493c05f.dir
+      size: 1329519861
       nfiles: 4
     - path: pipeline/run_lhm_coupled.py
       hash: md5
@@ -5047,22 +5055,22 @@ stages:
       size: 5832
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/runs/lhm_coupled
       hash: md5
-      md5: d990ed46285263902c489ecb193cf754.dir
-      size: 2512108171
+      md5: 908597e014e1737b93352aac029349b7.dir
+      size: 2512933878
       nfiles: 11
   validate_lhm_coupled:
     cmd: pixi run python pipeline/validate_lhm_coupled.py
     deps:
     - path: data/Rijkswaterstaat/runs/lhm_coupled
       hash: md5
-      md5: d990ed46285263902c489ecb193cf754.dir
-      size: 2512108171
+      md5: 908597e014e1737b93352aac029349b7.dir
+      size: 2512933878
       nfiles: 11
     - path: pipeline/validate_lhm_coupled.py
       hash: md5
@@ -5070,18 +5078,18 @@ stages:
       size: 1084
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/metrics/lhm_coupled.json
       hash: md5
-      md5: 5d7e7c26ad4d4ab2678c1e5cb6e2d577
-      size: 1232
+      md5: 8bb43b770c8c9e3a179e1f4be02b35d9
+      size: 1233
     - path: data/Rijkswaterstaat/metrics/lhm_coupled_observations.csv
       hash: md5
-      md5: 673a01dc428062c8f3f4f83958c6ebb5
-      size: 68346
+      md5: facda537beedccda4ce7158cc86727ff
+      size: 68360
   peilbeheer:
     cmd: pixi run python pipeline/peilbeheer.py
     deps:
@@ -5173,8 +5181,8 @@ stages:
       size: 1035
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/verwerkt/peilbeheer.gpkg
@@ -5202,8 +5210,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/verwerkt/4_ribasim/hydamo.gpkg
@@ -5232,8 +5240,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/DrentsOverijsselseDelta/verwerkt/4_ribasim/hydamo.gpkg
@@ -5261,8 +5269,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HunzeenAas/verwerkt/4_ribasim/hydamo.gpkg
@@ -5290,8 +5298,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Limburg/verwerkt/4_ribasim/hydamo.gpkg
@@ -5319,8 +5327,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/RijnenIJssel/verwerkt/4_ribasim/hydamo.gpkg
@@ -5348,8 +5356,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/StichtseRijnlanden/verwerkt/4_ribasim/hydamo.gpkg
@@ -5377,8 +5385,8 @@ stages:
       size: 1595
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Vechtstromen/verwerkt/4_ribasim/hydamo.gpkg
@@ -5410,8 +5418,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AaenMaas/modellen/AaenMaas_2024_6_3
@@ -5444,8 +5452,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/modellen/BrabantseDelta_2024_6_3
@@ -5478,8 +5486,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/DeDommel/modellen/DeDommel_2024_6_3
@@ -5512,8 +5520,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -5547,8 +5555,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HunzeenAas/modellen/HunzeenAas_2024_6_3
@@ -5581,8 +5589,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Limburg/modellen/Limburg_2024_6_3
@@ -5615,8 +5623,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/RijnenIJssel/modellen/RijnenIJssel_2024_6_3
@@ -5649,8 +5657,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/StichtseRijnlanden/modellen/StichtseRijnlanden_2024_6_3
@@ -5683,8 +5691,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/ValleienVeluwe/modellen/ValleienVeluwe_2024_6_3
@@ -5717,8 +5725,8 @@ stages:
       size: 3363
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Vechtstromen/modellen/Vechtstromen_2024_6_3
@@ -5754,8 +5762,8 @@ stages:
       size: 2875
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Noorderzijlvest/modellen/Noorderzijlvest_2024_6_3
@@ -5784,8 +5792,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -5815,8 +5823,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/modellen/Delfland_boezemmodel_2024_12_0
@@ -5846,8 +5854,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -5877,8 +5885,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/modellen/HollandseDelta_boezemmodel_2024_12_3
@@ -5907,8 +5915,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/modellen/Rijnland_boezemmodel_2024_12_3
@@ -5937,8 +5945,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/modellen/Rivierenland_boezemmodel_2024_12_0
@@ -5967,8 +5975,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/modellen/Scheldestromen_boezemmodel_2024_12_0
@@ -5998,8 +6006,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -6029,8 +6037,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -6060,8 +6068,8 @@ stages:
       size: 2138
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/modellen/Zuiderzeeland_boezemmodel_2024_12_0
@@ -6082,8 +6090,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/verwerkt/crossings.gpkg
@@ -6103,8 +6111,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/verwerkt/crossings.gpkg
@@ -6124,8 +6132,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandsNoorderkwartier/verwerkt/crossings.gpkg
@@ -6145,8 +6153,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/verwerkt/crossings.gpkg
@@ -6166,8 +6174,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/verwerkt/crossings.gpkg
@@ -6187,8 +6195,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/verwerkt/crossings.gpkg
@@ -6208,8 +6216,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/verwerkt/crossings.gpkg
@@ -6230,8 +6238,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/SchielandendeKrimpenerwaard/verwerkt/crossings.gpkg
@@ -6251,8 +6259,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/verwerkt/crossings.gpkg
@@ -6272,8 +6280,8 @@ stages:
       size: 1938
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/verwerkt/crossings.gpkg
@@ -6308,8 +6316,8 @@ stages:
       size: 6270
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/verwerkt/postprocessed.gpkg
@@ -6347,8 +6355,8 @@ stages:
       size: 6202
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/verwerkt/postprocessed.gpkg
@@ -6390,8 +6398,8 @@ stages:
       size: 10259
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandsNoorderkwartier/verwerkt/postprocessed.gpkg
@@ -6431,8 +6439,8 @@ stages:
       size: 10001
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/verwerkt/postprocessed.gpkg
@@ -6470,8 +6478,8 @@ stages:
       size: 10240
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/verwerkt/postprocessed.gpkg
@@ -6512,8 +6520,8 @@ stages:
       size: 6578
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/verwerkt/postprocessed.gpkg
@@ -6554,8 +6562,8 @@ stages:
       size: 7206
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/verwerkt/postprocessed.gpkg
@@ -6593,8 +6601,8 @@ stages:
       size: 6848
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/SchielandendeKrimpenerwaard/verwerkt/postprocessed.gpkg
@@ -6616,8 +6624,8 @@ stages:
       size: 11418
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/verwerkt/postprocessed.gpkg
@@ -6668,8 +6676,8 @@ stages:
       size: 5603
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/verwerkt/postprocessed.gpkg
@@ -6689,8 +6697,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/AmstelGooienVecht/verwerkt/shortest_path.gpkg
@@ -6710,8 +6718,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Delfland/verwerkt/shortest_path.gpkg
@@ -6731,8 +6739,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandsNoorderkwartier/verwerkt/shortest_path.gpkg
@@ -6752,8 +6760,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/HollandseDelta/verwerkt/shortest_path.gpkg
@@ -6773,8 +6781,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijnland/verwerkt/shortest_path.gpkg
@@ -6794,8 +6802,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rivierenland/verwerkt/shortest_path.gpkg
@@ -6815,8 +6823,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Scheldestromen/verwerkt/shortest_path.gpkg
@@ -6837,8 +6845,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/SchielandendeKrimpenerwaard/verwerkt/shortest_path.gpkg
@@ -6858,8 +6866,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/WetterskipFryslan/verwerkt/shortest_path.gpkg
@@ -6879,8 +6887,8 @@ stages:
       size: 1031
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Zuiderzeeland/verwerkt/shortest_path.gpkg
@@ -6892,8 +6900,8 @@ stages:
     deps:
     - path: data/Rijkswaterstaat/runs/lhm_coupled
       hash: md5
-      md5: d990ed46285263902c489ecb193cf754.dir
-      size: 2512108171
+      md5: 908597e014e1737b93352aac029349b7.dir
+      size: 2512933878
       nfiles: 11
     - path: pipeline/hws_plus.py
       hash: md5
@@ -6901,14 +6909,14 @@ stages:
       size: 400
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/Rijkswaterstaat/modellen/hws_plus
       hash: md5
-      md5: 004252b46757309c00534035932caed3.dir
-      size: 690589979
+      md5: 7bf066d73139c16d34fea3b675401f4b.dir
+      size: 691757339
       nfiles: 3
   delwaq:
     cmd:
@@ -7012,8 +7020,8 @@ stages:
       nfiles: 1
     - path: data/Rijkswaterstaat/runs/lhm_coupled
       hash: md5
-      md5: d990ed46285263902c489ecb193cf754.dir
-      size: 2512108171
+      md5: 908597e014e1737b93352aac029349b7.dir
+      size: 2512933878
       nfiles: 11
     - path: notebooks/ribasim_delwaq/00_copy_lhm_run.py
       hash: md5
@@ -7070,8 +7078,8 @@ stages:
       nfiles: 3
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: 
@@ -7102,8 +7110,8 @@ stages:
       nfiles: 1
     - path: data/Rijkswaterstaat/runs/lhm_coupled_delwaq
       hash: md5
-      md5: f540333f972223b149fd1b905c3ecdf2.dir
-      size: 8072754886
+      md5: 275239310f4e3d515d9a0341ba4217fa.dir
+      size: 8073671652
       nfiles: 56
   gkw_hydamo@brabantse_delta:
     cmd: pixi run python pipeline/00_gkw_hydamo.py BrabantseDelta
@@ -7118,8 +7126,8 @@ stages:
       size: 2257
     - path: src/ribasim_nl/ribasim_nl
       hash: md5
-      md5: 071755a1ce0ab7a2a0583b3d182450ee.dir
-      size: 2414342
+      md5: 86606e84d3ad3108a096b2302f60ba22.dir
+      size: 2421210
       nfiles: 125
     outs:
     - path: data/BrabantseDelta/verwerkt/2_voorbewerking/hydamo.gpkg
