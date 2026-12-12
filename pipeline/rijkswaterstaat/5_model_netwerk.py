@@ -10,6 +10,7 @@ from ribasim.nodes import (
     basin,
     flow_boundary,
     level_boundary,
+    linear_resistance,
     manning_resistance,
     outlet,
     pid_control,
@@ -22,6 +23,7 @@ from ribasim_nl.rws_kunstwerken import (
     open_storm_surge_barriers,
     rating_curve_from_bottom,
     read_kwk_properties,
+    read_linear_resistance,
     read_qq_curve,
     read_rating_curve,
     read_static,
@@ -41,7 +43,16 @@ warnings.filterwarnings(
 # Spuisluis Delden (34E-001-04) ligt in het stroomkanaal van Gemaal Delden, maar spuit naar beneden, zie issue #730
 # De Wilhelminasluis (44F-002-01) schut van de Waal naar de Maas, zie issue #979
 # Sluis Vise (150785333) schut van het Albertkanaal naar de Maas, zie issue #1038
-KWK_INVERSE_FLOW_DIRECTION = ["750028686", "44D-002-03", "43C-002-03", "34E-001-04", "44F-002-01", "150785333"]
+# De Kreekraksluizen (49D-350-02) lozen van het Antwerpse kanaalpand op het Zoommeer, zie issue #1037
+KWK_INVERSE_FLOW_DIRECTION = [
+    "750028686",
+    "44D-002-03",
+    "43C-002-03",
+    "34E-001-04",
+    "44F-002-01",
+    "150785333",
+    "49D-350-02",
+]
 VERDEELSLEUTELS = ["Lobith", "Monsin"]
 RVW_IJSSELMEER = ["KOBU", "OEBU"]
 
@@ -255,6 +266,9 @@ time_level = [
 ]
 time, level = (list(i) for i in zip(*time_level, strict=True))
 
+# The LevelBoundaries with a `kunstwerkcode` belong to that structure, which drains into it rather than into the Basin
+# downstream, see the structures below
+own_boundary_ids: dict[str, int] = {}
 for row in boundary_gdf.fillna({"naam": ""}).itertuples():
     # uitlezen dichtsbijzijnde netwerk-knoop
     node_id = nodes_gdf.distance(row.geometry).idxmin()
@@ -280,6 +294,10 @@ for row in boundary_gdf.fillna({"naam": ""}).itertuples():
         else:
             data = [level_boundary.Static(level=[row.level])]
         table.add(Node(node_id, point, name=name, meta_meetlocatie_code=row.meetlocatie_code), data)
+        if pd.notna(row.kunstwerkcode):
+            code = str(row.kunstwerkcode)
+            assert code not in own_boundary_ids, f"Two LevelBoundaries for {code}"
+            own_boundary_ids[code] = node_id
     elif row.type == "Terminal":
         table = model.terminal
         table.add(Node(node_id, point, name=name))
@@ -349,6 +367,8 @@ for gebied, flow_kwk_df in kwks_df[mask].groupby(by="gebied"):
             data = [read_outlet(kwk_df, name=cast(str, row.naam))]
         elif node_type == "Pump":
             data = [read_static(kwk_df, "Pump")]
+        elif node_type == "LinearResistance":
+            data = [read_linear_resistance(kwk_properties)]
         else:
             raise ValueError(f"node-type {node_type} not yet implemented")
 
@@ -369,32 +389,40 @@ for gebied, flow_kwk_df in kwks_df[mask].groupby(by="gebied"):
         # bijhouden basin-connecties
         basin_poly_gdf.loc[us_basin_id, "nodes_to"].append(node_id)
 
-        if ds_basin_id is None:
+        if ds_basin_id is not None:
+            # bijhouden buur-basins, die het kunstwerk scheidt, ook als het op een eigen LevelBoundary loost
+            basin_poly_gdf.loc[ds_basin_id, "neighbor_basins"].append(us_basin_id)
+            basin_poly_gdf.loc[us_basin_id, "neighbor_basins"].append(ds_basin_id)
+
+        if str(row.code) in own_boundary_ids:
+            print("  verbinden naar eigen LevelBoundary")
+            boundary_node_id = own_boundary_ids.pop(str(row.code))
+            ds_basin_id = None
+        elif ds_basin_id is None:
             print("  verbinden naar dichtsbijzijnde LevelBoundary of Terminal")
             dfs = (getattr(model, i).node.df for i in ["level_boundary", "terminal"])
             df = pd.concat(list(dfs))
-            boundary = df.loc[df.distance(point).idxmin()]
-            boundary_node_id = boundary.name
+            boundary_node_id = df.distance(point).idxmin()
+
+        if ds_basin_id is None:
             boundary_node_ids += [boundary_node_id]
             link_geom = network.get_line(node_id, boundary_node_id)
             model.link.add(
                 node_table[node_id],
-                model.get_component(boundary.node_type)[boundary_node_id],
+                model.get_component(model.get_node_type(boundary_node_id))[boundary_node_id],
                 geometry=link_geom,
             )
         else:
             # bijhouden basin-connecties
             basin_poly_gdf.loc[ds_basin_id, "nodes_from"].append(node_id)
 
-            # bijhouden buur-basins
-            basin_poly_gdf.loc[ds_basin_id, "neighbor_basins"].append(us_basin_id)
-            basin_poly_gdf.loc[us_basin_id, "neighbor_basins"].append(ds_basin_id)
-
         kwk_topology[row.code] = {
             "node_id": node_id,
             "upstream": us_basin_id,
             "downstream": ds_basin_id,
         }
+
+assert not own_boundary_ids, f"No structure in the model for the LevelBoundaries of {list(own_boundary_ids)}"
 
 # %% verdeelsleutels toevoegen
 
@@ -653,21 +681,22 @@ for row in basin_poly_gdf.itertuples():
 # %%
 
 # Verbinden overgebleven levelBoundaries zonder kunstwerken (bijv. Westerschelde en Nieuwe Maas)
-assert model.level_boundary.static.df is not None
-# Capacity [m3/s] of the Outlet from these basins to the boundary, instead of a placeholder that makes the model stiff.
-# Twice the largest flow of the coupled run of 2017-2019, or the capacity of the inflows of the basin if those are
-# larger, see https://github.com/Deltares/Ribasim-NL/issues/803
+# The water between these Basins and the boundary is open, so it flows both ways, through a LinearResistance, which
+# unlike a ManningResistance can border a LevelBoundary, see https://github.com/Deltares/Ribasim-NL/issues/1037
+# Capacity [m3/s] of the LinearResistance from these basins to the boundary, its max_flow_rate, at which the level
+# differs `OPEN_BOUNDARY_HEAD` from the boundary. Twice the largest flow of the coupled run of 2017-2019, or the capacity
+# of the inflows of the basin if those are larger, see https://github.com/Deltares/Ribasim-NL/issues/803
 OPEN_BOUNDARY_CAPACITY = {
     "Nieuwe Waterweg": 6000.0,  # at most 2884 m3/s in 2017-2019
     "Westerschelde": 300.0,  # at most 145 m3/s in 2017-2019
-    # the inflows are Kreekraksluizen (33.5 m3/s), Outlet BrabantseDelta:KDU30593 (100) and Gemaal Hogerwaard (0.4)
-    "Schelde - Rijnkanaal|Kreekrak": 135.0,
+    # the inflow is Gemaal Kreekrak (40 m3/s); the Ossendrechtse Kil drains to Bath, see `forced_coupling` in koppelen
+    "Schelde - Rijnkanaal|Kreekrak": 40.0,
 }
+OPEN_BOUNDARY_HEAD = 0.01  # m
 open_boundary_basins = []
 for boundary_node_id in model.level_boundary.node.df[
     ~model.level_boundary.node.df.index.isin(boundary_node_ids)
 ].index.to_list():
-    level = model.level_boundary.static.df.set_index("node_id").at[boundary_node_id, "level"]
     us_basin_id = network.find_upstream(boundary_node_id, "basin_id", max_iters=50)
 
     basin_node_id = int(cast(int, basin_poly_gdf.at[us_basin_id, "node_id"]))
@@ -676,22 +705,22 @@ for boundary_node_id in model.level_boundary.node.df[
         .distance(cast(Polygon | MultiPolygon, basin_poly_gdf.at[us_basin_id, "geometry"]).boundary)
         .idxmin()
     )
-    # toevoegen outlet met een crest_level op boundary level
     basin_name = cast(str, basin_poly_gdf.at[us_basin_id, "naam"])
     open_boundary_basins.append(basin_name)
-    model.outlet.add(
+    capacity = OPEN_BOUNDARY_CAPACITY[basin_name]
+    model.linear_resistance.add(
         Node(node_id, network.nodes.at[node_id, "geometry"]),
-        [outlet.Static(flow_rate=[OPEN_BOUNDARY_CAPACITY[basin_name]], min_upstream_level=[level])],
+        [linear_resistance.Static(resistance=[OPEN_BOUNDARY_HEAD / capacity], max_flow_rate=[capacity])],
     )
 
     model.link.add(
         model.basin[basin_node_id],
-        model.outlet[node_id],
+        model.linear_resistance[node_id],
         geometry=network.get_line(basin_node_id, node_id),
     )
 
     model.link.add(
-        model.outlet[node_id],
+        model.linear_resistance[node_id],
         model.level_boundary[boundary_node_id],
         geometry=network.get_line(node_id, boundary_node_id),
     )

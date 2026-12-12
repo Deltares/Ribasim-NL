@@ -6,7 +6,14 @@ import pandas as pd
 import pytest
 import shapely
 from ribasim import Node
-from ribasim.nodes import basin, manning_resistance, outlet, tabulated_rating_curve
+from ribasim.nodes import (
+    basin,
+    level_boundary,
+    linear_resistance,
+    manning_resistance,
+    outlet,
+    tabulated_rating_curve,
+)
 from ribasim_nl.rws_kunstwerken import (
     PARALLEL_KWK,
     STORM_SURGE_BARRIER,
@@ -17,7 +24,9 @@ from ribasim_nl.rws_kunstwerken import (
     flow_demand_tables,
     has_discrete_control,
     has_flow_demand,
+    held_by_boundary,
     line_along,
+    listen_locations,
     listen_node,
     listen_variable,
     lower_flow_demand_stops,
@@ -27,6 +36,7 @@ from ribasim_nl.rws_kunstwerken import (
     rating_curve_from_bottom,
     read_control_thresholds,
     read_kwk_properties,
+    read_linear_resistance,
     read_static,
     repeat_yearly,
 )
@@ -610,3 +620,127 @@ def test_lower_flow_demand_stops(lock_model: Model) -> None:
     assert _flow_demand_stop_level_issues(lock_model) == []
     # a lock that already stops lower stays as it is
     assert lower_flow_demand_stops(lock_model).empty
+
+
+def test_read_linear_resistance():
+    """Like the Brouwerssluis, open water that flows both ways with a resistance from observations, see #1037."""
+    df = sheet(
+        [
+            ["Ribasim type", "LinearResistance"],
+            ["Kunstwerkcode", "42E-001-01"],
+            ["Weerstand", 0.005],
+            ["Maximale capaciteit (m3/s)", 225],
+        ]
+    )
+    static = read_linear_resistance(read_kwk_properties(df)).df
+    assert static is not None
+    assert static[["resistance", "max_flow_rate"]].iloc[0].to_list() == [0.005, 225]
+    with pytest.raises(AssertionError, match="Weerstand should be positive"):
+        read_linear_resistance(read_kwk_properties(df.replace({0.005: 0.0})))
+    with pytest.raises(AssertionError, match="needs a Weerstand"):
+        read_linear_resistance(read_kwk_properties(df[df["Eigenschap"] != "Weerstand"]))
+
+
+def volkeraksluizen() -> pd.DataFrame:
+    """Like the Volkeraksluizen, which supply the Volkerak below its thresholds while Lobith is within a range."""
+    return sheet(
+        [
+            ["Ribasim type", "Outlet"],
+            ["Aanvoer Capaciteit (m3/s)", 35],
+            ["Afvoer Capaciteit (m3/s)", 0],
+            ["Maximale capaciteit (m3/s)", 50],
+            ["Meetlocatiecode", "Volkerak"],
+            ["Meetlocatievariabele", "level"],
+            ["Meetlocatiecode", "bnd:LOBH"],
+            ["Meetlocatievariabele", "flow_rate"],
+            ["Type sturing", "DiscreteControl"],
+            [np.nan],
+            ["Toestand (control_state level)", "Bovengrens (threshold_high)", "Ondergrens (threshold_low)"],
+            ["aanvoer", 0.13, 0.07],
+            [np.nan],
+            ["Toestand (control_state flow)", "Bovengrens (threshold_high)", "Ondergrens (threshold_low)"],
+            ["aanvoer", 3500, 1000],
+        ]
+    )
+
+
+def test_listen_locations():
+    df = volkeraksluizen()
+    assert listen_locations(df) == [("Volkerak", "level"), ("bnd:LOBH", "flow_rate")]
+    # the properties are those of the first location
+    properties = read_kwk_properties(df)
+    assert (properties["Meetlocatiecode"], properties["Meetlocatievariabele"]) == ("Volkerak", "level")
+    assert read_control_thresholds(df, "flow_rate")[["threshold_high", "threshold_low"]].iloc[0].to_list() == [
+        3500,
+        1000,
+    ]
+    # a location without a variable is a level, and a repeated one counts once
+    assert listen_locations(outlet_sheet("node 3")) == [("node 3", "level")]
+    assert listen_locations(sheet([["Meetlocatiecode", "A"], ["Meetlocatiecode", "A"]])) == [("A", "level")]
+    # one node per variable
+    with pytest.raises(ValueError, match="Conflicting"):
+        listen_locations(sheet([["Meetlocatiecode", "A"], ["Meetlocatiecode", "B"]]))
+
+
+def test_discrete_control_with_flow_range():
+    """The Volkeraksluizen only supply while Lobith is between 1000 and 3500 m3/s."""
+    df = volkeraksluizen()
+    variable, condition, logic = discrete_control_tables(df, 1, STARTTIME, ENDTIME, range_node_id=2)
+    assert variable.df[["compound_variable_id", "listen_node_id", "variable"]].to_numpy().tolist() == [
+        [1, 1, "level"],
+        [2, 2, "flow_rate"],
+    ]
+    columns = ["compound_variable_id", "condition_id", "threshold_high", "threshold_low"]
+    assert condition.df[columns].to_numpy().tolist() == [[1, 1, 0.13, 0.07], [2, 1, 1000, 950], [2, 2, 3500, 3325]]
+    states = dict(zip(logic.df["truth_state"], logic.df["control_state"], strict=True))
+    # aanvoer below the level thresholds while Lobith is within the range only
+    assert {truth for truth, state in states.items() if state == "aanvoer"} == {"FTF"}
+    assert len(states) == 6
+    # the range is in a table of its own, and needs a second location
+    with pytest.raises(AssertionError, match="range node"):
+        discrete_control_tables(df, 1, STARTTIME, ENDTIME)
+    reversed_range = df.replace({3500: 1000, 1000: 3500})
+    with pytest.raises(AssertionError, match="threshold_low should be below threshold_high"):
+        discrete_control_tables(reversed_range, 1, STARTTIME, ENDTIME, range_node_id=2)
+
+
+def test_read_static_flushing_below_drain_thresholds():
+    """Like the Bathse spuisluis, which drains above its thresholds, and flushes in the aanvoer state down to -0.25 m."""
+    df = sheet(
+        [
+            ["Ribasim type", "Outlet"],
+            ["Aanvoer Capaciteit (m3/s)", 0],
+            ["Afvoer Capaciteit (m3/s)", 45],
+            ["Maximale capaciteit (m3/s)", 100],
+            ["Meetlocatiecode", "Schelde - Rijnkanaal"],
+            ["Type sturing", "DiscreteControl"],
+            ["FlowDemand", "ja"],
+            ["Streefpeil bovenstrooms (m +NAP)", -0.25],
+            [np.nan],
+            ["FlowDemand (m3/s)", "Prioriteit", "Datum"],
+            [8.5, 2, pd.Timestamp("2026-01-01")],
+            [np.nan],
+            ["Toestand (control_state)", "Bovengrens (threshold_high)", "Ondergrens (threshold_low)"],
+            ["afvoer", 0.15, 0.13],
+        ]
+    )
+    static = read_static(df, "Outlet", "upstream").df
+    assert static is not None
+    assert static.set_index("control_state")["min_upstream_level"].to_dict() == {"aanvoer": -0.25, "afvoer": 0.13}
+    # without a FlowDemand it stops at its thresholds
+    static = read_static(df[df["Eigenschap"] != "FlowDemand"], "Outlet", "upstream").df
+    assert static is not None
+    assert static["min_upstream_level"].to_list() == [0.13, 0.13]
+
+
+def test_held_by_boundary():
+    """Basin 7 flows to the sea through open water, LinearResistance 9, and so does Basin 5 through Basin 7."""
+    model = waal_model()
+    model.level_boundary.add(Node(8, Point(800, 0)), [level_boundary.Static(level=[0.0])])
+    model.linear_resistance.add(Node(9, Point(750, 0)), [linear_resistance.Static(resistance=[0.001])])
+    model.link.add(model.basin[7], model.linear_resistance[9])
+    model.link.add(model.linear_resistance[9], model.level_boundary[8])
+    assert held_by_boundary(model, 7)
+    assert held_by_boundary(model, 5)
+    # the Outlet in between controls the flow
+    assert not held_by_boundary(model, 3)
