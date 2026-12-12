@@ -270,6 +270,11 @@ def test_seasonal_thresholds():
     # in winter, and in summer with the bounds of the target level
     np.testing.assert_allclose(low, [[-0.725, -0.6], [0.675, 0.45], [-0.71, -0.51]])
     np.testing.assert_allclose(high, [[-0.675, -0.45], [0.725, 0.6], [-0.69, -0.49]])
+    # the steps of a compound variable keep their band
+    steps = conditions.assign(steps=True)
+    low, high = seasonal_thresholds(steps, seasonal_differences(regimes), season)
+    np.testing.assert_allclose(low, [[-0.725, -0.525], [0.675, 0.475], [-0.71, -0.51]])
+    np.testing.assert_allclose(high, [[-0.675, -0.475], [0.725, 0.525], [-0.69, -0.49]])
 
 
 def test_apply_seasonal_levels(model, tmp_path):
@@ -372,6 +377,61 @@ def test_apply_fixed_levels(model):
     assert condition["threshold_high"].tolist() == pytest.approx([-0.475, -0.475])
     assert set(model.outlet.static.df["control_state"]) == {"aanvoer", "afvoer"}
     assert not model.node.df["cyclic_time"].any()
+
+
+def test_supply_onward_below_lower_bound(model):
+    """A Basin supplies onward, below its target level, until the level at which its own supply starts."""
+    static = model.outlet.static.df
+    static.loc[(static.node_id == AAM + 4) & (static.control_state == "aanvoer"), "min_upstream_level"] = (
+        TARGET_LEVEL - 0.04
+    )
+    fixed = control_tables_of(model)
+    peilgebieden = peilgebied(summer=-0.5, winter=-0.7, ondergrens_zomer=-0.6, ondergrens_winter=-0.75)
+    apply_seasonal_levels(model, peilgebieden)
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])["min_upstream_level"]
+    # 1.5 cm below the lower bound, as 4 cm below the target level is 1.5 cm below the default band
+    assert static[(AAM + 4, "aanvoer zomer")] == pytest.approx(-0.615)
+    assert static[(AAM + 4, "aanvoer winter")] == pytest.approx(-0.765)
+    assert static[(AAM + 4, "afvoer zomer")] == pytest.approx(-0.5)
+    assert static[(AAM + 4, "afvoer winter")] == pytest.approx(-0.7)
+    # the inlet opens at the lower bound
+    condition = model.discrete_control.condition.df.set_index(["node_id", "compound_variable_id"])
+    assert condition.loc[(AAM + 6, 1), "threshold_low"].tolist() == pytest.approx([-0.75, -0.6, -0.75, -0.75])
+    remove_seasonal_levels(model)
+    for name, df in control_tables_of(model).items():
+        pd.testing.assert_frame_equal(df, fixed[name], check_dtype=False)
+
+
+def test_supply_onward_below_fixed_lower_bound(model):
+    """With a fixed target level and lower bound, the level of the supply state moves without seasonal states."""
+    static = model.outlet.static.df
+    static.loc[(static.node_id == AAM + 4) & (static.control_state == "aanvoer"), "min_upstream_level"] = (
+        TARGET_LEVEL - 0.04
+    )
+    fixed = control_tables_of(model)
+    peilgebieden = peilgebied(summer=-0.5, winter=-0.5, ondergrens_zomer=-0.6, ondergrens_winter=-0.6)
+    apply_seasonal_levels(model, peilgebieden)
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])["min_upstream_level"]
+    assert static[(AAM + 4, "aanvoer")] == pytest.approx(-0.615)
+    assert static[(AAM + 4, "afvoer")] == pytest.approx(-0.5)
+    assert not model.node.df["cyclic_time"].any()
+    remove_seasonal_levels(model)
+    for name, df in control_tables_of(model).items():
+        pd.testing.assert_frame_equal(df, fixed[name], check_dtype=False)
+
+
+def test_supply_onward_below_seasonal_lower_bound(model):
+    """With a fixed target level and a lower bound that changes, the supply state gets the level of each season."""
+    static = model.outlet.static.df
+    static.loc[(static.node_id == AAM + 4) & (static.control_state == "aanvoer"), "min_upstream_level"] = (
+        TARGET_LEVEL - 0.04
+    )
+    apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.5, ondergrens_zomer=-0.6, ondergrens_winter=-0.55))
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])["min_upstream_level"]
+    assert static[(AAM + 4, "aanvoer zomer")] == pytest.approx(-0.615)
+    assert static[(AAM + 4, "aanvoer winter")] == pytest.approx(-0.565)
+    condition = model.discrete_control.condition.df.set_index(["node_id", "compound_variable_id"])
+    assert condition.loc[(AAM + 7, 2), "threshold_high"].tolist() == [2.0, -1.0, 2.0, 2.0]
 
 
 @pytest.mark.parametrize("bounds", [{}, {"ondergrens_zomer": -0.6, "ondergrens_winter": -0.8}])

@@ -15,9 +15,12 @@ https://github.com/Deltares/Ribasim-NL/issues/893:
    level management of the largest area of them, also none, as that of a Basin of the main water system, which has
    no target level.
 2. The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with
-   the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around a level get the bounds of the target level instead.
+   the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around a level get the bounds of the target level instead,
+   except the steps of a compound variable with several conditions, which would hold on to their state with them.
 3. The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state,
-   with the levels of that season. A condition on the season switches between them.
+   with the levels of that season. A condition on the season switches between them. The `min_upstream_level` at which
+   a Basin stops supplying onward, `SUPPLY_LEVEL_OFFSET` below its target level, moves with a lower bound below the
+   default band, so the Basin keeps supplying onward until its own supply starts.
 4. The initial level of a Basin follows its target level at the start of the model.
 
 The levels change at once, at the begin of the transitions between summer and winter. A gradual transition needs
@@ -40,12 +43,12 @@ import pandas as pd
 import shapely
 
 from ribasim_nl.aquo import authority_by_code, authority_code
-from ribasim_nl.control_layout import DEFAULT_LEVEL_THRESHOLD_RANGE
+from ribasim_nl.control_layout import DEFAULT_LEVEL_THRESHOLD_RANGE, SUPPLY_LEVEL_OFFSET
 from ribasim_nl.coupling_level_common import as_int
 from ribasim_nl.coupling_level_network import first_non_junction
 from ribasim_nl.flow_paths import Routes
 from ribasim_nl.model import Model
-from ribasim_nl.peilbeheer import LEVEL_COLUMNS, SEASONS, TRANSITION_COLUMNS, month_day
+from ribasim_nl.peilbeheer import DEFAULT_BOUND, LEVEL_COLUMNS, SEASONS, TRANSITION_COLUMNS, month_day
 from ribasim_nl.settings import settings
 
 LOG = logging.getLogger(__name__)
@@ -287,9 +290,11 @@ def seasonal_thresholds(
     """The thresholds over the year of conditions on the level of one Basin each, with the same transitions.
 
     The thresholds move with the target level of their Basin. Thresholds with the default band around a level get
-    the bounds of the target level around that level instead.
+    the bounds of the target level around that level instead, unless they are one of the steps of a compound variable
+    with several conditions, such as the levels upstream of a flow control node at which it drains.
 
-    :param conditions: the conditions, with the `basin` and the `weight` of their variable, which is 1 or -1
+    :param conditions: the conditions, with the `basin` and the `weight` of their variable, which is 1 or -1, and
+        optionally `steps`, true for the conditions that share their compound variable with other conditions
     :param differences: see `seasonal_differences`
     :param season: the `season_switch` of the Basins
     :return: `threshold_low` and `threshold_high`, with a row per condition and a column per time of `season`
@@ -307,7 +312,9 @@ def seasonal_thresholds(
     high = conditions["threshold_high"].to_numpy(dtype=float)[:, None]
     # A weight of -1 negates the level, so the bound below the level becomes the threshold above it
     center = (low + high) / 2 + weight * delta
-    default_band = np.abs(high - low - DEFAULT_LEVEL_THRESHOLD_RANGE) < BAND_TOLERANCE
+    steps = conditions["steps"] if "steps" in conditions else pd.Series(False, index=conditions.index)
+    steps = steps.to_numpy(dtype=bool)[:, None]
+    default_band = (np.abs(high - low - DEFAULT_LEVEL_THRESHOLD_RANGE) < BAND_TOLERANCE) & ~steps
     threshold_low = np.where(default_band, center - np.where(weight > 0, below, above), low + weight * delta)
     threshold_high = np.where(default_band, center + np.where(weight > 0, above, below), high + weight * delta)
     # Keep the thresholds that do not change exactly as they were
@@ -334,25 +341,40 @@ def _neighbors(model: Model, node_ids: Sequence[int]) -> pd.DataFrame:
 
 
 def season_levels(
-    static: pd.DataFrame, neighbors: pd.DataFrame, differences: pd.DataFrame, bottoms: pd.Series
+    static: pd.DataFrame,
+    neighbors: pd.DataFrame,
+    differences: pd.DataFrame,
+    bottoms: pd.Series,
+    target_levels: pd.Series,
 ) -> pd.DataFrame:
     """The `min_upstream_level` and `max_downstream_level` of static rows in each season.
 
     The finite levels move with the target level of the Basin upstream and downstream of their node respectively.
+    A `min_upstream_level` of `SUPPLY_LEVEL_OFFSET` below the target level upstream, at which the Basin stops supplying
+    onward, moves with the lower bound when that lies further below the target level than the default band. So the
+    Basin keeps supplying onward below the level at which its own supply starts, as it does with the default band.
     Ribasim requires a `min_upstream_level` above the bottom of the Basin upstream, so it stays above it.
 
     :param static: static rows of Outlets or Pumps
     :param neighbors: the `upstream` and `downstream` node per node_id
     :param differences: see `seasonal_differences`
     :param bottoms: the lowest level of the profile per Basin
+    :param target_levels: the fixed target level, `meta_streefpeil`, per Basin
     :return: the levels with the suffix `_zomer` and `_winter`, with the index of `static`
     """
     levels = {}
-    bottom = static["node_id"].map(neighbors["upstream"]).map(bottoms).astype(float)
+    upstream = static["node_id"].map(neighbors["upstream"])
+    bottom = upstream.map(bottoms).astype(float)
+    supply_offset = upstream.map(target_levels).astype(float) - static["min_upstream_level"].astype(float)
+    supplies_onward = (supply_offset - SUPPLY_LEVEL_OFFSET).abs() < BAND_TOLERANCE
     for season in SEASONS:
         delta = differences[f"delta_{season}"]
+        # how much further below the target level the lower bound lies than the default band
+        lower = (differences[f"below_{season}"] - DEFAULT_BOUND).clip(lower=0.0)
         for column, side in zip(LEVEL_LIMITS, ("upstream", "downstream"), strict=True):
             shift = static["node_id"].map(neighbors[side]).map(delta).astype(float).fillna(0.0)
+            if column == "min_upstream_level":
+                shift -= upstream.map(lower).astype(float).fillna(0.0).where(supplies_onward, 0.0)
             level = static[column].astype(float)
             shifted = (level + shift).round(4)
             if column == "min_upstream_level":
@@ -413,8 +435,12 @@ def remove_seasonal_levels(model: Model) -> None:
         restored = static.loc[winter].copy()
         restored["control_state"] = state[winter].str.removesuffix(STATE_SUFFIX["winter"])
         restored[LEVEL_LIMITS] = restored[FIXED_LEVELS].to_numpy()
+        # the nodes with one variant of each state of which the levels moved
+        constant = static.loc[~winter & ~summer].copy()
+        moved = constant[FIXED_LEVELS].notna().any(axis=1)
+        constant.loc[moved, LEVEL_LIMITS] = constant.loc[moved, FIXED_LEVELS].to_numpy()
         table.df = (
-            pd.concat([static.loc[~winter & ~summer], restored])
+            pd.concat([constant, restored])
             .drop(columns=FIXED_LEVELS)
             .sort_values(["node_id", "control_state"], kind="stable", ignore_index=True)
         )
@@ -487,6 +513,8 @@ def apply_seasonal_levels(
     cyclic_time = node_df["cyclic_time"].fillna(False).astype(bool)
     timed = set(conditions.loc[rows_per_condition > 1, "node_id"]) | set(node_df.index[cyclic_time])
     on_seasonal_basin = conditions["basin"].notna() & ~conditions["node_id"].isin(timed)
+    # The steps of a compound variable keep their band: with the bounds they would hold on to their state
+    conditions = conditions.assign(steps=conditions.groupby(keys)["condition_id"].transform("nunique").gt(1))
     seasonal_conditions = conditions.loc[on_seasonal_basin].astype({"basin": int})
 
     # Conditions of which the thresholds change over the year get a row per time, the others keep one row
@@ -533,7 +561,7 @@ def apply_seasonal_levels(
         has_state = static["control_state"].notna() & static["node_id"].isin(controller.index)
         state = static.loc[has_state, "control_state"].astype(str)
         assert not state.str.endswith(tuple(STATE_SUFFIX.values())).any(), "Control states with a season suffix"
-        node_levels = season_levels(static.loc[has_state], neighbors, differences, bottoms)
+        node_levels = season_levels(static.loc[has_state], neighbors, differences, bottoms, regimes["meta_streefpeil"])
         differs = pd.Series(False, index=node_levels.index)
         for column in LEVEL_LIMITS:
             winter, summer = node_levels[f"{column}_winter"], node_levels[f"{column}_zomer"]
@@ -547,6 +575,18 @@ def apply_seasonal_levels(
         static = table.df
         assert static is not None
         in_season = static.index.isin(node_levels.index) & static["node_id"].map(controller).isin(season_states)
+        # The other nodes keep one variant of each state, with the levels of both seasons, which can still move with
+        # the lower bound, see `season_levels`
+        constant = static.index[static.index.isin(node_levels.index) & ~in_season]
+        moved = pd.Series(False, index=constant)
+        for column in LEVEL_LIMITS:
+            level, before = node_levels.loc[constant, f"{column}_winter"], static.loc[constant, column].astype(float)
+            moved |= level.ne(before) & ~(level.isna() & before.isna())
+        moved_rows = moved.index[moved]
+        static = static.assign(**dict.fromkeys(FIXED_LEVELS, np.nan))
+        static.loc[moved_rows, FIXED_LEVELS] = static.loc[moved_rows, LEVEL_LIMITS].to_numpy(dtype=float)
+        for column in LEVEL_LIMITS:
+            static.loc[moved_rows, column] = node_levels.loc[moved_rows, f"{column}_winter"]
         season_rows = []
         for season_name in SEASONS:
             rows = static.loc[in_season].copy()
@@ -566,7 +606,15 @@ def apply_seasonal_levels(
     max_compound_variable_id = variable_df.groupby("node_id")["compound_variable_id"].max()
     listen_basins = variable.loc[on_basin].groupby("node_id")["listen_node_id"].agg(list)
     controlled_ids = pd.Series(controller.index, index=controller.to_numpy()).groupby(level=0).agg(list)
-    changing_basins = set(differences.index[differences["delta_zomer"].ne(differences["delta_winter"])])
+    # the Basins of which the target level or the lower bound changes, which the levels of the control states follow
+    changing_basins = {
+        basin_id
+        for column in ("delta", "below")
+        for basin_id in differences.index[
+            ~np.isclose(differences[f"{column}_zomer"], differences[f"{column}_winter"], rtol=0.0, atol=BAND_TOLERANCE)
+            & differences[[f"{column}_zomer", f"{column}_winter"]].notna().all(axis=1)
+        ]
+    }
     for control_id in sorted(season_states):
         # The season follows the transitions of a Basin around its nodes of which the target level changes over the
         # year, since the levels of its control states follow it, preferably one that it listens to

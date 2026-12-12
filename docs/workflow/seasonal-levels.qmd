@@ -45,9 +45,12 @@ Limburg, Rijn en IJssel, Schieland en de Krimpenerwaard and Vallei en Veluwe hav
    So they all get the level management of the largest area of them, also when that is a fixed level, relative to their own target level.
 3. The thresholds of the DiscreteControl conditions on the level of the Basin follow its target level.
    Thresholds with the default band of 5 cm around a level get the bounds of the target level instead.
+   The steps of a compound variable with several conditions keep their band, such as the levels upstream of a flow control node at which it drains: with the bounds they would hold on to their state, so the node would keep draining instead of supplying.
 4. The Outlets and Pumps that a DiscreteControl node controls get a winter and a summer variant of each control state, such as `afvoer winter` and `afvoer zomer`, with the `min_upstream_level` and `max_downstream_level` of that season.
    An extra condition on the season, on a variable with weight 0, switches between them.
    It follows the transitions of a Basin around the controlled nodes of which the level changes, preferably one that the DiscreteControl node listens to.
+   The `min_upstream_level` at which a Basin stops supplying onward, 4 cm below its target level (`SUPPLY_LEVEL_OFFSET`), moves with the lower bound when that lies further below the target level than 2.5 cm.
+   So a Basin supplies onward until 1.5 cm below the level at which its own supply starts, as with the default band, and a Basin that receives water in between does not hold up the supply further on.
 5. The initial level of the Basin follows its target level at the start of the model.
 
 ![One Basin in the coupled run, with a median fit to its levels among the Basins with 0.2 to 0.4 m difference. The levels change at once, on 1 April and 1 October, and the Basin mostly stays between its bounds.](https://s3.deltares.nl/ribasim-nl/doc-image/figures/seasonal-level.png){fig-alt="Chart of the level of one Basin over 2017 and 2018, following a target level that steps up in April and down in October, within a band of the lower and upper bound."}

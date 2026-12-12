@@ -44,7 +44,7 @@ From it follow the thresholds of the DiscreteControl nodes and the level limits 
 - `max_downstream_level` in the supply state is the target level downstream.
 - In the drain state, Pumps stop pumping into a Basin 20 cm above its target level (`MAALSTOP_LEVEL_OFFSET`). Outlets are limited by gravity, so they have no such limit.
 
-The [summer and winter levels](seasonal-levels.qmd) later split each state into a winter and a summer variant, such as `afvoer zomer`.
+The [summer and winter levels](seasonal-levels.qmd) later split each state into a winter and a summer variant, such as `afvoer zomer`, and move the thresholds to the bounds of the target level, and the 4 cm of the supply state with the lower bound.
 
 ## How nodes get their function
 
