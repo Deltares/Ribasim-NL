@@ -5,11 +5,14 @@ from ribasim import Node
 from ribasim.nodes import basin, discrete_control, flow_demand, level_boundary, outlet, pump
 from ribasim_nl.control import (
     SEASONAL_DEMAND_TIME,
+    UNSOURCED_FLUSHING_PRIORITY,
     FlushingDemand,
     _replace_static,
     add_controllers_to_connector_nodes,
+    add_controllers_to_uncontrolled_connector_nodes,
     add_flushing_demands,
     demand_priority,
+    flushing_demand_table,
     seasonal_flow_demand,
     set_continuous_level_control,
     set_discrete_level_control,
@@ -195,12 +198,13 @@ def test_set_discrete_level_control_invalid(model, level, flow_rate, hysteresis)
 def test_demand_priority():
     assert demand_priority("1.3") == 2
     assert demand_priority("2.1") == 3
+    assert demand_priority("3.1") == 5
     # the regional subcategories of category 4 have its priority
     assert demand_priority("4.2") == 10
     assert demand_priority("4.5") == 10
 
 
-@pytest.mark.parametrize("category", ["4", "4.", "four.2", "3.1", ""])
+@pytest.mark.parametrize("category", ["4", "4.", "four.2", "3.2", ""])
 def test_demand_priority_invalid(category):
     with pytest.raises(ValueError):
         demand_priority(category)
@@ -392,6 +396,65 @@ def test_add_flushing_demands_needs_closed_state(model):
 def test_flushing_demand_invalid(fields):
     with pytest.raises(ValueError):
         flushing(**fields)
+
+
+def test_add_flushing_demands_needs_stop_level(exit_model):
+    with pytest.raises(ValueError, match="stop level"):
+        add_flushing_demands(exit_model, [flushing(stop_level=None)])
+
+
+def test_flushing_demand_table(exit_model):
+    """A rate holds all year with the unsourced priority, a `FlushingDemand` has the priority of its category."""
+    table = flushing_demand_table(exit_model, {4: 1.5})
+    assert table.loc[4].tolist() == [1.5, 1.5, UNSOURCED_FLUSHING_PRIORITY]
+    table = flushing_demand_table(exit_model, [flushing(summer=2.0, winter=0.0, category="3.1", stop_level=None)])
+    assert table.loc[4].tolist() == [2.0, 0.0, 5]
+    assert flushing_demand_table(exit_model, []).empty
+
+
+@pytest.mark.parametrize(
+    "flushing_nodes",
+    [
+        [flushing()],  # a stop level, which the gravity controlled models do not use
+        [flushing(stop_level=None), flushing(stop_level=None)],  # twice the same node
+        {4: -1.0},  # a negative rate
+    ],
+)
+def test_flushing_demand_table_invalid(exit_model, flushing_nodes):
+    with pytest.raises(ValueError):
+        flushing_demand_table(exit_model, flushing_nodes)
+
+
+def test_gravity_flushing_control(model):
+    """Outlet 4 drains Basin 3, with target level -0.52 m, and flushes 2 m3/s in summer and 1 m3/s in winter.
+
+    It drains with its capacity down to the target level, and switches back to flushing below the end of the ramp of
+    that `min_upstream_level`, so the level cannot stay where neither drains nor flushes.
+    """
+    model.node.df["meta_key"] = ["bnd:1", "inlaat", "basin", "uitlaat", "bnd:5", "control"]
+    demand = flushing(summer=2.0, winter=1.0, stop_level=None)
+    add_controllers_to_uncontrolled_connector_nodes(model, flushing_nodes=[demand])
+
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])
+    assert static.loc[(4, "aanvoer"), ["flow_rate", "min_upstream_level"]].tolist() == pytest.approx([0.0, -0.56])
+    # the capacity of the Outlet, its flow rate of 10 m3/s
+    assert static.loc[(4, "afvoer"), ["flow_rate", "max_flow_rate", "min_upstream_level"]].tolist() == pytest.approx(
+        [10.0, 10.0, -0.52]
+    )
+
+    links = model.link.df
+    (control_id,) = links.loc[
+        (links.to_node_id == 4) & (links.from_node_id.map(model.node.df.node_type) == "DiscreteControl"),
+        "from_node_id",
+    ]
+    condition = model.discrete_control.condition.df.set_index(["node_id", "compound_variable_id"])
+    level = condition.loc[(control_id, 1), ["threshold_low", "threshold_high"]].tolist()
+    assert level == pytest.approx([-0.50, -0.48])
+    assert model.node.df.at[4, "meta_function"] == "flushing"
+
+    demand_table = model.flow_demand.time.df
+    assert demand_table.demand.tolist() == [2.0, 1.0, 2.0]
+    assert (demand_table.demand_priority == demand_priority("4.2")).all()
 
 
 def test_replace_static(model):
