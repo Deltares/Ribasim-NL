@@ -67,7 +67,8 @@ This prevents dummy and very small generated profiles from reaching the solver.
 
 Some water boards differ from these steps.
 Hollandse Delta and Scheldestromen flag a predefined main route, `gen_profiles.flagged_hydro_objects`, instead of searching shortest paths.
-Hollands Noorderkwartier has no measured cross-sections, and Rijnland overrides the depths of its water bodies.
+Hollands Noorderkwartier has no measured cross-sections, so it overrides the depths of its canals with the profile depth of the fairways of the Province of Noord-Holland, and Rijnland the depths of its lakes.
+A hydro-object takes the depth of such a polygon when at least half its length lies in it, so the ditches that end at a canal or lake keep their own depth.
 
 # Profile generation code
 

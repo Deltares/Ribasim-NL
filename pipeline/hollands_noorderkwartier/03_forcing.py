@@ -3,7 +3,13 @@
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim import Node
 from ribasim.nodes import level_boundary, manning_resistance, pump
-from ribasim_nl.control import set_flow_rate, set_node_functions
+from ribasim_nl.control import (
+    FlushingDemand,
+    add_flushing_demands,
+    mark_threshold_update_protected,
+    set_flow_rate,
+    set_node_functions,
+)
 from ribasim_nl.design_capacities import set_design_capacities
 from ribasim_nl.workflow import (
     WaterBoardPaths,
@@ -269,6 +275,65 @@ ribasim_model = complete_parametrization(
     },
 )
 
+# The model has no tide, and the Waddenzee boundaries of HHNK have the levels of `set_boundary_conditions`, above the
+# boezem. The spui of the Helsdeur drains at low tide, so its boundary gets mean low water at Den Helder, -0.80 m NAP
+# (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G), as Harlingen
+# in Fryslân. Draining all day, its capacity is the largest daily mean it drained in 2017-2018. The Zeesluis at
+# Oudesluis and the Kooysluis at Den Helder, between the Schermerboezem and the Amstelmeerboezem, are locks, which pass
+# only a few m3/s, see #1156.
+assert ribasim_model.outlet.static.df is not None
+for key, capacity in [
+    ("loc:114698,551327", 22.7),  # spui Helsdeur
+    ("KSL-Q-34177", 2.0),  # Zeesluis Oudesluis
+    ("ow:OAF-A-11579_55394", 2.0),  # Kooysluis, KSL-Q-34161 in GKW-HyDAMO
+]:
+    outlet = ribasim_model.outlet.static.df.node_id == n(key)
+    assert outlet.any(), f"Expected {key} to be an Outlet"
+    ribasim_model.outlet.static.df.loc[outlet, ("max_flow_rate", "meta_known_flow_rate")] = capacity, True
+ribasim_param.set_static_level_boundaries(ribasim_model, [n("loc:114728,551405")], level=-0.80)
+
 # set the unknown capacities of Pumps and Outlets from the area they drain or supply
 set_design_capacities(ribasim_model, from_to_node_function_table)
+
+# The lock at Kolhorn, from the Amstelmeerboezem into the Schermerboezem, only drains: supplying through it took the
+# flushing at the Helsdeur from the IJsselmeer, through the Stontelerkeersluis, instead of the Markermeer, see #1156
+kolhorn_supply = (ribasim_model.outlet.static.df.node_id == n("loc:120920,534573")) & (
+    ribasim_model.outlet.static.df.control_state.str.startswith("aanvoer")
+)
+assert kolhorn_supply.any(), "Expected supply states of the lock at Kolhorn"
+ribasim_model.outlet.static.df.loc[kolhorn_supply, ["flow_rate", "max_flow_rate"]] = 0.0
+
+# Inlaat Monnickendam and the Hornsluis supply the Schermerboezem from the Markermeer from 2.5 cm below its streefpeil
+# of -0.50 m NAP, before the other inlets, which start at the lower bound of its target level, see #1156. A band other
+# than the default keeps its thresholds in `ribasim_nl.seasonal_levels`.
+condition_df = ribasim_model.discrete_control.condition.df
+assert condition_df is not None
+for key in [
+    "ow:OAF-QJ-32705_182881",  # Hornsluis
+    # Inlaat Monnickendam / De Nieuwendam, the culverts KDU-B-848 and KDU-J-148 of GKW-HyDAMO, not the gemaal
+    "ow:OAF-A-4307_67537",
+    "ow:OAF-A-4308_38902",
+    "ow:US_1552_167183",
+]:
+    condition = condition_df.node_id == n(f"discrete_control:{key}")
+    assert condition.sum() == 1, f"Expected one condition on the level of the boezem for {key}"
+    condition_df.loc[condition, ["threshold_low", "threshold_high"]] = -0.525, -0.45
+    mark_threshold_update_protected(condition_df, condition)
+
+# The Schermerboezem is flushed at Den Helder against the salt of the locks, mostly through the spui of the Helsdeur.
+# The inlets of the boezem open 5 cm below its streefpeil of -0.50 m NAP, so the flushing stops 10 cm below it, see
+# #1151.
+add_flushing_demands(
+    ribasim_model,
+    [
+        FlushingDemand(
+            key="loc:114698,551327",  # spui Helsdeur
+            summer=7.0,
+            winter=0.0,
+            category="4.2",
+            stop_level=-0.60,
+            source="HHNK, kwantificering en ruimtelijke verdeling posten verdringingsreeks, 2017, p. 31",
+        )
+    ],
+)
 write_and_run_forcing_model(ribasim_model, paths)
