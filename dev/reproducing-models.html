@@ -352,6 +352,7 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="library-differences" class="level2">
 <h2 class="anchored" data-anchor-id="library-differences">Library differences</h2>
+<p>The input models number their nodes by <a href="../dev/node-keys.html">key</a>, so the old behaviour is only emulated where it decides more than the IDs.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -365,14 +366,14 @@ ul.task-list li input[type="checkbox"] {
 <tr class="odd">
 <td style="text-align: left;">pandas &lt; 2.2</td>
 <td style="text-align: left;">An inner merge groups the rows by key, in order of first appearance in the left table. Since pandas 2.2 it keeps the order of the left table.</td>
-<td style="text-align: left;">The order of the nodes and links, and so their IDs</td>
-<td style="text-align: left;"><code>lumping.utils.merge_grouped</code></td>
+<td style="text-align: left;">The order of the nodes and links, and so their IDs, and the numbers of the edges of a D-HYDRO network, after which the nodes of Noorderzijlvest on open water are named</td>
+<td style="text-align: left;"><code>lumping.utils.merge_grouped</code>, for the edges only</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">numpy &lt; 2</td>
 <td style="text-align: left;"><code>argsort(kind="quicksort")</code>, also used by <code>sort_values</code> and <code>sort_index</code>, is an unstable introsort, which decides the order of equal values. With AVX-512, numpy 1.26 used another algorithm, and numpy 2 uses yet others, which depend on the CPU as well. The 2024 models were made without AVX-512.</td>
-<td style="text-align: left;">The link IDs of the boundaries, the order of the basin areas, and the order of the crossings</td>
-<td style="text-align: left;"><code>lumping.utils.quicksort_order</code>, the introsort of numpy 1.26 in Python, and with it <code>crossings.parse.sort_index_2024</code> and <code>sort_values_2024</code></td>
+<td style="text-align: left;">The link IDs of the boundaries, the order of the basin areas, which of two structures at one location a split node gets, as for 3 culverts that the data of Limburg has twice, and the order of the crossings, which decides which crossing gives a Basin its level, and which of stacked crossings is used</td>
+<td style="text-align: left;"><code>lumping.utils.quicksort_order</code>, the introsort of numpy 1.26 in Python, for the structures and the crossings only, with <code>crossings.parse.sort_index_2024</code> and <code>sort_values_2024</code></td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Ribasim 2024.9</td>
