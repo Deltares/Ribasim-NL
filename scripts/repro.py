@@ -15,6 +15,7 @@ from `dvc.yaml`:
    Then prepare the workspace with `clean.py`: remove the outputs of the selected stages and pull
    everything upstream of them.
 3. Run the stages as soon as their upstream stages have succeeded, with at most `--jobs` at a time.
+   Of the stages that can start, the one with the longest chain of stages after it starts first.
    Each stage logs to `logs/repro/<timestamp>/<stage>.log`. If a stage fails, its downstream stages
    are skipped while the others continue.
 4. `dvc commit` the stages that succeeded. If all succeeded, run `pixi run check`, and with
@@ -145,6 +146,21 @@ def dependencies[T](graph: nx.DiGraph, selected: Collection[T]) -> dict[T, set[T
     return {stage: nx.descendants(graph, stage) & set(selected) for stage in selected}
 
 
+def chain_lengths[T](deps: Mapping[T, Collection[T]]) -> dict[T, int]:
+    """Map each stage to the number of stages in the longest chain from it through the stages that depend on it.
+
+    Indirect dependencies, as `dependencies` gives them, do not make a chain longer.
+    """
+    graph = nx.DiGraph()
+    graph.add_nodes_from(deps)
+    graph.add_edges_from((dep, stage) for stage, stage_deps in deps.items() for dep in stage_deps)
+    assert nx.is_directed_acyclic_graph(graph), "The dependencies contain a cycle"
+    lengths: dict[T, int] = {}
+    for stage in reversed(list(nx.topological_sort(graph))):
+        lengths[stage] = 1 + max((lengths[dependent] for dependent in graph.successors(stage)), default=0)
+    return lengths
+
+
 def run_dag[T](
     deps: Mapping[T, Collection[T]],
     run_stage: Callable[[T], bool],
@@ -155,13 +171,19 @@ def run_dag[T](
     """Run stages in parallel, each once all its dependencies succeeded.
 
     A stage is skipped if any of its dependencies failed or was skipped. Stages are started at
-    least `stagger` seconds apart, and ready stages are started in order of `key`.
+    least `stagger` seconds apart. Of the ready stages, the one with the longest chain of stages
+    after it starts first, see `chain_lengths`, so the longest chain of the pipeline does not wait
+    behind short ones. Ties are started in order of `key`.
     """
     assert jobs >= 1, f"jobs must be at least 1, got {jobs}"
     assert stagger >= 0, f"stagger must be non-negative, got {stagger}"
     for stage, stage_deps in deps.items():
         assert stage not in stage_deps, f"Stage {stage} depends on itself"
         assert set(stage_deps) <= deps.keys(), f"Dependencies of {stage} are not all scheduled"
+    lengths = chain_lengths(deps)
+
+    def priority(stage: T) -> tuple[int, str]:
+        return -lengths[stage], key(stage)
 
     def timed(stage: T) -> Result:
         start = time.monotonic()
@@ -184,7 +206,7 @@ def run_dag[T](
                     results[stage] = Result(Status.SKIPPED)
 
             pending = deps.keys() - results.keys() - set(running.values())
-            ready = sorted((stage for stage in pending if all(dep in results for dep in deps[stage])), key=key)
+            ready = sorted((stage for stage in pending if all(dep in results for dep in deps[stage])), key=priority)
             if not ready and not running:
                 assert len(results) == len(deps), "No stage is running or ready, the dependencies contain a cycle"
                 break
@@ -243,7 +265,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("targets", nargs="*", default=DEFAULT_TARGETS, help="stages to reproduce with their upstream")
     parser.add_argument("--jobs", "-j", type=int, default=12, help="maximum number of stages to run at once")
-    parser.add_argument("--stagger", type=float, default=30.0, help="minimum seconds between stage starts")
+    parser.add_argument("--stagger", type=float, default=3.0, help="minimum seconds between stage starts")
     parser.add_argument("--incremental", action="store_true", help="only run changed stages and their downstream")
     parser.add_argument("--push", action="store_true", help="dvc push the stages if all succeeded")
     parser.add_argument("--no-publish", action="store_true", help=f"do not publish the model if {PUBLISHED_STAGE} ran")
