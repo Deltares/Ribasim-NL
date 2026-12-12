@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from ribasim import Node
 from ribasim.nodes import basin, discrete_control, level_boundary, manning_resistance, outlet
+from ribasim_nl.control import SEASONAL_DEMAND_TIME, FlushingDemand, add_flushing_demands
 from ribasim_nl.peilbeheer import DEFAULT_TRANSITIONS, SEASONS, TRANSITION_COLUMNS, complete_peilbeheer
 from ribasim_nl.seasonal_levels import (
     apply_seasonal_levels,
@@ -387,3 +388,60 @@ def test_remove_seasonal_levels(model, bounds):
     for name, df in control_tables_of(model).items():
         pd.testing.assert_frame_equal(df, fixed[name], check_dtype=False)
     assert "meta_peilgebied" not in model.basin.area.df.columns
+
+
+def test_flushing_in_seasons(model, tmp_path):
+    """A flushing node in summer, whose control changes with its demand, gets the levels of the seasons too."""
+    model.node.df["meta_key"] = model.node.df.index.astype(str)
+    stop_level = TARGET_LEVEL - 0.15
+    demand = FlushingDemand(str(AAM + 4), summer=0.5, winter=0.0, category="4.2", stop_level=stop_level, source="test")
+    add_flushing_demands(model, [demand])
+    links = model.link.df
+    controls = links.loc[(links.link_type == "control") & (links.to_node_id == AAM + 4), "from_node_id"]
+    (control_id,) = controls[controls.map(model.node.df["node_type"]) == "DiscreteControl"]
+    condition = model.discrete_control.condition.df
+    flow_condition = condition.loc[(condition.node_id == control_id) & (condition.compound_variable_id == 2)]
+    assert model.node.df.at[control_id, "cyclic_time"]
+    fixed = control_tables_of(model)
+
+    apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7))
+    static = model.outlet.static.df.set_index(["node_id", "control_state"])
+    assert static.loc[(AAM + 4, "aanvoer winter"), "min_upstream_level"] == pytest.approx(stop_level - 0.2)
+    assert static.loc[(AAM + 4, "aanvoer zomer"), "min_upstream_level"] == pytest.approx(stop_level)
+    assert static.loc[(AAM + 4, "afvoer winter"), "min_upstream_level"] == pytest.approx(TARGET_LEVEL - 0.2)
+    condition = model.discrete_control.condition.df.set_index(["node_id", "compound_variable_id"])
+    # the level condition follows the target level, the flow rate condition keeps the times of the demand
+    level = condition.loc[(control_id, 1)]
+    assert level["time"].tolist() == [
+        datetime(2017, 1, 1),
+        datetime(2017, 4, 1),
+        datetime(2017, 10, 1),
+        datetime(2018, 1, 1),
+    ]
+    assert np.diff(level["threshold_high"]).tolist() == pytest.approx([0.2, -0.2, 0.0])
+    flow = condition.loc[(control_id, 2)].reset_index()
+    pd.testing.assert_frame_equal(
+        flow[flow_condition.columns], flow_condition.reset_index(drop=True), check_dtype=False
+    )
+    assert flow["time"].tolist() == SEASONAL_DEMAND_TIME
+    assert condition.loc[(control_id, 3), "threshold_high"].tolist() == [2.0, -1.0, 2.0, 2.0]
+    assert model.node.df.at[control_id, "cyclic_time"]
+    seasonal = control_tables_of(model)
+    model.validate_ribasim_nl(layout=False)
+    model.write(tmp_path / "ribasim.toml")
+
+    # without the seasons the level condition is constant over the year, but stays cyclic with the flow rate condition
+    remove_seasonal_levels(model)
+    condition = model.discrete_control.condition.df.set_index(["node_id", "compound_variable_id"])
+    level = condition.loc[(control_id, 1)]
+    assert level["time"].tolist() == [datetime(2017, 1, 1), datetime(2018, 1, 1)]
+    assert (
+        level["threshold_high"].tolist()
+        == [fixed["condition"].query(f"node_id == {control_id}")["threshold_high"].iloc[0]] * 2
+    )
+    assert condition.loc[(control_id, 2), "time"].tolist() == SEASONAL_DEMAND_TIME
+    assert model.node.df.at[control_id, "cyclic_time"]
+    pd.testing.assert_frame_equal(control_tables_of(model)["outlet"], fixed["outlet"], check_dtype=False)
+    apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7), shift_state=False)
+    for name, df in control_tables_of(model).items():
+        pd.testing.assert_frame_equal(df, seasonal[name], check_dtype=False)

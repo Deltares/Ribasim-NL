@@ -22,7 +22,8 @@ https://github.com/Deltares/Ribasim-NL/issues/893:
 
 The levels change at once, at the begin of the transitions between summer and winter. A gradual transition needs
 Ribasim to support parameters of control states that change over time. The DiscreteControl nodes that change over the
-year get cyclic timeseries, over the year of the start of the model.
+year get cyclic timeseries, over the year of the start of the model. Their other conditions that already change over
+the year, such as the flow rate below the seasonal demand of a flushing node, keep their own times.
 
 The regional models get the seasons in `ribasim_nl.regional_model.finish_regional_model`. `koppelen` removes them with
 `remove_seasonal_levels`, since the coupling works with the fixed levels, and applies them again to the coupled model.
@@ -323,6 +324,11 @@ def _over_year(rows: pd.DataFrame, times: pd.Index) -> pd.DataFrame:
     return over_year
 
 
+def _year_bounds(year: int) -> pd.Index:
+    """The begin and end of a year, the times of a cyclic condition that does not change over the year."""
+    return pd.Index([datetime(year, 1, 1), datetime(year + 1, 1, 1)])
+
+
 def _neighbors(model: Model, node_ids: Sequence[int]) -> pd.DataFrame:
     """The nodes upstream and downstream of connector nodes, through Junctions, see `first_non_junction`."""
     routes = Routes(model)
@@ -382,15 +388,24 @@ def remove_seasonal_levels(model: Model) -> None:
     season_keys = pd.MultiIndex.from_frame(variable_df.loc[is_season, keys])
     condition_df = condition_df.loc[~pd.MultiIndex.from_frame(condition_df[keys]).isin(season_keys)]
     changed_nodes = set()
+    # DiscreteControl nodes with conditions that keep their own times stay cyclic
+    own_times = set()
     if set(FIXED_THRESHOLDS) <= set(condition_df.columns):
         fixed = condition_df[FIXED_THRESHOLDS[0]].notna()
         changed_nodes = set(condition_df.loc[fixed & condition_df["time"].notna(), "node_id"])
+        own_times = set(condition_df.loc[~fixed & condition_df["time"].notna(), "node_id"])
         restored = condition_df.loc[fixed].copy()
         restored[THRESHOLDS] = restored[FIXED_THRESHOLDS].to_numpy()
         restored["time"] = pd.NaT
         restored = restored.drop_duplicates([*keys, "condition_id"])
+        cyclic = restored["node_id"].isin(own_times)
+        restored = pd.concat(
+            [restored.loc[~cyclic], _over_year(restored.loc[cyclic], _year_bounds(model.starttime.year))]
+        )
         condition_df = pd.concat([condition_df.loc[~fixed], restored]).drop(columns=FIXED_THRESHOLDS)
-    model.discrete_control.condition.df = condition_df.sort_values([*keys, "condition_id"], ignore_index=True)
+    model.discrete_control.condition.df = condition_df.sort_values(  # ty: ignore[invalid-assignment]
+        [*keys, "condition_id", "time"], kind="stable", ignore_index=True
+    )
 
     in_season = logic_df["node_id"].isin(season_nodes)
     winter = in_season & logic_df["control_state"].str.endswith(STATE_SUFFIX["winter"])
@@ -419,7 +434,7 @@ def remove_seasonal_levels(model: Model) -> None:
             .sort_values(["node_id", "control_state"], kind="stable", ignore_index=True)
         )
 
-    node_df.loc[node_df.index.isin(list(changed_nodes | season_nodes)), "cyclic_time"] = False
+    node_df.loc[node_df.index.isin(list((changed_nodes | season_nodes) - own_times)), "cyclic_time"] = False
 
 
 def apply_seasonal_levels(
@@ -482,10 +497,23 @@ def apply_seasonal_levels(
     conditions = condition_df.merge(basin_variables.rename(columns={"listen_node_id": "basin"}), on=keys, how="left")
     assert len(conditions) == len(condition_df)
     conditions.index = condition_df.index
-    # DiscreteControl nodes that already change over time are kept as they are
-    rows_per_condition = conditions.groupby([*keys, "condition_id"])["condition_id"].transform("size")
+    # DiscreteControl nodes of which the thresholds on the level of a Basin already change over time, or that change
+    # over time without repeating each year, are kept as they are. The other conditions that change over the year,
+    # such as on the flow rate of a flushing node, see `ribasim_nl.control.add_flushing_demands`, keep their times.
+    condition_keys = [*keys, "condition_id"]
+    over_time = conditions.groupby(condition_keys)["condition_id"].transform("size").gt(1)
+    changes = conditions.groupby(condition_keys)[THRESHOLDS].transform("nunique").gt(1).any(axis=1)
     cyclic_time = node_df["cyclic_time"].fillna(False).astype(bool)
-    timed = set(conditions.loc[rows_per_condition > 1, "node_id"]) | set(node_df.index[cyclic_time])
+    cyclic_nodes = set(node_df.index[cyclic_time])
+    timed = set(conditions.loc[conditions["basin"].notna() & changes, "node_id"]) | set(
+        conditions.loc[over_time & ~conditions["node_id"].isin(cyclic_nodes), "node_id"]
+    )
+    # Conditions on the level of a Basin that keep their thresholds over the year have one row from here on
+    repeated = conditions["basin"].notna() & over_time & ~conditions["node_id"].isin(timed)
+    kept = ~(repeated & conditions.duplicated(condition_keys))
+    conditions, condition_df = conditions.loc[kept].copy(), condition_df.loc[kept].copy()
+    conditions.loc[repeated, "time"] = pd.NaT
+    condition_df.loc[repeated, "time"] = pd.NaT
     on_seasonal_basin = conditions["basin"].notna() & ~conditions["node_id"].isin(timed)
     seasonal_conditions = conditions.loc[on_seasonal_basin].astype({"basin": int})
 
@@ -611,17 +639,19 @@ def apply_seasonal_levels(
             [variable_df, pd.DataFrame(season_variables)], ignore_index=True
         )
 
-    # All conditions of a DiscreteControl node that changes over the year are cyclic, also those that do not change
-    cyclic = set(changing["node_id"]) | season_states
-    unchanged = condition_df.loc[condition_df["node_id"].isin(cyclic) & ~condition_df.index.isin(changing.index)].copy()
+    # All conditions of a DiscreteControl node that changes over the year are cyclic, also those that do not change,
+    # apart from those that keep their own times
+    cyclic = set(changing["node_id"]) | season_states | (cyclic_nodes & set(condition_df["node_id"]))
+    in_cyclic = condition_df["node_id"].isin(cyclic) & ~condition_df.index.isin(changing.index)
+    own_times = in_cyclic & condition_df["time"].notna()
+    unchanged = condition_df.loc[in_cyclic & ~own_times].copy()
     fixed = unchanged[FIXED_THRESHOLDS].to_numpy(dtype=float)
     unchanged[FIXED_THRESHOLDS] = np.where(np.isnan(fixed), unchanged[THRESHOLDS].to_numpy(dtype=float), fixed)
-    year_bounds = pd.Index([datetime(year, 1, 1), datetime(year + 1, 1, 1)])
     model.discrete_control.condition.df = (  # ty: ignore[invalid-assignment]
         pd.concat(
             [
-                condition_df.loc[~condition_df["node_id"].isin(cyclic)],
-                _over_year(unchanged, year_bounds),
+                condition_df.loc[~condition_df["node_id"].isin(cyclic) | own_times],
+                _over_year(unchanged, _year_bounds(year)),
                 changing,
                 pd.DataFrame(switch_rows, columns=columns),
             ],
