@@ -674,8 +674,8 @@ for row in basin_poly_gdf.itertuples():
 OPEN_BOUNDARY_CAPACITY = {
     "Nieuwe Waterweg": 6000.0,  # at most 2884 m3/s in 2017-2019
     "Westerschelde": 300.0,  # at most 145 m3/s in 2017-2019
-    # the inflows are Kreekraksluizen (33.5 m3/s), Outlet BrabantseDelta:KDU30593 (100) and Gemaal Hogerwaard (0.4)
-    "Schelde - Rijnkanaal|Kreekrak": 135.0,
+    # the inflow is Gemaal Kreekrak (40 m3/s); the Ossendrechtse Kil drains to Bath, see `forced_coupling` in koppelen
+    "Schelde - Rijnkanaal|Kreekrak": 40.0,
 }
 OPEN_BOUNDARY_HEAD = 0.01  # m
 open_boundary_basins = []

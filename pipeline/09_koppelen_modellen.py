@@ -186,6 +186,9 @@ forced_coupling = {
         K("WetterskipFryslan", key): K("Noorderzijlvest", "junction:KGM196>iKGM128#4x5")
         for key in ("loc:206469,592738", "loc:206516,592761", "loc:206572,592599", "loc:206437,592726")
     },
+    # de Ossendrechtse Kil loopt via Scheldestromen, langs het Schelde-Rijnkanaal en door de sifons bij Bath, naar de
+    # Westerschelde, niet in het Antwerpse kanaalpand, zie #1037
+    K("BrabantseDelta", "bnd:9"): K("Scheldestromen", "GPG235"),
 }
 
 # Connector nodes whose link with a Rijkswaterstaat Basin starts straight, to be routed over its water, see
