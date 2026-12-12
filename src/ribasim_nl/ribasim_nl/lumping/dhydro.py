@@ -55,7 +55,11 @@ def points_along_branches(
     branches: gpd.GeoDataFrame, points: pd.DataFrame, distance_column: str = "chainage"
 ) -> gpd.GeoDataFrame:
     """Locate points on the branch of their `branch_id`, at the distance in `distance_column`."""
-    located = gpd.GeoDataFrame(pd.merge(branches, points, on="branch_id"), geometry="geometry", crs=branches.crs)
+    located = gpd.GeoDataFrame(
+        pd.merge(branches, points, on="branch_id", how="inner", validate="one_to_many"),
+        geometry="geometry",
+        crs=branches.crs,
+    )
     located["geometry"] = located.geometry.interpolate(located[distance_column].astype(float))
     return located
 
