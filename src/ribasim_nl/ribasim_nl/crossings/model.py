@@ -2,10 +2,10 @@
 
 A port of `crossings_to_ribasim` of `peilbeheerst_model` by HKV (Ron Bruijns), in the version of December 2024 that made
 the input models, and of May 2025 for Wetterskip Fryslân. The peilgebieden, or their aggregation areas, become Basins, and
-the crossings between them connector nodes. The node IDs follow from the order of the crossings, so the port keeps the
+the crossings between them connector nodes. A Basin gets the streefpeil of its first crossing, so the port keeps the
 order of all operations, and the tables of the Ribasim version of then, ribasim 2024.11, until the model is written.
 Some joins align rows by their index rather than by node ID; the port keeps them as they were, since the metadata of the
-input models follows from them.
+input models follows from them. The nodes are numbered in the order of their keys.
 """
 
 from dataclasses import dataclass, field
