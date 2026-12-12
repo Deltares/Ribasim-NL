@@ -42,7 +42,6 @@ lk = model.link_id
 SCHUTVERLIES_FLOW_RATE_BY_NODE_ID = {}
 OUTLET_FLOW_RATE_AFVOER_OVERRIDE_BY_NODE_ID = {
     n("KSL011"): 400.0,
-    n("KSL027"): 9999.0,
     n("KSL999"): 50.0,
     n("loc:229841,586106"): 5.0,
 }
@@ -93,6 +92,9 @@ for outlet_static in model.outlet.static.df.itertuples():
     outlet_max_flow_rate_aanvoer_by_node_id[int(cast(int, outlet_static.node_id))] = (
         0.0 if max_flow_rate != max_flow_rate else float(max_flow_rate)
     )
+# Sluis Lammerburen, next to De Waterwolf, is a lock, which passes only a few m3/s, like the locks of Hollands
+# Noorderkwartier, see #1156. With more it drains the Electraboezem instead of De Waterwolf, which flushes, see #1161.
+outlet_flow_rate_afvoer_by_node_id[n("KSL027")] = outlet_max_flow_rate_aanvoer_by_node_id[n("KSL027")] = 2.0
 
 # Oostersluis maken we een pomp voor schutverlies als uitlaat, nog testen
 
