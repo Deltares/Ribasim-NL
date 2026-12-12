@@ -1,3 +1,4 @@
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,6 +12,7 @@ from ribasim_nl.control import (
     add_controllers_to_connector_nodes,
     add_controllers_to_uncontrolled_connector_nodes,
     add_flushing_demands,
+    area_flushing_demands,
     demand_priority,
     flushing_demand_table,
     seasonal_flow_demand,
@@ -379,6 +381,74 @@ def test_add_flushing_demands_hand_over_invalid(drain_model):
     )
     with pytest.raises(ValueError, match=r"stops draining at -0\.52"):
         add_flushing_demands(drain_model, [flushing()])
+
+
+def flushed_areas(*rows: tuple[str, float, float]) -> gpd.GeoDataFrame:
+    """Flushed areas as delivered, by rows of their ID, yearly volume [mm] and the x of their square."""
+    ids, volumes, xs = zip(*rows, strict=True)
+    return gpd.GeoDataFrame({"code": ids, "mm": volumes}, geometry=[square(x).geoms[0] for x in xs], crs="EPSG:28992")
+
+
+def test_area_flushing_demands(drain_model):
+    """The yearly volume of an area is flushed in summer at its largest drain, which then flushes."""
+    drain_model.node.df.loc[[2, 4], "meta_function"] = ["supply", "drain"]
+    # a second drain of Basin 3, with a smaller capacity
+    drain_model.outlet.add(
+        Node(8, Point(3000, -100), meta_key="nooduitlaat", meta_function="drain"),
+        [outlet.Static(flow_rate=[1.0], max_flow_rate=[1.0])],
+    )
+    drain_model.link.add(drain_model.basin[3], drain_model.outlet[8])
+    drain_model.link.add(drain_model.outlet[8], drain_model.level_boundary[5])
+    # area A covers Basin 3 in two rows, B covers half of it, C holds no Basin
+    areas = flushed_areas(("A", 100.0, 2000), ("A", 50.0, 2000), ("B", 1000.0, 2500), ("C", 1000.0, 9000))
+
+    (demand,) = area_flushing_demands(
+        drain_model, areas.iloc[:2], id_column="code", volume_column="mm", category="4.2", source="test"
+    )
+    summer = (SEASONAL_DEMAND_TIME[1] - SEASONAL_DEMAND_TIME[0]).total_seconds()
+    assert demand == FlushingDemand(
+        key="uitlaat",
+        summer=round(1e6 * (0.100 + 0.050) / summer, 4),
+        winter=0.0,
+        category="4.2",
+        stop_level=-0.67,
+        source="test, area A",
+    )
+    assert (
+        area_flushing_demands(
+            drain_model, areas.iloc[2:], id_column="code", volume_column="mm", category="4.2", source="test"
+        )
+        == []
+    )
+
+    # the drain holds the level of its Basin above the stop level, so it hands over to the flushing, also in its
+    # closed state, which lets nothing through
+    static = drain_model.outlet.static.df
+    closed = (static.node_id == 4) & (static.control_state == "aanvoer")
+    static.loc[closed, "max_flow_rate"] = 0.0
+    add_flushing_demands(drain_model, [demand])
+    assert static.loc[closed, "max_flow_rate"].tolist() == [demand.summer]
+    assert drain_model.node.df.at[4, "meta_function"] == "flushing"
+    assert drain_model.flow_demand.time.df.demand.tolist() == [demand.summer, 0.0, demand.summer]
+
+
+def test_area_flushing_demands_in_series(drain_model):
+    """An area that only flows on into another area, here through a flow_control node, has no demand."""
+    drain_model.node.df.loc[[2, 4], "meta_function"] = ["supply", "flow_control"]
+    areas = flushed_areas(("A", 100.0, 2000))
+    assert (
+        area_flushing_demands(drain_model, areas, id_column="code", volume_column="mm", category="4.2", source="test")
+        == []
+    )
+    with pytest.raises(ValueError, match="at least 0"):
+        area_flushing_demands(
+            drain_model,
+            flushed_areas(("A", -1.0, 2000)),
+            id_column="code",
+            volume_column="mm",
+            category="4.2",
+            source="",
+        )
 
 
 def test_add_flushing_demands_needs_closed_state(model):
