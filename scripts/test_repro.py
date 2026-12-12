@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from repro import (
     Result,
     Status,
+    chain_lengths,
     changed,
     check_environment,
     dependencies,
@@ -82,6 +83,25 @@ def test_dependencies_through_unselected_stage():
     graph = pipeline()
     # b is not selected, but merge still has to wait for a
     assert dependencies(graph, {"a", "merge"}) == {"a": set(), "merge": {"a"}}
+
+
+def test_chain_lengths():
+    graph = pipeline()
+    selected = select_stages(graph, ["final"], runnable)
+    # Indirect dependencies, such as final on a, do not make a chain longer
+    assert chain_lengths(dependencies(graph, selected)) == {"a": 4, "rwzi": 4, "b": 3, "c": 3, "merge": 2, "final": 1}
+
+
+def test_run_dag_starts_longest_chain_first():
+    order: list[str] = []
+
+    def run_stage(stage: str) -> bool:
+        order.append(stage)
+        return True
+
+    # z and its chain go before a, which comes first by name; a and z3 tie and go by name
+    run_dag({"a": set(), "z": set(), "z2": {"z"}, "z3": {"z", "z2"}}, run_stage, jobs=1)
+    assert order == ["z", "z2", "a", "z3"]
 
 
 def test_run_dag_order_and_parallelism():
