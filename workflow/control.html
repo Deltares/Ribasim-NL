@@ -303,6 +303,7 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#levels-and-thresholds" id="toc-levels-and-thresholds" class="nav-link active" data-scroll-target="#levels-and-thresholds">Levels and thresholds</a></li>
   <li><a href="#how-nodes-get-their-function" id="toc-how-nodes-get-their-function" class="nav-link" data-scroll-target="#how-nodes-get-their-function">How nodes get their function</a></li>
+  <li><a href="#flushing" id="toc-flushing" class="nav-link" data-scroll-target="#flushing">Flushing</a></li>
   <li><a href="#exceptions" id="toc-exceptions" class="nav-link" data-scroll-target="#exceptions">Exceptions</a></li>
   <li><a href="#capacities" id="toc-capacities" class="nav-link" data-scroll-target="#capacities">Capacities</a></li>
   </ul>
@@ -427,15 +428,19 @@ ul.task-list li input[type="checkbox"] {
 <p>The two kinds of models get their function differently.</p>
 <ul>
 <li><strong>Gravity controlled</strong>: <code>04_add_full_control.py</code> calls <code>add_controllers_to_supply_area</code> for each supply area, <code>verwerkt/sturing/aanvoergebieden.gpkg</code>. The inlets and outlets of the polygon, lists by hand and the nodes with <code>meta_supply_node</code> give the function: inlets supply and outlets drain, the reverse of a supply or flow control node drains, downstream of supply nodes it is <code>flow_control</code>, and the rest drains, except the reverse of a drain node, which supplies. Then <code>add_controllers_to_uncontrolled_connector_nodes</code> handles the remaining Outlets and Pumps, without those in <code>exclude_nodes</code>. The priority is flushing, flow control, drain, supply; the rest again drains, except the reverse of a drain node.</li>
-<li><strong>Level controlled</strong>: the <code>meta_categorie</code> of a node maps to a function. The nodes with <code>meta_supply_node</code>, such as the inlets that the feedback stage adds, supply instead. The exceptions are in <code>set_node_functions</code>. This gives no flushing nodes.</li>
+<li><strong>Level controlled</strong>: the <code>meta_categorie</code> of a node maps to a function. The nodes with <code>meta_supply_node</code>, such as the inlets that the feedback stage adds, supply instead. The exceptions are in <code>set_node_functions</code>. Flushing comes from the script of the authority, see <a href="#flushing">Flushing</a>.</li>
 </ul>
+</section>
+<section id="flushing" class="level2">
+<h2 class="anchored" data-anchor-id="flushing">Flushing</h2>
+<p>A flushing demand is a minimum flow at the exit of the flushed area: the Outlet or Pump where the water leaves it, to the sea, the main water system or the next authority. The inlets follow by their level control, so the demand leaves out the evaporation and use within the area, and demands in series do not add up, see <a href="https://github.com/Deltares/Ribasim-NL/issues/1151">#1151</a>. In the level controlled models, the forcing script of an authority lists its demands as <code>FlushingDemand</code>: the key of the exit, the demand in summer and in winter, the category of the verdringingsreeks and the source. <code>add_flushing_demands</code> gives each exit a FlowDemand node, with the <code>demand_priority</code> of its category in <code>DEMAND_PRIORITY</code>, the priorities of the Distributiemodel of the LHM, which the main water system also follows. The exit flushes down to a stop level, so it cannot empty the area when the inlets fall short. Its other control states must not stop draining above it, since a drain that holds the level would also hold back the flushing.</p>
 </section>
 <section id="exceptions" class="level2">
 <h2 class="anchored" data-anchor-id="exceptions">Exceptions</h2>
 <p>Some systems need more than a DiscreteControl node per connector:</p>
 <ul>
-<li>Noorderzijlvest and Wetterskip Fryslân use <code>set_continuous_level_control</code> in places.</li>
-<li>Rijnland uses <code>set_discrete_level_control</code>, with control states <code>stap n</code>.</li>
+<li>Noorderzijlvest uses <code>set_continuous_level_control</code> at Gaarkeuken.</li>
+<li>Rijnland and Wetterskip Fryslân use <code>set_discrete_level_control</code> for their boezems, with control states <code>stap n</code>, on the level of a Basin in the middle of the boezem.</li>
 <li>Aa en Maas, Limburg and Rijnland also add FlowDemand nodes in their own scripts. In Rijnland, Katwijk flushes at least 1.07 m³/s this way.</li>
 <li>The main water system has its own control with DiscreteControl, ContinuousControl and FlowDemand nodes, see <a href="../workflow/main-watersystem.html#control-and-demands">Main water system</a>.</li>
 </ul>
