@@ -186,6 +186,9 @@ forced_coupling = {
         K("WetterskipFryslan", key): K("Noorderzijlvest", "junction:KGM196>iKGM128#4x5")
         for key in ("loc:206469,592738", "loc:206516,592761", "loc:206572,592599", "loc:206437,592726")
     },
+    # de Ossendrechtse Kil loopt via Scheldestromen, langs het Schelde-Rijnkanaal en door de sifons bij Bath, naar de
+    # Westerschelde, niet in het Antwerpse kanaalpand, zie #1037
+    K("BrabantseDelta", "bnd:9"): K("Scheldestromen", "GPG235"),
 }
 
 # Connector nodes whose link with a Rijkswaterstaat Basin starts straight, to be routed over its water, see
@@ -346,7 +349,7 @@ def create_link_geometry(
     Parameters
     ----------
     couple_authority : str
-        Authority to couple with
+        Authority of the Basin to couple with, which a forced coupling can override, see `forced_coupling`
     boundary_node_authority : str
         Authority of the boundary node
     kwargs : dict
@@ -542,10 +545,11 @@ def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.G
         # Remove boundary node from model
         model.remove_node(boundary_node_id, remove_links=True)
 
-        # Add links with geometry
+        # Add links with geometry, routed over the Rijkswaterstaat network only to a Basin of Rijkswaterstaat
+        basin_authority = cast(str, model.node.df.at[couple_with_basin_id, "meta_waterbeheerder"])
         for kwargs in link_table:
             geometry = create_link_geometry(
-                couple_authority, boundary_node_authority, kwargs, network, couple_with_basin_id, straight_node_ids
+                basin_authority, boundary_node_authority, kwargs, network, couple_with_basin_id, straight_node_ids
             )
 
             # Check for cycles: the connector already flows from or into the Basin it would be coupled to
