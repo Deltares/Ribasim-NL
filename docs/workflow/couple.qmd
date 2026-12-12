@@ -73,6 +73,7 @@ Still to do are couplings for `Pump | LevelBoundary . LevelBoundary | Pump` and 
 
 `forced_coupling` lists the exceptions, usually with an issue that explains them.
 For instance, LevelBoundary 1500551 of Delfland couples to Basin 4000298, the Brielse Meer, rather than to the nearest Basin in the Hartelkanaal.
+A link to a Basin of Rijkswaterstaat follows the nearest Rijkswaterstaat waterway, see `get_rws_link`, and other links start straight, also when `forced_coupling` overrides the authority to couple with.
 
 ## The other steps of `koppelen`
 

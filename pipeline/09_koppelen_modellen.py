@@ -349,7 +349,7 @@ def create_link_geometry(
     Parameters
     ----------
     couple_authority : str
-        Authority to couple with
+        Authority of the Basin to couple with, which a forced coupling can override, see `forced_coupling`
     boundary_node_authority : str
         Authority of the boundary node
     kwargs : dict
@@ -545,10 +545,11 @@ def process_boundary_nodes(model: Model, network: Network, basin_areas_df: gpd.G
         # Remove boundary node from model
         model.remove_node(boundary_node_id, remove_links=True)
 
-        # Add links with geometry
+        # Add links with geometry, routed over the Rijkswaterstaat network only to a Basin of Rijkswaterstaat
+        basin_authority = cast(str, model.node.df.at[couple_with_basin_id, "meta_waterbeheerder"])
         for kwargs in link_table:
             geometry = create_link_geometry(
-                couple_authority, boundary_node_authority, kwargs, network, couple_with_basin_id, straight_node_ids
+                basin_authority, boundary_node_authority, kwargs, network, couple_with_basin_id, straight_node_ids
             )
 
             # Check for cycles: the connector already flows from or into the Basin it would be coupled to
