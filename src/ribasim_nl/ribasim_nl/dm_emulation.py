@@ -45,7 +45,7 @@ from ribasim_nl.lhm_comparison import LHM_DIR
 from ribasim_nl.run_model import run
 from ribasim_nl.settings import settings
 
-DM_INPUT_DIR = LHM_DIR / "dm/txtfiles_git"
+DM_INPUT_DIR = LHM_DIR / "dm/dm_update"
 DM_RESULTS_DIR = LHM_DIR / "dm/results"
 DM_POLYGONS = LHM_DIR / "coupling/DMnetwerk_V8_201602.shp"
 MODEL_DIR = settings.ribasim_nl_data_dir / "Rijkswaterstaat/modellen/dm_emulation"
