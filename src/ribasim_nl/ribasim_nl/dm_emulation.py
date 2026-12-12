@@ -102,7 +102,8 @@ RESULT_TABLES = (
     *(name for names in DISTRICT_EXCHANGES.values() for name in names),
 )
 
-# The exchanges of the districts per priority, which is not on the cloud storage: a file of the run directory of DM
+# The exchanges of the districts per priority: a file of the run directory of DM, which is not on the cloud storage
+# and must be copied here by hand
 DISTRICT_EXCHANGES_FILE = DM_RESULTS_DIR / "NwDwExD_DwSim.txt"
 DISTRICT_EXCHANGE = re.compile(
     r'UEX gid "(\d+)" gn "DwCode" nid "(\d+)" uc "([^"]*)" ty "([ed])" tb "(\d{8})[^"]*" te "[^"]*" '
@@ -1325,12 +1326,6 @@ def main() -> None:
     parser.add_argument("--end", default="2019-01-01", help="the day after the simulation, the start of a decade")
     parser.add_argument("--directory", type=Path, help="where the model and comparison are written")
     parser.add_argument("--allocation", action="store_true", help="let Ribasim allocate the demands of DM")
-    parser.add_argument(
-        "--district-exchanges",
-        type=Path,
-        default=DISTRICT_EXCHANGES_FILE,
-        help="NwDwExD_DwSim.txt of the run directory of DM, for --allocation",
-    )
     args = parser.parse_args()
     directory = args.directory or MODEL_DIR / ("allocation" if args.allocation else "routing")
 
@@ -1347,11 +1342,11 @@ def main() -> None:
     river_discharges = read_river_discharges(DM_INPUT_DIR / RIVER_DISCHARGES, dates)
     district_exchanges = None
     if args.allocation:
-        assert args.district_exchanges.exists(), (
-            f"Allocation needs the exchanges of the districts per priority, {args.district_exchanges.name} of the "
-            "run directory of DM, which is not on the cloud storage: pass its path with --district-exchanges"
+        assert DISTRICT_EXCHANGES_FILE.exists(), (
+            f"Allocation needs the exchanges of the districts per priority, {DISTRICT_EXCHANGES_FILE.name} of the "
+            f"run directory of DM, which is not on the cloud storage: copy it to {DISTRICT_EXCHANGES_FILE.parent}"
         )
-        district_exchanges = read_district_exchanges(args.district_exchanges, dates)
+        district_exchanges = read_district_exchanges(DISTRICT_EXCHANGES_FILE, dates)
     endtime = pd.Timestamp(args.end)
     model = build_model(schematization, results, river_discharges, points, dates, endtime, district_exchanges)
     toml_path = directory / "dm_emulation.toml"
