@@ -390,6 +390,27 @@ def test_remove_seasonal_levels(model, bounds):
     assert "meta_peilgebied" not in model.basin.area.df.columns
 
 
+def test_condition_with_one_time(model, tmp_path):
+    """A condition of one row with a time is constant, and gets the times of the year when its node becomes cyclic."""
+    # DiscreteControl 6 listens to Basin 8 with a fixed level, while the level of its inlet follows Basin 3
+    model.basin.add(
+        Node(AAM + 8, Point(5000, 0)),
+        [
+            basin.Profile(level=[-2.0, 1.0], area=[100.0, 100.0]),
+            basin.State(level=[-0.3]),
+            basin.Area(geometry=[square(5000)], meta_streefpeil=[-0.3]),
+        ],
+    )
+    variable = model.discrete_control.variable.df
+    variable.loc[variable["node_id"] == AAM + 6, "listen_node_id"] = AAM + 8
+    model.discrete_control.condition.df["time"] = pd.Timestamp("2020-01-01")
+    apply_seasonal_levels(model, peilgebied(summer=-0.5, winter=-0.7))
+    assert model.node.df.at[AAM + 6, "cyclic_time"]
+    condition = model.discrete_control.condition.df
+    assert condition.groupby(["node_id", "compound_variable_id", "condition_id"]).size().min() > 1
+    model.write(tmp_path / "ribasim.toml")
+
+
 def test_flushing_in_seasons(model, tmp_path):
     """A flushing node in summer, whose control changes with its demand, gets the levels of the seasons too."""
     model.node.df["meta_key"] = model.node.df.index.astype(str)
