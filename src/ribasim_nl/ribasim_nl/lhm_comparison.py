@@ -31,13 +31,18 @@ from ribasim_nl.cloud import CloudStorage
 from ribasim_nl.goodness_of_fit import observed_and_simulated, read_table
 from ribasim_nl.observations import RESULTAATVERGELIJKING
 from ribasim_nl.run_comparison import BASIN_RESULTS, DATABASE, FLOW_RESULTS, fetch, markdown_table
+from ribasim_nl.settings import settings
 from ribasim_nl.webmap_local import resolve_commit
 
-LHM_VERSION = "4.1"
+LHM_VERSION = "4.3"
+LHM_DIR = settings.ribasim_nl_data_dir / "Basisgegevens/LHM/4.3"
+# The locations of the validation of LHM 4.1, with the file name of the series of the LHM of each
 LHM_COUPLING = RESULTAATVERGELIJKING / "Koppeltabel_LHM4_1/Koppeltabel_met_toegevoegde_data_v28_04_2026.gpkg"
 LHM_COUPLING_LAYER = "koppeling_lhm4_1_reeksen"
-LHM_SERIES_DIR = RESULTAATVERGELIJKING / "LHM4_1_reeksen"
+LHM_SERIES_DIR = RESULTAATVERGELIJKING / "LHM4_3_reeksen"
 LHM_SERIES_SUFFIX = "_LHM_reeks.csv"
+# The water balance of Mozart per district and decade, see `scripts/lhm_surface_water_results.py`
+MOZART_DISTRICT_BALANCE = LHM_DIR / "mozart/results/district_balance.parquet"
 
 # The direction of a location that is water supply, which is tested over the summer half year
 SUPPLY = "Aanvoer"
@@ -121,7 +126,8 @@ def compare_lhm(
     discharge. Both models are scored on the decades with a measurement and a value of both. Some series of the LHM
     have the opposite sign of the measurement, mainly for supply; a series of the LHM with a mean of the opposite
     sign is negated, which favours the LHM where its flow is in the wrong direction. Locations of which a measurement
-    series is not that of a linked Observation node are not scored, `missing` names these series.
+    series is not that of a linked Observation node are not scored, `missing` names these series. At a location
+    without a series of the LHM only the model run is scored.
 
     :return: a table by location, with the mean flows [m3/s] over the scored months, and the scores of both models
     """
@@ -153,21 +159,20 @@ def compare_lhm(
         supplies = [direction_ == SUPPLY for _, direction_ in members]
         observed = location_flow([s.observed for s in found], supplies)
         simulated = location_flow([s.simulated for s in found], supplies)
-        decade = pd.concat(
-            {
-                "observed": decade_means(observed),
-                "lhm": read_lhm_series(series_dir / str(csv_name)),
-                "simulated": decade_means(simulated),
-            },
-            axis=1,
-            join="inner",
-        ).dropna()
+        flows = {"observed": decade_means(observed), "simulated": decade_means(simulated)}
+        lhm_path = series_dir / str(csv_name)
+        has_lhm = lhm_path.exists()
+        if has_lhm:
+            flows["lhm"] = read_lhm_series(lhm_path)
+        decade = pd.concat(flows, axis=1, join="inner").dropna()
         if supply:
             month = pd.DatetimeIndex(decade.index).month
             decade = decade[(month >= SUMMER_MONTHS[0]) & (month <= SUMMER_MONTHS[1])]
         if decade.empty:
             continue
-        if decade["lhm"].mean() * decade["observed"].mean() < 0:
+        if not has_lhm:
+            decade["lhm"] = np.nan
+        elif decade["lhm"].mean() * decade["observed"].mean() < 0:
             decade["lhm"] = -decade["lhm"]
         scores_lhm = validation_scores(decade["observed"], decade["lhm"], supply)
         scores = validation_scores(decade["observed"], decade["simulated"], supply)
