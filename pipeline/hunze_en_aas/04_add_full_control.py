@@ -1,6 +1,7 @@
 # %%
 import geopandas as gpd
 from ribasim_nl.control import (
+    FlushingDemand,
     add_controllers_to_supply_areas,
     add_controllers_to_uncontrolled_connector_nodes,
     cap_supply_and_drain_flow_rates,
@@ -287,8 +288,35 @@ flow_control_nodes = [
     n("KDU-W-03360"),
     n("ow:OAF-H-00248"),
 ]
-# user-defined flushing_nodes voor de overige connectoren
-uncontrolled_flushing_nodes = {n("KSL-E-16000"): 1.65}
+# Flushing demands at the exits of flushed areas, see https://github.com/Deltares/Ribasim-NL/issues/1151. Hunze en Aa's
+# asks 1.0 m3/s of net flushing for process water (category 3.1) and 1.5 m3/s for agriculture (4.2), in Tabel 4 of the
+# Toelichting actualisatie watervraagtabellen IJsselmeergebied (2021), without locations. The Distributiemodel (DM)
+# has them at these exits, in links 10451, 1036 and 1044 of its lnks.txt: 1.7 m3/s in summer at Delfzijl, with a
+# higher priority, and 1.0 and 0.5 m3/s all year at Rozema and the Westerwoldsche Aa, together the 1.5 of category 4.2.
+WATERVRAAGTABELLEN = "Toelichting actualisatie watervraagtabellen IJsselmeergebied (2021), Tabel 4"
+FLUSHING = [
+    FlushingDemand(
+        "KSL-E-16000",  # Spuisluis Oude Eemskanaal, Delfzijl
+        summer=1.0,
+        winter=0.0,
+        category="3.1",
+        source=f"{WATERVRAAGTABELLEN}; exit and summer from DM",
+    ),
+    FlushingDemand(
+        "KGM-O-11700",  # Gemaal Rozema
+        summer=1.0,
+        winter=1.0,
+        category="4.2",
+        source=f"{WATERVRAAGTABELLEN}; exit and rate from DM",
+    ),
+    FlushingDemand(
+        "KSL-E-11000",  # Spuisluis Nieuwe Statenzijl
+        summer=0.5,
+        winter=0.5,
+        category="4.2",
+        source=f"{WATERVRAAGTABELLEN}; exit and rate from DM",
+    ),
+]
 
 
 # markeer inlaten
@@ -366,8 +394,7 @@ add_controllers_to_supply_areas(
     largest_part=False,
     exclude_nodes=EXCLUDE_NODES,
     drain_nodes=drain_nodes,
-    # doorspoeling (op uitlaten), in Fiemel/Westerwolde
-    flushing_nodes={n("KSL-E-11000"): 1.0},
+    flushing_nodes=FLUSHING,
     flow_control_nodes=flow_control_nodes,
     supply_nodes=supply_nodes,
     is_supply_node_column=IS_SUPPLY_NODE_COLUMN,
@@ -388,13 +415,16 @@ add_controllers_to_uncontrolled_connector_nodes(
     model=model,
     exclude_nodes=list(EXCLUDE_NODES),
     supply_nodes=supply_nodes,
-    flushing_nodes=uncontrolled_flushing_nodes,
+    flushing_nodes=FLUSHING,
     flow_rate_aanvoer=20.0,
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     flow_rate_afvoer=100.0,
     max_flow_rate_afvoer=outlet_max_flow_rate_afvoer_by_node_id,
     level_threshold_range=LEVEL_THRESHOLD_RANGE,
 )
+
+# every flushing demand has its exit
+assert (model.node.df.loc[model.node_ids(demand.key for demand in FLUSHING), "meta_function"] == "flushing").all()
 
 # %% Junctionfy!
 junctionify(model)

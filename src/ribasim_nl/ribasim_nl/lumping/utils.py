@@ -19,8 +19,9 @@ logger = logging.getLogger(__name__)
 def merge_grouped(left: pd.DataFrame, right: pd.DataFrame, **kwargs: Any) -> pd.DataFrame:
     """Inner merge, with the rows grouped by key, in order of first appearance of the key in `left`.
 
-    This is the row order of an inner merge in pandas < 2.2, with which the input models were made in 2024.
-    Their node and link IDs follow from it. Supports the keys `on`, `left_on` and `left_index`.
+    This is the row order of an inner merge in pandas < 2.2, with which the input models were made in 2024. The edges of
+    a D-HYDRO network are numbered in it, and the split nodes on open water of Noorderzijlvest are named after their edge,
+    so their keys follow from it. Supports the keys `on`, `left_on` and `left_index`.
     """
     assert kwargs.get("how", "inner") == "inner", "only inner merges are grouped by key"
     if kwargs.get("left_index"):
@@ -45,8 +46,9 @@ def merge_grouped(left: pd.DataFrame, right: pd.DataFrame, **kwargs: Any) -> pd.
 def quicksort_order(values: npt.ArrayLike) -> np.ndarray:
     """The order of `values` that `numpy.argsort` gave in numpy < 2 without AVX-512: an unstable introsort.
 
-    The 2024 input models were made with it. The order of equal values, which an unstable sort decides, sets the link
-    IDs of the boundaries. Implemented in Python, so it does not depend on the numpy version or CPU.
+    The 2024 input models were made with it. The order of equal values, which an unstable sort decides, decides which of
+    two structures at one location a split node gets, and the order of the crossings of the level controlled models.
+    Implemented in Python, so it does not depend on the numpy version or CPU.
     """
     array = np.asarray(values, dtype=float)
     # numpy orders NaN last, the comparisons below do not
