@@ -1186,6 +1186,7 @@ stages:
       - data/HollandseDelta/modellen/HollandseDelta_boezemmodel_2024_12_3
       - data/HollandseDelta/verwerkt/Feedback Formulier/feedback_formulier_HollandseDelta.xlsx
       - data/HollandseDelta/aangeleverd/Na_levering/Wateraanvoer
+      - data/HollandseDelta/aangeleverd/Na_levering/DoorspoelingWSHD.gpkg
       - data/HollandseDelta/verwerkt/Parametrisatie_data/HollandseDelta.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg
@@ -1245,6 +1246,7 @@ stages:
       - data/Rivierenland/modellen/Rivierenland_boezemmodel_2024_12_0
       - data/Rivierenland/verwerkt/Feedback Formulier/feedback_formulier_Rivierenland.xlsx
       - data/Rivierenland/aangeleverd/Na_levering/Wateraanvoer
+      - data/Rivierenland/aangeleverd/Na_levering/Doorspoeling.gpkg
       - data/Rivierenland/verwerkt/Parametrisatie_data/Rivierenland.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg
       - data/Basisgegevens/RWS_waterschaps_grenzen/Rijkswaterstaat.gpkg

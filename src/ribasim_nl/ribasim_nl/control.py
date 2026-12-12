@@ -31,7 +31,10 @@ from ribasim_nl.coupling_level_common import (
     THRESHOLD_UPDATE_PROTECTION_COLUMN,
     truthy,
 )
+from ribasim_nl.coupling_level_network import first_non_junction
 from ribasim_nl.downstream import downstream_nodes
+from ribasim_nl.flow_paths import Routes
+from ribasim_nl.keys import KEY_COLUMN
 from ribasim_nl.lumping.gkw_hydamo import FLOW_RATE_COLUMN
 
 LOG = logging.getLogger(__name__)
@@ -1458,8 +1461,8 @@ def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> lis
     A demand at the exit leaves out the evaporation and use within the area, which the model computes itself, and
     demands in series do not add up, see https://github.com/Deltares/Ribasim-NL/issues/1151. Without allocation, the
     demand is the minimum flow rate of the node under any control, which the inlets that hold the level of the area
-    supply. The node flushes down to the stop level, its `min_upstream_level` in the control states that close it, see
-    `off_state_mask`, so it cannot empty the area when the inlets fall short. Ribasim stops the demand with the flow,
+    supply. The node flushes in the control states that close it, see `off_state_mask`, which let through at least the
+    demand, down to the stop level, their `min_upstream_level`, so it cannot empty the area when the inlets fall short. Ribasim stops the demand with the flow,
     so a drain that holds the level at its `min_upstream_level` above the stop level would hold back the flushing too.
     Control in steps on the level of the area, see `set_discrete_level_control`, leaves the level to the inlets. A
     drain on the level of one Basin, which holds it, switches to its closed state when it drains less than the demand,
@@ -1489,9 +1492,12 @@ def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> lis
         open_stop = static_df.loc[rows & ~closed, "min_upstream_level"].astype(float).fillna(-math.inf).max()
         if open_stop > demand.stop_level:
             _hand_over_to_flushing(model, node_id, demand, open_stop)
-        max_flow_rate = static_df.loc[rows, "max_flow_rate"].astype(float).fillna(math.inf)
-        if (max_flow_rate < max(demand.summer, demand.winter)).any():
-            raise ValueError(f"The flushing demand at {demand.key} exceeds its max_flow_rate {max_flow_rate.min()}")
+        largest_demand = max(demand.summer, demand.winter)
+        capacity = static_df.loc[rows, "max_flow_rate"].astype(float).fillna(math.inf).max()
+        if capacity < largest_demand:
+            raise ValueError(f"The flushing demand at {demand.key} exceeds its max_flow_rate {capacity}")
+        # the closed states flush, which a max_flow_rate of 0 would stop
+        static_df.loc[closed, "max_flow_rate"] = static_df.loc[closed, "max_flow_rate"].clip(lower=largest_demand)
         static_df.loc[closed, "min_upstream_level"] = demand.stop_level
         mark_level_update_protected(static_df, rows)
 
@@ -1549,6 +1555,92 @@ def flushing_demand_table(model: Model, flushing_nodes: FlushingNodes) -> pd.Dat
     for summer, winter, priority in table.itertuples(index=False):
         seasonal_flow_demand(summer, winter, priority)
     return table
+
+
+# The depth [m] below the target level of a flushed area at which its flushing stops, by default below the level at
+# which its inlets open: with the summer and winter levels the lower bound, 10 cm below the target level in most
+# peilgebieden, see `ribasim_nl.seasonal_levels`
+FLUSHING_STOP_DEPTH = 0.15
+
+
+def area_flushing_demands(
+    model: Model,
+    areas: gpd.GeoDataFrame,
+    *,
+    id_column: str,
+    volume_column: str,
+    category: str,
+    source: str,
+    stop_depth: float = FLUSHING_STOP_DEPTH,
+) -> list[FlushingDemand]:
+    """The flushing demands of the delivered flushed areas of an authority, at the largest drain where each area leaves.
+
+    An area gives its yearly flushing [mm/year] in `volume_column`. It is flushed in summer, from April to September,
+    as in Mozart, the surface water model of the LHM. Rows with the same `id_column` are one area. A Basin belongs to
+    the area that holds more than half of its area. The exit of an area is the Outlet or Pump with the function
+    `drain` from one of its Basins to a node outside it, with the largest `max_flow_rate`, ties by key. An area without
+    such a drain passes its water on to other areas, in series, so it has no demand of its own, see
+    https://github.com/Deltares/Ribasim-NL/issues/1151. The flushing stops `stop_depth` below the target level of the
+    Basin upstream of the exit.
+
+    :return: the demands, by the ID of their area, for `add_flushing_demands`
+    """
+    area_df = model.basin.area.df
+    assert area_df is not None
+    if not (areas[volume_column].notna() & (areas[volume_column] >= 0)).all():
+        raise ValueError(f"Expected yearly flushing volumes of at least 0 in {volume_column}")
+    assert area_df.crs is not None
+    summer = (SEASONAL_DEMAND_TIME[1] - SEASONAL_DEMAND_TIME[0]).total_seconds()
+    areas = areas.to_crs(crs=area_df.crs)
+    areas = areas.assign(demand=areas.area * areas[volume_column] / 1000 / summer)
+    demand_of = areas.groupby(id_column)["demand"].sum().round(4).to_dict()
+    areas = areas[[id_column, "geometry"]].dissolve(id_column).reset_index()
+
+    basins = area_df[["node_id", "geometry"]].dissolve("node_id")
+    overlap = gpd.overlay(basins.reset_index(), areas, keep_geom_type=True)
+    overlap = overlap[overlap.area / overlap["node_id"].map(basins.area) > 0.5]
+    area_of = dict(zip(overlap["node_id"], overlap[id_column], strict=True))
+
+    # per area its exit: the capacity, key and Basin upstream of its largest drain
+    exits: dict[Any, tuple[float, str, int]] = {}
+    node_df = model.node.df
+    routes = Routes(model)
+    for node_type in ("Outlet", "Pump"):
+        static_df = model.get_component(node_type).static.df
+        if static_df is None:
+            continue
+        capacity = static_df.groupby("node_id")["max_flow_rate"].max().to_dict()
+        drains = node_df.index[(node_df["node_type"] == node_type) & (node_df["meta_function"] == "drain")]
+        for node_id in drains:
+            upstream, _, _ = first_non_junction(routes, node_id, upstream=True)
+            downstream, _, _ = first_non_junction(routes, node_id, upstream=False)
+            if upstream is None or upstream not in area_of or area_of.get(downstream) == area_of[upstream]:
+                continue
+            area = area_of[upstream]
+            exit_ = (float(capacity[node_id]), str(node_df.at[node_id, KEY_COLUMN]), upstream)
+            if area not in exits or (-exit_[0], exit_[1]) < (-exits[area][0], exits[area][1]):
+                exits[area] = exit_
+
+    passed_on = sorted((area for area, demand in demand_of.items() if demand > 0 and area not in exits), key=str)
+    LOG.info(
+        "%d areas, %.2f m3/s in summer, have no drain of their own and are flushed in series: %s",
+        len(passed_on),
+        sum(demand_of[area] for area in passed_on),
+        ", ".join(map(str, passed_on)),
+    )
+    target_level = dict(zip(area_df["node_id"], area_df["meta_streefpeil"], strict=True))
+    return [
+        FlushingDemand(
+            key=key,
+            summer=demand_of[area],
+            winter=0.0,
+            category=category,
+            stop_level=round(float(target_level[upstream]) - stop_depth, 4),
+            source=f"{source}, area {area}",
+        )
+        for area, (_, key, upstream) in sorted(exits.items(), key=lambda item: str(item[0]))
+        if demand_of[area] > 0
+    ]
 
 
 def add_controllers_and_demand_to_flushing_nodes(
