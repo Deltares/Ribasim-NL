@@ -266,6 +266,9 @@ time_level = [
 ]
 time, level = (list(i) for i in zip(*time_level, strict=True))
 
+# The LevelBoundaries with a `kunstwerkcode` belong to that structure, which drains into it rather than into the Basin
+# downstream, see the structures below
+own_boundary_ids: dict[str, int] = {}
 for row in boundary_gdf.fillna({"naam": ""}).itertuples():
     # uitlezen dichtsbijzijnde netwerk-knoop
     node_id = nodes_gdf.distance(row.geometry).idxmin()
@@ -291,6 +294,10 @@ for row in boundary_gdf.fillna({"naam": ""}).itertuples():
         else:
             data = [level_boundary.Static(level=[row.level])]
         table.add(Node(node_id, point, name=name, meta_meetlocatie_code=row.meetlocatie_code), data)
+        if pd.notna(row.kunstwerkcode):
+            code = str(row.kunstwerkcode)
+            assert code not in own_boundary_ids, f"Two LevelBoundaries for {code}"
+            own_boundary_ids[code] = node_id
     elif row.type == "Terminal":
         table = model.terminal
         table.add(Node(node_id, point, name=name))
@@ -382,32 +389,40 @@ for gebied, flow_kwk_df in kwks_df[mask].groupby(by="gebied"):
         # bijhouden basin-connecties
         basin_poly_gdf.loc[us_basin_id, "nodes_to"].append(node_id)
 
-        if ds_basin_id is None:
+        if ds_basin_id is not None:
+            # bijhouden buur-basins, die het kunstwerk scheidt, ook als het op een eigen LevelBoundary loost
+            basin_poly_gdf.loc[ds_basin_id, "neighbor_basins"].append(us_basin_id)
+            basin_poly_gdf.loc[us_basin_id, "neighbor_basins"].append(ds_basin_id)
+
+        if str(row.code) in own_boundary_ids:
+            print("  verbinden naar eigen LevelBoundary")
+            boundary_node_id = own_boundary_ids.pop(str(row.code))
+            ds_basin_id = None
+        elif ds_basin_id is None:
             print("  verbinden naar dichtsbijzijnde LevelBoundary of Terminal")
             dfs = (getattr(model, i).node.df for i in ["level_boundary", "terminal"])
             df = pd.concat(list(dfs))
-            boundary = df.loc[df.distance(point).idxmin()]
-            boundary_node_id = boundary.name
+            boundary_node_id = df.distance(point).idxmin()
+
+        if ds_basin_id is None:
             boundary_node_ids += [boundary_node_id]
             link_geom = network.get_line(node_id, boundary_node_id)
             model.link.add(
                 node_table[node_id],
-                model.get_component(boundary.node_type)[boundary_node_id],
+                model.get_component(model.get_node_type(boundary_node_id))[boundary_node_id],
                 geometry=link_geom,
             )
         else:
             # bijhouden basin-connecties
             basin_poly_gdf.loc[ds_basin_id, "nodes_from"].append(node_id)
 
-            # bijhouden buur-basins
-            basin_poly_gdf.loc[ds_basin_id, "neighbor_basins"].append(us_basin_id)
-            basin_poly_gdf.loc[us_basin_id, "neighbor_basins"].append(ds_basin_id)
-
         kwk_topology[row.code] = {
             "node_id": node_id,
             "upstream": us_basin_id,
             "downstream": ds_basin_id,
         }
+
+assert not own_boundary_ids, f"No structure in the model for the LevelBoundaries of {list(own_boundary_ids)}"
 
 # %% verdeelsleutels toevoegen
 

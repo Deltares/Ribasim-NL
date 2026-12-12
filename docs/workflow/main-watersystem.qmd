@@ -49,6 +49,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 - `4_kunstwerken.py` combines the structures from NIS (Netwerk Informatie Systeem) of Rijkswaterstaat, Baseline, OpenStreetMap, the structures in the primary flood defences, and the abstractions, into a HyDAMO-based format, from which the Ribasim network is derived.
 - `5_model_netwerk.py` combines the results of steps 2 to 4 into a first Ribasim model, `modellen/hws_netwerk/hws.toml`. It includes the distribution keys (verdeelsleutels) of Lobith and Monsin as structures, but no control nodes, and no demands. The Waal at Tiel is a TabulatedRatingCurve with the Q(h) relation of a calculation with LSM, `verwerkt/kunstwerken/QhTielWaal.xlsx`, downstream of the branch to the Amsterdam-Rijnkanaal, with the flow downstream of it.
   Basins that meet without a structure between them are connected by a ManningResistance. So are two Basins with a storm surge barrier between them, NIS soort `Stormvloedkeringen`, since it stands open except during storm surges: at the Ramspol, the Hartelkering and the Hollandsche IJsselkering. Their sheets say so. A ManningResistance cannot border a LevelBoundary, so open water at a LevelBoundary flows through a LinearResistance, with a head of 1 cm at its capacity: between the Westerschelde and the sea, between the Antwerp canal pool and the Schelde-Rijnkanaal in Belgium, and at the Oosterscheldekering, by its sheet. The Brouwerssluis and the Katse Heule, which let the tide in and out, are LinearResistances without control as well, with a resistance from observations. The Haringvlietsluizen keep the structure of their sheet.
+  The model has no tide, so a structure that drains to the sea at low tide drains into a LevelBoundary at mean low water. A LevelBoundary in the layer `boundary` of `verwerkt/model_user_data.gpkg` with a `kunstwerkcode` belongs to that structure, which drains into it rather than into the Basin downstream. The Krammersluizen and the Bergsediepsluis pass their lock losses to the Oosterschelde this way, which stays at 0 m: it exchanges water with the Veerse Meer, the Grevelingen and the Kanaal door Zuid-Beveland.
 
 ## Control and demands
 
@@ -67,6 +68,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 | Level at IJmuiden | Constant −0.4 m |
 | Level of the Antwerp canal pool, the Schelde-Rijnkanaal at the Belgian border | Constant 1.8 m, its target level |
 | Level of the Westerschelde at sea | Constant −1.76 m, mean low water at Vlissingen (slotgemiddelde 2011.0, Deltares, Kenmerkende waarden kustwateren en grote rivieren, 2013, bijlage G): the Bathse spuisluis drains at low tide |
+| Levels of the LevelBoundaries of the Krammersluizen and the Bergsediepsluis | Constant −1.39 and −1.56 m, mean low water at Krammersluizen west and Bergse Diepsluis west, from the same source |
 | Level of the other LevelBoundaries, at the sea | Constant 0 m, without tides |
 | Precipitation and evaporation | LHM, as in the [forcing](forcing.qmd) of the regional models |
 | Wastewater | The [RWZI model](forcing.qmd#sec-rwzi) |
