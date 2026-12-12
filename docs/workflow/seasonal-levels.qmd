@@ -55,6 +55,7 @@ Limburg, Rijn en IJssel, Schieland en de Krimpenerwaard and Vallei en Veluwe hav
 The levels change at once, at the begin of each transition.
 A gradual transition needs Ribasim to support parameters of control states that change over time.
 The DiscreteControl nodes that change over the year have cyclic timeseries over the first year of the model.
+Their conditions that already change over the year, such as the flow rate below the demand of a [flushing](control.qmd#flushing) node in summer, keep their own times.
 The fixed levels and thresholds are kept in the `meta_fixed_` columns, from which `remove_seasonal_levels` restores them.
 The level management of each Basin is in the `meta_` columns of the `Basin / area` table, with the levels as applied to the model.
 
