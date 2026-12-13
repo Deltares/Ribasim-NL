@@ -19,17 +19,32 @@ are imposed, so that the comparison of the flows tests the translation of the ne
 - A desired flow of a link, for flushing, is a Pump that always runs, at the flow that DM realized.
 
 With `--allocation` the model has the demands and priorities of DM instead, and Ribasim allocates the water. The
-comparison is then also of the shortages. The rules of DM are left out, but for those by the flow of a river.
+comparison is then also of the shortages. DM supplies a demand over the supply keys, from the rivers, the discharges
+on the nodes it passes and the storage of level control. What is left it discharges afterwards over the discharge
+keys, and that water supplies no demand further on. Allocation has one flow per link and would supply a demand over
+any of them, so a node is two Basins: one that has its water and its demands, and one for what it discharges. Water
+goes from the first to the second, and not back. What is discharged to a node with level control fills its storage.
 
-- A link is a Pump per direction that a route of DM uses, with the capacity of the link. Allocation sets its flow, and
-  prefers the routes that DM uses first.
+- A route of a supply key is a Pump between the Basins with the demands, and a route of a discharge key one between
+  the Basins of the discharge. Allocation sets their flow, up to the capacity of the link. A route that DM only uses
+  when the others fall short of capacity is there if another route of its key has a capacity, at a higher cost.
+- Allocation also sets what a node discharges, with a Pump between its two Basins. A node with level control and
+  one target level all year, like a weir pool of the Maas, has a weir at that level there instead, a rating curve:
+  its storage below the target level is only for the demands that its supply routes reach, as in DM.
+- A discharge key with fractions for several routes divides the discharge without regard to priorities: it flows to a
+  small Basin with a rating curve per route, in the ratio of the fractions. This also holds for the rules by the flow
+  of a river, like the distribution of the Rhine over its branches, and for the rules by the flow of the node. The
+  links of such a rule of a river have no supply route: below them a Pump lets the flow of the link to the demands.
 - The desired extraction of a district from a node is a UserDemand with the priorities of DM, and so are the fixed
   extractions of a node. What a district extracts for flushing returns to the node that it discharges to. The
   discharges are the drainage of the Basin, as DM realized them.
-- A desired flow of a link is a FlowDemand with its priorities, and so is the flow that a rule by the flow of a river
-  gives a link for discharge, like the distribution of the Rhine over its branches.
-- A node with level control has a LevelDemand with its minimum, critical and target level at their priorities. The
-  other nodes keep their level before all demands.
+- A desired flow of a link is a UserDemand at the node it starts from, that returns all it gets to the node it goes
+  to. If the node it starts from has several supply routes, each has its fraction of the desired flow as a demand
+  too, right after the desired flow itself. On a link of a rule by the flow of a river it is a FlowDemand of the
+  rating curve instead, up to the flow that the rule gives the link.
+- A node with level control has a LevelDemand with its minimum, critical and target level at their priorities. In the
+  input of DM the minimum level has priority 1, the critical levels 5 and 7, and the target level 11: after all
+  extractions and desired flows. The other nodes keep their level before all demands.
 
 See `NOT_TRANSLATED` and `NOT_TRANSLATED_ALLOCATION` for what DM does and these models do not.
 """
@@ -54,7 +69,6 @@ from ribasim.nodes import (
     flow_boundary,
     flow_demand,
     level_demand,
-    linear_resistance,
     pump,
     tabulated_rating_curve,
     user_demand,
@@ -102,8 +116,7 @@ RESULT_TABLES = (
     *(name for names in DISTRICT_EXCHANGES.values() for name in names),
 )
 
-# The exchanges of the districts per priority: a file of the run directory of DM, which is not on the cloud storage
-# and must be copied here by hand
+# The exchanges of the districts per priority: a file of the run directory of DM
 DISTRICT_EXCHANGES_FILE = DM_RESULTS_DIR / "NwDwExD_DwSim.txt"
 DISTRICT_EXCHANGE = re.compile(
     r'UEX gid "(\d+)" gn "DwCode" nid "(\d+)" uc "([^"]*)" ty "([ed])" tb "(\d{8})[^"]*" te "[^"]*" '
@@ -113,9 +126,14 @@ DISTRICT_EXCHANGE = re.compile(
 FLUSHING_USE = "wf_#"
 # The groups of the fixed exchanges in the keys of their UserDemands
 FIXED_GROUPS = {"DIW": "diw", "Schut-/lekverlies": "lock"}
-# The cost of the flow over a link in the allocation, and over one that DM only uses when its other routes fall short
-ROUTE_COST = 50
-ALTERNATIVE_ROUTE_COST = 500
+# The cost of the flow over a route in the allocation: of a discharge key, of a supply key, and of a route that DM
+# only uses when the others fall short. A supply route costs more than any chain of discharge routes, so that water
+# that no demand needs leaves over the discharge keys.
+DISCHARGE_COST = 1
+SUPPLY_COST = 100
+ALTERNATIVE_COST = 1000
+# A supply route that DM gives a smaller fraction of the supply of a node than this is left out with allocation
+MINOR_FRACTION = 0.25
 
 CRS = "EPSG:28992"
 # A capacity from this value on [m3/s] stands for no limit in DM
@@ -131,11 +149,14 @@ DEPTH = 5.0
 FIXED_LEVEL = 0.0
 # The demand priority of the fixed levels: before the priorities of DM
 FIXED_LEVEL_PRIORITY = 1
-# The priority, in terms of DM, of the flows of the rules by the flow of a river. A rule divides what the extractions
-# leave, so it comes after their priorities, 0 to 9, and before the desired flows and levels of the later ones.
-RULE_PRIORITY = 9.5
-# The flow [m3/s] per metre of level of the connector that the flow of a link with a demand passes
-PASSAGE_FLOW = 5000.0
+# The crest of the rating curves that divide the discharge of a node is this far [m] above the highest level of the
+# Basins they flow to, and they pass `LARGE_FLOW` together at this level above their crest [m]
+CREST_HEIGHT = 1.0
+SHARE_RANGE = 4.0
+# The level range [m] over which the weir of a node with level control passes `LARGE_FLOW`
+WEIR_RANGE = 0.2
+# The fixed level [m] of the Basin below such a weir: below the levels of all nodes with level control
+BELOW_WEIR_LEVEL = -20.0
 # The model starts this long before the first day that is compared, if DM has results for it
 SPIN_UP = pd.Timedelta(days=31)
 # Nodes without a polygon are placed this far from their neighbours [m]
@@ -170,18 +191,25 @@ NOT_TRANSLATED = (
 )
 # What DM does and the model with allocation does not
 NOT_TRANSLATED_ALLOCATION = (
-    "Routes: a demand is supplied over any link that a route of DM uses, not only over the supply routes of its "
-    "node, and water that is not needed leaves over the routes with the fewest links. The fractions of the keys "
-    "and their rules by date, by the flow of the node and by chloride concentration are left out.",
-    "Rules by the flow of a river (criterion r): the flow that the rule gives a link for discharge is a demand "
-    "for at least that flow; the limit of the capacity of the supply routes is left out.",
-    "Storage of level control: it supplies any demand with an earlier priority than its level, in the whole "
-    "network, where DM only supplies demands over the supply routes.",
+    "Fractions of supply keys: a demand is supplied over any supply route of its node, where DM gives each its "
+    "fraction; only a desired flow has its fractions as demands. A supply route with a fraction below a quarter is "
+    "left out. The rules of supply keys by the flow of the node, of a river and by chloride concentration are left "
+    "out as well.",
+    "Rules by the flow of a river (criterion r): DM limits the flow of a link to a fraction of the flow of the "
+    "river, at every priority. Here the links of the rule share what arrives at the node in the ratio of these "
+    "fractions, so a link also gets its share of what the storage of the node releases, and a desired flow of such "
+    "a link draws its share and that of the other links.",
+    "Shortages within a priority: allocation first minimizes the total shortage, so water that serves several "
+    "desired flows in a row goes before water that serves one; DM divides by its keys.",
     "The discharges of the districts, the net precipitation and the other discharges: imposed as DM realized them, "
     "so the reduction of discharges is not allocated.",
     "Flushing of districts: what a district extracts for it returns to one node, the one it discharges most to.",
     "Capacities by level of a link and of a district key: the largest capacity of the table holds; the capacity "
     "of a district key is left out.",
+    "Storage of level control: of a node with a target level that changes over the year, like the IJsselmeer, "
+    "the storage above a minimum or critical level also supplies the demands of an earlier priority that its "
+    "discharge reaches, where DM supplies over the supply routes only. A node with one target level has a weir, "
+    "which passes its discharge over a small range of levels above the target level.",
     "The chloride concentrations.",
 )
 
@@ -197,11 +225,15 @@ BINARY_OPERATORS: dict[type[ast.operator], Callable[[float, float], float]] = {
 UNARY_OPERATORS: dict[type[ast.unaryop], Callable[[float], float]] = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
-def download_dm() -> None:
-    """Download the input and the result tables of DM and its polygons from the cloud storage, if they are missing."""
+def download_dm(allocation: bool = False) -> None:
+    """Download the input and the result tables of DM and its polygons from the cloud storage, if they are missing.
+
+    For a model with allocation also the exchanges of the districts per priority.
+    """
     paths = [DM_INPUT_DIR / name for name in INPUT_FILES]
     paths += [DM_RESULTS_DIR / f"{name}.mpx" for name in RESULT_TABLES]
-    missing = [path for path in [*paths, DM_POLYGONS] if not path.exists()]
+    paths += [DM_POLYGONS, *([DISTRICT_EXCHANGES_FILE] if allocation else [])]
+    missing = [path for path in paths if not path.exists()]
     if missing:
         CloudStorage().synchronize(missing)
 
@@ -459,6 +491,17 @@ def target_levels(schematization: Schematization, dates: pd.DatetimeIndex) -> pd
     return levels
 
 
+def weir_nodes(schematization: Schematization) -> set[int]:
+    """The nodes with level control that discharge over a weir in a model with allocation, see `add_weir`.
+
+    Those with the same target level all year. A weir of which the crest changes makes allocation unstable: it counts
+    on a flow over the weir that the new crest does not give. The other nodes discharge what allocation sets.
+    """
+    tables = schematization.level_tables
+    targets = tables[tables["table"] == "dl"].groupby("node_id")["value"].nunique()
+    return set(targets.index[targets == 1].tolist()) & set(schematization.level_control.index.tolist())
+
+
 def read_district_exchanges(path: Path, dates: pd.DatetimeIndex) -> pd.DataFrame:
     """The extractions and discharges of the districts on dates, as DwSim passed them to DM and DM allocated them.
 
@@ -504,9 +547,22 @@ def node_discharges(
     return received.T.groupby(model_nodes(schematization)).sum().T
 
 
+def node_extractions(
+    schematization: Schematization, district_exchanges: pd.DataFrame, dates: pd.DatetimeIndex
+) -> pd.DataFrame:
+    """What the districts and the fixed extractions desire to extract from each node of the model [m3/s] per decade."""
+    nodes = schematization.nodes.index
+    desired = district_exchanges[district_exchanges["kind"] == "e"]
+    per_node = desired.pivot_table(index="date", columns="node_id", values="desired", aggfunc="sum")
+    extracted = per_node.reindex(index=dates, columns=nodes, fill_value=0.0).fillna(0.0)
+    fixed = fixed_exchanges(schematization, dates)
+    extracted += fixed[fixed["kind"] == "e"].groupby("node_id")["flow_rate"].sum().reindex(nodes, fill_value=0.0)
+    return extracted.T.groupby(model_nodes(schematization)).sum().T
+
+
 def flow_priority(priority: float) -> int:
     """The demand priority in Ribasim of an extraction or desired flow with a priority of DM, which starts at 0."""
-    return round(2 * priority + 4)
+    return round(3 * priority + 4)
 
 
 def level_priority(priority: int) -> int:
@@ -514,7 +570,16 @@ def level_priority(priority: int) -> int:
 
     Ribasim does not allow a level and a flow demand with the same priority.
     """
-    return 2 * priority + 3
+    return 3 * priority + 3
+
+
+def supply_priority(priority: float) -> float:
+    """The priority, as one of DM, of the share of a supply route in a demand with a priority of DM.
+
+    It comes after the demand itself and before the levels of the next priority. At the priority of the demand, the
+    water of the demand would count twice in the allocation, which then prefers it over other demands.
+    """
+    return priority + 1 / 3
 
 
 def desired_flows(schematization: Schematization, dates: pd.DatetimeIndex) -> dict[int, dict[float, np.ndarray]]:
@@ -598,6 +663,7 @@ def add_user_demand(
     dates: pd.DatetimeIndex,
     demands: Mapping[float, np.ndarray],
     return_factor: np.ndarray,
+    **meta: Any,
 ) -> None:
     """Add a UserDemand with a demand [m3/s] per date and priority of DM, that returns a part of what it gets."""
     columns = per_priority(demands, dates)
@@ -607,7 +673,7 @@ def add_user_demand(
         demand_priority=columns["demand_priority"],
         return_factor=return_factor.tolist() * len(demands),
     )
-    node = model.user_demand.add(new_node(point, key), [table])
+    node = model.user_demand.add(new_node(point, key, **meta), [table])
     model.link.add(source, node)
     model.link.add(node, sink)
 
@@ -644,7 +710,6 @@ def add_demands(
         return beside(points[node_id], position)
 
     extractions = district_exchanges[district_exchanges["kind"] == "e"]
-    assert extractions["priority"].max() < RULE_PRIORITY, "The rules by the flow of a river come after the extractions"
     returned = district_exchanges[(district_exchanges["kind"] == "d") & (district_exchanges["use"] == FLUSHING_USE)]
     largest = returned.groupby(["district", "node_id"])["desired"].sum().groupby("district").idxmax()
     return_node: dict[int, int] = dict(largest.tolist())
@@ -669,7 +734,6 @@ def add_demands(
 
     fixed = fixed_exchanges(schematization, dates)
     fixed = fixed[(fixed["kind"] == "e") & fixed["node_id"].isin(basins)]
-    assert fixed["priority"].max() < RULE_PRIORITY, "The rules by the flow of a river come after the extractions"
     for node_id, group in sorted(set(zip(fixed["node_id"].tolist(), fixed["group"].tolist(), strict=True))):
         of_group = fixed[(fixed["node_id"] == node_id) & (fixed["group"] == group)]
         flows = of_group.groupby("priority")["flow_rate"].sum()
@@ -681,15 +745,28 @@ def add_demands(
         basin_node = model_node[node_id]
         add_user_demand(model, next_point(node_id), key, basin_node, basin_node, dates, demands, np.zeros(len(dates)))
 
-    # A node without level control keeps its level before all demands, and loses what it has above it. Its
-    # LevelDemand also connects the parts of the network of DM, which allocation needs.
+    # A Basin without level control keeps its level before all demands, and loses what it has above it. Its
+    # LevelDemand also connects the parts of the network of DM, which allocation needs. A Basin with rating curves
+    # that divide a discharge has the level that passes it.
     level_control = schematization.level_control
-    fixed = model.level_demand.add(
-        new_node(Point(points.x.min(), points.y.max()), "level:fixed"),
-        [level_demand.Static(min_level=[FIXED_LEVEL], max_level=[FIXED_LEVEL], demand_priority=[FIXED_LEVEL_PRIORITY])],
+    corner = Point(points.x.min(), points.y.max())
+    fixed, below_weir = (
+        model.level_demand.add(
+            new_node(Point(corner.x + position * OFFSET, corner.y), key),
+            [level_demand.Static(min_level=[level], max_level=[level], demand_priority=[FIXED_LEVEL_PRIORITY])],
+        )
+        for position, (key, level) in enumerate({"level:fixed": FIXED_LEVEL, "level:weir": BELOW_WEIR_LEVEL}.items())
     )
-    for node_id in nodes.index[is_basin & (merged == merged.index).to_numpy() & ~nodes.index.isin(level_control.index)]:
-        model.link.add(fixed, model_node[node_id])
+    assert model.basin.node.df is not None
+    controlled = {f"dm:{node_id}" for node_id in level_control.index}
+    with_weir = weir_nodes(schematization)
+    below_weirs = {f"dm:{node_id}:discharge" for node_id in with_weir}
+    basin_keys = model.basin.node.df["meta_key"]
+    for basin_id, key in zip(basin_keys.index.tolist(), basin_keys.tolist(), strict=True):
+        if key in below_weirs:
+            model.link.add(below_weir, model.basin[basin_id])
+        elif key not in controlled and not key.endswith(":divided"):
+            model.link.add(fixed, model.basin[basin_id])
     tables = schematization.level_tables
     targets = target_levels(schematization, dates)
     for node_id, control in zip(level_control.index.tolist(), level_control.to_dict("records"), strict=True):
@@ -705,8 +782,11 @@ def add_demands(
         table = level_demand.Time(
             time=[date for _ in priorities for date in dates],
             min_level=minimum.ravel().tolist(),
-            # what is above the target level is discharged
-            max_level=np.tile(np.maximum(targets[node_id].to_numpy(), minimum[-1]), len(priorities)).tolist(),
+            # what is above the target level is discharged, by a weir over a range of levels, see `add_weir`
+            max_level=np.tile(
+                np.maximum(targets[node_id].to_numpy(), minimum[-1]) + WEIR_RANGE * (node_id in with_weir),
+                len(priorities),
+            ),
             demand_priority=[level_priority(priority) for priority in priorities for _ in dates],
         )
         node = model.level_demand.add(new_node(beside(points[node_id], -1), f"level:{node_id}"), [table])
@@ -723,46 +803,81 @@ def between(a: Point, b: Point, position: int) -> Point:
     return along(a, b, 0.5 + 0.08 * ((position + 1) // 2) * (-1 if position % 2 else 1))
 
 
-def add_passage(
-    model: ribasim.Model,
-    source: Point,
-    sink: Point,
-    sink_node: NodeData,
-    link_id: int,
-    dates: pd.DatetimeIndex,
-    demands: Mapping[float, np.ndarray],
-) -> NodeData:
-    """Add what measures the flow of a link of DM with a demand, and return the Basin that its Pump flows to.
+def share_curves(
+    rule: pd.DataFrame, n_route: int, dates: pd.DatetimeIndex, flows: np.ndarray | None
+) -> tuple[np.ndarray, np.ndarray]:
+    """The flow [m3/s] of each route of a discharge key by the total flow, as the points of rating curves.
 
-    The flow of the link passes a small Basin and a connector, which has the demand per priority of DM as a
-    FlowDemand: an allocation controlled Pump cannot have one. The connector is a LinearResistance, so that the Basin
-    follows the level of the Basin of the node that the link goes to, or a TabulatedRatingCurve to a Terminal.
+    Returns the total flows of the points, and the flow of each route at them as dates by points by routes. A rule by
+    fractions, or by the flow of a river (`r`, with `flows`), gives each route its share of the fractions, see
+    `fractions`. Of a rule by the flow of the node (`q`) the points are the thresholds of its rows: fractions that step
+    with the flow change between two thresholds, and a route does not lose flow when the total grows.
     """
-    node = new_node(along(source, sink, 0.9), f"link:{link_id}:flushing", route_priority=0)
-    if sink_node.node_type == "Basin":
-        profile, state = model.basin.profile.df, model.basin.state.df
-        assert profile is not None and state is not None
-        bottom = float(profile.loc[profile["node_id"] == sink_node.node_id, "level"].min())
-        level = float(state.loc[state["node_id"] == sink_node.node_id, "level"].iloc[0])
-        curve = model.linear_resistance.add(node, [linear_resistance.Static(resistance=[1 / PASSAGE_FLOW])])
+    criterion = rule["criterion"].iloc[0] if len(rule) else ""
+    if criterion == "q":
+        thresholds = rule.drop_duplicates("row").sort_values("row")
+        totals = [0.0]
+        per_route = [np.zeros(n_route)]
+        for row, threshold in zip(thresholds["row"], thresholds["threshold"], strict=True):
+            total = min(threshold, LARGE_FLOW)
+            if total > totals[-1]:
+                totals.append(total)
+                per_route.append(route_flows(rule, row, n_route, total))
+        curve = np.maximum.accumulate(np.array(per_route), axis=0)
+        return np.array(totals), np.broadcast_to(curve, (len(dates), *curve.shape))
+    share = fractions(rule, n_route, dates, flows)
+    total = share.sum(axis=1, keepdims=True)
+    share = np.divide(share, total, out=np.zeros_like(share), where=total > 0)
+    totals = np.array([0.0, LARGE_FLOW])
+    return totals, share[:, None, :] * totals[None, :, None]
+
+
+def river_limits(
+    rule: pd.DataFrame, n_route: int, dates: pd.DatetimeIndex, flows: np.ndarray, extraction: np.ndarray
+) -> np.ndarray:
+    """The flow [m3/s] that a rule by the flow of a river gives each of its routes, as dates by routes.
+
+    DM limits each route to its fraction of the flow of the river, `flows`. The routes share what is left after the
+    `extraction` that the node itself desires on each date, so that is taken off in proportion.
+    """
+    share = fractions(rule, n_route, dates, flows)
+    total = share.sum(axis=1, keepdims=True)
+    left = np.maximum(total * flows[:, None] - extraction[:, None], 0.0)
+    return np.divide(share, total, out=np.zeros_like(share), where=total > 0) * left
+
+
+def add_share(
+    model: ribasim.Model,
+    point: Point,
+    key: str,
+    link_id: int,
+    sign: int,
+    dates: pd.DatetimeIndex,
+    crest: float,
+    totals: np.ndarray,
+    flow_rates: np.ndarray,
+) -> NodeData:
+    """Add the rating curve of a route of a discharge key: its flow [m3/s], as dates by points, by the total flow.
+
+    The curve starts at the level `crest` [m].
+    """
+    node = new_node(point, key, meta_dm_link=link_id, meta_dm_sign=sign)
+    levels = crest + SHARE_RANGE * totals / LARGE_FLOW
+    # a rating curve needs some flow
+    flow_rates = np.maximum(flow_rates, 1e-6 * totals)
+    if (flow_rates == flow_rates[0]).all():
+        table = tabulated_rating_curve.Static(level=levels.tolist(), flow_rate=flow_rates[0].tolist())
     else:
-        bottom, level = 0.0, 0.1
-        curve = model.tabulated_rating_curve.add(
-            node, [tabulated_rating_curve.Static(level=[0.0, 1.0], flow_rate=[0.0, PASSAGE_FLOW])]
+        table = tabulated_rating_curve.Time(
+            time=np.repeat(dates, len(totals)), level=np.tile(levels, len(dates)), flow_rate=flow_rates.ravel()
         )
-    passage = model.basin.add(
-        new_node(along(source, sink, 0.8), f"link:{link_id}:passage"),
-        [basin.Profile(level=[bottom, level + 2 * DEPTH], area=[MIN_AREA, MIN_AREA]), basin.State(level=[level])],
-    )
-    columns = per_priority(demands, dates)
-    demand = model.flow_demand.add(
-        new_node(beside(along(source, sink, 0.9), 0), f"flushing:{link_id}"),
-        [flow_demand.Time(time=columns["time"], demand=columns["demand"], demand_priority=columns["demand_priority"])],
-    )
-    model.link.add(passage, curve)
-    model.link.add(curve, sink_node)
-    model.link.add(demand, curve)
-    return passage
+    return model.tabulated_rating_curve.add(node, [table])
+
+
+def add_weir(model: ribasim.Model, point: Point, key: str, crest: float) -> NodeData:
+    """Add a rating curve that passes what is above the level `crest` [m], up to `LARGE_FLOW` over `WEIR_RANGE`."""
+    table = tabulated_rating_curve.Static(level=[crest, crest + WEIR_RANGE], flow_rate=[0.0, LARGE_FLOW])
+    return model.tabulated_rating_curve.add(new_node(point, key), [table])
 
 
 def link_ends(links: pd.DataFrame) -> dict[int, tuple[int, int]]:
@@ -888,11 +1003,16 @@ def add_routes(
         model.link.add(node, model_node[sink])
 
 
-def allocated_links(schematization: Schematization, dates: pd.DatetimeIndex) -> pd.DataFrame:
-    """The links of DM that its routes use, per direction, for a model with allocation.
+def allocation_routes(schematization: Schematization, dates: pd.DatetimeIndex) -> pd.DataFrame:
+    """The routes of the keys of DM that a model with allocation has, see `node_routes`, with how each is modelled.
 
-    A row per link and `sign`, 1 along the link and -1 against it, with the nodes that it goes from and to, its
-    largest capacity [m3/s] in the routes, and whether a route uses it that is not only for when others fall short.
+    `role` is `share` for a route of a discharge key that divides the discharge over several routes, `none` for a
+    supply route over the link of such a route of a rule by the flow of a river, and `pump` for the other routes.
+    `used` tells whether DM uses the route before the others fall short, `criterion` is that of the rule of the key
+    and `n_route` the number of routes of the key. Left out are the routes of boundary nodes, within a node of the
+    model and without capacity, and those for when the others fall short if no other route of the key has a limit.
+    Also left out are the supply routes with a fraction below `MINOR_FRACTION`: allocation cannot hold a route to its
+    fraction of the supply, and would supply all of it over such a route when that leaves more water elsewhere.
     """
     nodes = schematization.nodes
     merged = model_nodes(schematization)
@@ -900,73 +1020,200 @@ def allocated_links(schematization: Schematization, dates: pd.DatetimeIndex) -> 
     rules = route_rules(schematization)
     no_rule = schematization.rules.iloc[:0]
     routes["used"] = False
+    routes["minor"] = False
+    routes["criterion"] = ""
+    routes["n_route"] = 0
     for (owner, kind), of_owner in routes.groupby(["owner", "kind"]):
         of_owner = of_owner.sort_values("route")
         rule = rules.get((owner, kind), no_rule)
         criterion = rule["criterion"].iloc[0] if len(rule) else ""
-        # a rule by flow fills up its routes, and the fractions of a rule by the flow of a river are not needed here
+        # a rule by flow fills up its routes, and a rule by the flow of a river has fractions for all its routes
         used = np.ones(len(of_owner), dtype=bool)
         if criterion not in ("q", "r"):
-            used = fractions(rule, len(of_owner), dates, None).max(axis=0) > 0
+            largest = fractions(rule, len(of_owner), dates, None).max(axis=0)
+            used = largest > 0
+            routes.loc[of_owner.index, "minor"] = (kind == "e") & used & (largest < MINOR_FRACTION)
         routes.loc[of_owner.index, "used"] = used
+        routes.loc[of_owner.index, "criterion"] = criterion
+        routes.loc[of_owner.index, "n_route"] = len(of_owner)
     is_boundary = (nodes["type"] == "boundary").reindex(routes["owner"]).to_numpy()
     same_node = merged[routes["source"]].to_numpy() == merged[routes["target"]].to_numpy()
-    routes = routes[~is_boundary & ~same_node & (routes["capacity"] > 0)]
-    grouped = routes.groupby(["link_id", "sign"])
-    return grouped.agg(
-        source=("source", "first"), target=("target", "first"), capacity=("capacity", "max"), used=("used", "any")
-    )
+    routes = routes[~is_boundary & ~same_node & (routes["capacity"] > 0) & ~routes["minor"]]
+    # DM turns to its other routes when one falls short of capacity, not when it falls short of water
+    limited = routes[routes["used"] & (routes["capacity"] < UNLIMITED)]
+    has_limit = set(zip(limited["owner"].tolist(), limited["kind"].tolist(), strict=True))
+    of_key = zip(routes["owner"].tolist(), routes["kind"].tolist(), strict=True)
+    routes = routes[routes["used"] | np.array([key in has_limit for key in of_key], dtype=bool)]
+
+    discharged = routes[(routes["kind"] == "d") & routes["used"]]
+    n_used = discharged.groupby("owner").size()
+    divides = (routes["kind"] == "d") & routes["used"] & routes["owner"].isin(n_used.index[n_used > 1])
+    of_river = routes[divides & (routes["criterion"] == "r")]
+    river_links = set(zip(of_river["link_id"].tolist(), of_river["sign"].tolist(), strict=True))
+    of_link = zip(routes["link_id"].tolist(), routes["sign"].tolist(), strict=True)
+    ruled = (routes["kind"] == "e") & np.array([link in river_links for link in of_link], dtype=bool)
+    return routes.assign(role=np.select([divides, ruled], ["share", "none"], "pump"))
 
 
-def add_allocated_links(
+def add_discharge_basins(
     model: ribasim.Model,
     schematization: Schematization,
-    river_discharges: pd.DataFrame,
     model_node: dict[int, NodeData],
     points: gpd.GeoSeries,
     dates: pd.DatetimeIndex,
-) -> None:
-    """Add the links of DM as Pumps of which allocation sets the flow, with the demands that DM has for links.
+) -> dict[int, NodeData]:
+    """Add the Basin of what each node of DM discharges, with the Pump that lets the water of the node to it.
 
-    A link has a Pump per direction that a route of DM uses. Its desired flows are demands at their priority, and the
-    flow that a rule by the flow of a river gives it for discharge is a demand at `RULE_PRIORITY`.
+    Allocation sets the flow of the Pump. A node of `weir_nodes` has a weir at its target level instead, see
+    `add_weir`: its storage is not for the demands that the discharge reaches. Returns the node of the model that each
+    node of DM discharges from: this Basin, or the Terminal of a boundary.
     """
-    nodes, links = schematization.nodes, schematization.links
+    nodes = schematization.nodes
     merged = model_nodes(schematization)
-    of_links = allocated_links(schematization, dates)
-    demands = desired_flows(schematization, dates)
-    # the rule of a supply key limits the flow, which is not a demand
-    shares = river_shares(node_routes(schematization), route_rules(schematization), river_discharges, dates, ("d",))
-    for (link_id, sign), flow in shares.items():
-        if sign == 1 and (link_id, sign) in of_links.index:
-            demands.setdefault(link_id, {})[RULE_PRIORITY] = flow
-    passages: dict[int, NodeData] = {}
-    added: dict[tuple[int, int], list] = {}
-    for link_id, (source, sink) in sorted(link_ends(links).items()):
-        if link_id not in demands or merged[source] == merged[sink] or nodes.at[merged[source], "type"] == "boundary":
+    targets = target_levels(schematization, dates)
+    assert (schematization.level_control["min_level"] > BELOW_WEIR_LEVEL + DEPTH).all(), "A weir is drowned"
+    with_weir = weir_nodes(schematization)
+    discharge: dict[int, NodeData] = {}
+    for node_id in merged.index[merged == merged.index].tolist():
+        if nodes.at[node_id, "type"] == "boundary":
+            discharge[node_id] = model_node[node_id]
             continue
-        passages[link_id] = add_passage(
-            model, points[source], points[sink], model_node[sink], link_id, dates, demands[link_id]
+        point = Point(points[node_id].x + OFFSET / 4, points[node_id].y - OFFSET / 4)
+        has_weir = node_id in with_weir
+        # a weir flows freely
+        level = BELOW_WEIR_LEVEL if has_weir else FIXED_LEVEL
+        discharge[node_id] = model.basin.add(
+            new_node(point, f"dm:{node_id}:discharge"),
+            [
+                basin.Profile(level=[level - DEPTH, level + DEPTH], area=[MIN_AREA, MIN_AREA]),
+                basin.State(level=[level]),
+            ],
         )
-        if (link_id, 1) not in of_links.index:
-            # DM supplies a desired flow over its link, also if that is not a route
-            added[link_id, 1] = [source, sink, links.at[link_id, "capacity_down"], True]
-    if added:
-        index = pd.MultiIndex.from_tuples(list(added), names=of_links.index.names)
-        of_links = pd.concat([of_links, pd.DataFrame(list(added.values()), index=index, columns=of_links.columns)])
-    of_links = of_links.sort_index(kind="stable")
-    for (link_id, sign), link in zip(of_links.index.tolist(), of_links.to_dict("records"), strict=True):
+        key = f"node:{node_id}:release"
+        place = along(points[node_id], point, 0.5)
+        if has_weir:
+            release = add_weir(model, place, key, float(targets[node_id].iloc[0]))
+        else:
+            release = add_allocated_pump(model, place, key, 0, 0, LARGE_FLOW, DISCHARGE_COST)
+        model.link.add(model_node[node_id], release)
+        model.link.add(release, discharge[node_id])
+    for node_id in merged.index[merged != merged.index].tolist():
+        discharge[node_id] = discharge[merged[node_id]]
+    return discharge
+
+
+def add_allocated_routes(
+    model: ribasim.Model,
+    schematization: Schematization,
+    river_discharges: pd.DataFrame,
+    extractions: pd.DataFrame,
+    model_node: dict[int, NodeData],
+    discharge: dict[int, NodeData],
+    points: gpd.GeoSeries,
+    dates: pd.DatetimeIndex,
+) -> dict[tuple[int, int], tuple[NodeData, np.ndarray]]:
+    """Add the routes of the keys of DM for a model with allocation, see `allocation_routes`.
+
+    A supply route is a Pump between the Basins of the nodes, a discharge route one between the Basins of what they
+    discharge; allocation sets their flow. The discharge of a key that divides it flows to a Basin with a rating curve
+    per route, see `share_curves`. Returns the rating curves of the rules by the flow of a river with the flow [m3/s]
+    that the rule gives them on each date, see `river_limits` with the `extractions` of `node_extractions`, by link
+    and direction.
+    """
+    nodes, level_control = schematization.nodes, schematization.level_control
+    merged = model_nodes(schematization)
+    # what is discharged to a node with level control fills its storage
+    receiving = {
+        node_id: model_node[node_id] if merged[node_id] in level_control.index else discharge[node_id]
+        for node_id in merged.index.tolist()
+    }
+    routes = allocation_routes(schematization, dates)
+    rules = route_rules(schematization)
+    no_rule = schematization.rules.iloc[:0]
+
+    pumps = routes[routes["role"] == "pump"].groupby(["kind", "link_id", "sign"])
+    pumps = pumps.agg(
+        source=("source", "first"), target=("target", "first"), capacity=("capacity", "max"), used=("used", "any")
+    )
+    pumps = pumps.sort_index(kind="stable")
+    for (kind, link_id, sign), route in zip(pumps.index.tolist(), pumps.to_dict("records"), strict=True):
+        layer, name, cost = (
+            (discharge, "discharge", DISCHARGE_COST) if kind == "d" else (model_node, "supply", SUPPLY_COST)
+        )
         node = add_allocated_pump(
             model,
-            between(points[link["source"]], points[link["target"]], int(sign == -1)),
-            f"link:{link_id}:{'down' if sign == 1 else 'up'}",
+            between(points[route["source"]], points[route["target"]], 2 * int(kind == "e") + int(sign == -1)),
+            f"link:{link_id}:{name}:{'down' if sign == 1 else 'up'}",
             link_id,
             sign,
-            LARGE_FLOW if link["capacity"] >= UNLIMITED else link["capacity"],
-            ROUTE_COST if link["used"] else ALTERNATIVE_ROUTE_COST,
+            LARGE_FLOW if route["capacity"] >= UNLIMITED else route["capacity"],
+            cost if route["used"] else ALTERNATIVE_COST,
         )
-        model.link.add(model_node[link["source"]], node)
-        model.link.add(node, passages[link_id] if sign == 1 and link_id in passages else model_node[link["target"]])
+        model.link.add(layer[route["source"]], node)
+        model.link.add(node, receiving[route["target"]] if kind == "d" else model_node[route["target"]])
+
+    of_rivers: dict[tuple[int, int], tuple[NodeData, np.ndarray]] = {}
+    ruled = routes[routes["role"] == "none"]
+    # the links of a rule by the flow of a river that are a supply route as well
+    supplying = set(zip(ruled["link_id"].tolist(), ruled["sign"].tolist(), strict=True))
+    shares = routes[routes["role"] == "share"]
+    for owner in sorted(set(shares["owner"].tolist())):
+        of_owner = shares[shares["owner"] == owner].sort_values("route")
+        rule = rules.get((owner, "d"), no_rule)
+        of_river = of_owner["criterion"].iloc[0] == "r"
+        flows = river_discharges[rule["reference_node"].iloc[0]].to_numpy() if of_river else None
+        n_route = int(of_owner["n_route"].iloc[0])
+        totals, curves = share_curves(rule, n_route, dates, flows)
+        if flows is not None:
+            limits = river_limits(rule, n_route, dates, flows, extractions[merged[owner]].to_numpy())
+        point = Point(points[owner].x + OFFSET / 4, points[owner].y - OFFSET / 2)
+        # the curves flow freely: their crest is above the levels of the Basins they flow to
+        controlled = merged[of_owner["target"]]
+        controlled = controlled[controlled.isin(level_control.index)]
+        crest = max([FIXED_LEVEL, *level_control.loc[controlled, "max_level"].tolist()]) + CREST_HEIGHT
+        levels = [crest - 1.0, crest + 2 * SHARE_RANGE]
+        divided = model.basin.add(
+            new_node(point, f"node:{owner}:divided"),
+            [basin.Profile(level=levels, area=[MIN_AREA, MIN_AREA]), basin.State(level=[crest])],
+        )
+        key = f"node:{owner}:divide"
+        node = add_allocated_pump(model, along(points[owner], point, 0.8), key, 0, 0, LARGE_FLOW, DISCHARGE_COST)
+        model.link.add(discharge[owner], node)
+        model.link.add(node, divided)
+        for route in of_owner.to_dict("records"):
+            link_id, sign = route["link_id"], route["sign"]
+            share = add_share(
+                model,
+                along(point, points[route["target"]], 0.3),
+                f"link:{link_id}:share",
+                link_id,
+                sign,
+                dates,
+                crest,
+                totals,
+                curves[:, :, route["route"]],
+            )
+            model.link.add(divided, share)
+            target = route["target"]
+            if of_river:
+                of_rivers[link_id, sign] = share, limits[:, route["route"]]
+            if (link_id, sign) not in supplying or receiving[target] is model_node[target]:
+                model.link.add(share, receiving[target])
+                continue
+            # the flow of the link supplies the demands below it, and the rest is discharge
+            below = model.basin.add(
+                new_node(along(point, points[target], 0.6), f"link:{link_id}:below"),
+                [
+                    basin.Profile(level=[FIXED_LEVEL - DEPTH, FIXED_LEVEL + DEPTH], area=[MIN_AREA, MIN_AREA]),
+                    basin.State(level=[FIXED_LEVEL]),
+                ],
+            )
+            model.link.add(share, below)
+            for name, sink in (("take", model_node[target]), ("pass", receiving[target])):
+                place = along(point, points[target], 0.8 if name == "take" else 0.7)
+                pump_node = add_allocated_pump(model, place, f"link:{link_id}:{name}", 0, 0, LARGE_FLOW, DISCHARGE_COST)
+                model.link.add(below, pump_node)
+                model.link.add(pump_node, sink)
 
     # a river without a discharge route loses the water that is not extracted from it
     discharging = set(schematization.keys.loc[schematization.keys["kind"] == "d", "owner"])
@@ -974,9 +1221,97 @@ def add_allocated_links(
         if node_id not in discharging:
             point = Point(points[node_id].x + OFFSET / 2, points[node_id].y)
             spill = model.terminal.add(new_node(Point(point.x + OFFSET / 2, point.y), f"spill:{node_id}"))
-            node = add_allocated_pump(model, point, f"spill:{node_id}:pump", 0, 0, LARGE_FLOW, ROUTE_COST)
-            model.link.add(model_node[node_id], node)
+            node = add_allocated_pump(model, point, f"spill:{node_id}:pump", 0, 0, LARGE_FLOW, DISCHARGE_COST)
+            model.link.add(discharge[node_id], node)
             model.link.add(node, spill)
+    return of_rivers
+
+
+def supply_shares(
+    schematization: Schematization, demands: Mapping[int, Mapping[float, np.ndarray]], dates: pd.DatetimeIndex
+) -> dict[tuple[int, int], dict[float, np.ndarray]]:
+    """The part of the desired flows [m3/s] that DM supplies over a supply route, by link, direction and priority.
+
+    For the desired flows of the links that start from a node with a supply key with fractions for several routes:
+    each of these routes supplies its fraction, on the dates in `dates`.
+    """
+    merged = model_nodes(schematization)
+    routes = node_routes(schematization)
+    rules = route_rules(schematization)
+    ends = link_ends(schematization.links)
+    shares: dict[tuple[int, int], dict[float, np.ndarray]] = {}
+    for link_id in sorted(demands):
+        owner = ends[link_id][0]
+        of_owner = routes[(routes["owner"] == owner) & (routes["kind"] == "e")].sort_values("route")
+        rule = rules.get((owner, "e"))
+        if rule is None or rule.empty or rule["criterion"].iloc[0] != "t":
+            continue
+        share = fractions(rule, len(of_owner), dates, None)
+        if ((share > 0).sum(axis=1) < 2).all():
+            continue
+        for route, record in enumerate(of_owner.to_dict("records")):
+            if share[:, route].max() > 0 and merged[record["source"]] != merged[record["target"]]:
+                of_route = shares.setdefault((record["link_id"], record["sign"]), {})
+                for priority, flow in demands[link_id].items():
+                    of_route[priority] = of_route.get(priority, 0.0) + share[:, route] * flow
+    return shares
+
+
+def add_desired_flows(
+    model: ribasim.Model,
+    schematization: Schematization,
+    model_node: dict[int, NodeData],
+    share_nodes: dict[tuple[int, int], tuple[NodeData, np.ndarray]],
+    points: gpd.GeoSeries,
+    dates: pd.DatetimeIndex,
+) -> None:
+    """Add the desired flows of the links of DM as demands with their priorities.
+
+    DM asks the desired flow of the node that the link starts from, and the node it goes to has it as its water: a
+    UserDemand that returns all it gets. Where the first node has several supply routes with a fraction, each gets its
+    fraction of the desired flow as a demand as well. On a link of a rule by the flow of a river the desired flow is a
+    FlowDemand of the rating curve of the link, up to the flow that the curve passes, see `add_allocated_routes`.
+    """
+    nodes, links = schematization.nodes, schematization.links
+    merged = model_nodes(schematization)
+    ends = link_ends(links)
+    demands = desired_flows(schematization, dates)
+    for link_id in sorted(demands):
+        source, sink = ends[link_id]
+        if merged[source] == merged[sink] or nodes.at[merged[source], "type"] == "boundary":
+            del demands[link_id]
+    all_returned = np.ones(len(dates))
+    for link_id in sorted(demands):
+        source, sink = ends[link_id]
+        point = along(points[source], points[sink], 0.4)
+        if (link_id, 1) in share_nodes:
+            # DM limits a desired flow to the capacity that the rule gives the link
+            share, limit = share_nodes[link_id, 1]
+            reached = np.zeros(len(dates))
+            limited: dict[float, np.ndarray] = {}
+            for priority in sorted(demands[link_id]):
+                desired = np.minimum(reached + demands[link_id][priority], limit)
+                limited[priority] = np.maximum(desired - reached, 0.0)
+                reached = reached + limited[priority]
+            columns = per_priority(limited, dates)
+            table = flow_demand.Time(
+                time=columns["time"], demand=columns["demand"], demand_priority=columns["demand_priority"]
+            )
+            node = model.flow_demand.add(new_node(point, f"flushing:{link_id}"), [table])
+            model.link.add(node, share)
+        else:
+            add_user_demand(
+                model, point, f"flushing:{link_id}", model_node[source], model_node[sink], dates, demands[link_id],
+                all_returned, meta_dm_link=link_id, meta_dm_sign=1,
+            )  # fmt: skip
+    for (link_id, sign), of_route in sorted(supply_shares(schematization, demands, dates).items()):
+        source, sink = ends[link_id] if sign == 1 else ends[link_id][::-1]
+        add_user_demand(
+            model, along(points[source], points[sink], 0.6), f"supply:{link_id}:{'down' if sign == 1 else 'up'}",
+            model_node[source], model_node[sink], dates,
+            {supply_priority(priority): flow for priority, flow in of_route.items()},
+            all_returned, meta_dm_link=link_id, meta_dm_sign=sign,
+        )  # fmt: skip
 
 
 def build_model(
@@ -1043,7 +1378,12 @@ def build_model(
     if district_exchanges is None:
         add_routes(model, schematization, results, river_discharges, model_node, points, dates)
     else:
-        add_allocated_links(model, schematization, river_discharges, model_node, points, dates)
+        discharge = add_discharge_basins(model, schematization, model_node, points, dates)
+        extractions = node_extractions(schematization, district_exchanges, dates)
+        shares = add_allocated_routes(
+            model, schematization, river_discharges, extractions, model_node, discharge, points, dates
+        )
+        add_desired_flows(model, schematization, model_node, shares, points, dates)
         add_demands(model, schematization, district_exchanges, model_node, points, dates)
     return model
 
@@ -1055,9 +1395,12 @@ def decade_of(times: pd.DatetimeIndex) -> pd.DatetimeIndex:
 
 
 def simulated_link_flows(model: ribasim.Model, results_dir: Path) -> pd.DataFrame:
-    """The simulated flow [m3/s] per decade of each link of DM: the sum of the flows of its Pumps, by their direction."""
-    pumps = model.node.df[model.node.df["node_type"] == "Pump"]
-    pumps = pumps[pumps["meta_dm_sign"] != 0]
+    """The simulated flow [m3/s] per decade of each link of DM: the sum of the flows of its nodes, by their direction.
+
+    The nodes of a link are its Pumps, and with allocation also its rating curve and the UserDemands of its desired
+    flow; all have one flow link out.
+    """
+    pumps = model.node.df[model.node.df["meta_dm_sign"].fillna(0) != 0]
     link = model.link.df
     outflow_link = pd.Series(link.index, index=link["from_node_id"])[pumps.index]
     with xr.open_dataset(results_dir / "flow.nc") as dataset:
@@ -1101,12 +1444,11 @@ def demand_results(model: ribasim.Model, results_dir: Path) -> dict[str, pd.Data
     """The demands of flow in a run with allocation [m3/s] per decade, summed over the priorities.
 
     The `demand`, the part of it that is `unallocated`, and the `shortage`: the part that did not flow. Each with a
-    column per UserDemand and per node with a FlowDemand, by its key. A flow above the demand is not a shortage.
+    column per UserDemand and per node with a FlowDemand, by its key. A flow above the demand is not a shortage. The
+    fractions of desired flows over supply routes are left out, since they are part of those desired flows.
     """
     node, link = model.node.df, model.link.df
     with xr.open_dataset(results_dir / "allocation.nc") as dataset:
-        # the rules by the flow of a river are not demands of DM
-        dataset = dataset.sel(demand_priority=dataset["demand_priority"] != flow_priority(RULE_PRIORITY))
         is_flow = dataset["node_type"].to_numpy() != "Basin"
         demand, allocated = (
             pd.DataFrame(dataset[name].sum("demand_priority").transpose("time", "node_id").to_pandas()).loc[:, is_flow]
@@ -1123,10 +1465,12 @@ def demand_results(model: ribasim.Model, results_dir: Path) -> dict[str, pd.Data
         "shortage": (demand - realized).clip(lower=0.0),
     }
     decades = decade_of(pd.DatetimeIndex(demand.index))
-    keys = node.loc[demand.columns, "meta_key"].to_numpy()
+    keys = node.loc[demand.columns, "meta_key"]
+    is_demand = ~keys.str.startswith("supply:").to_numpy()
     per_decade: dict[str, pd.DataFrame] = {}
     for name, table in tables.items():
-        per_decade[name] = pd.DataFrame(table.set_axis(keys, axis=1).groupby(decades).mean())
+        table = table.loc[:, is_demand].set_axis(keys.to_numpy()[is_demand], axis=1)
+        per_decade[name] = pd.DataFrame(table.groupby(decades).mean())
     return per_decade
 
 
@@ -1146,9 +1490,12 @@ def compare_shortages(
     """
     demand = simulated["demand"]
     dates = demand.index
-    # the kind and ID in the key of a node, like `district:502:1125`, `fixed:diw:6001` and `link:6011:flushing`
+    # the kind and ID in the key of a node, like `district:502:1125`, `fixed:diw:6001`, `flushing:6011` and, of a
+    # rating curve with a desired flow, `link:6075:share`
     parts = [key.split(":") for key in demand.columns]
-    kinds = [{"district": "district", "link": "flushing"}.get(part[0], part[1]) for part in parts]
+    kinds = [
+        {"district": "district", "flushing": "flushing", "link": "flushing"}.get(part[0], part[1]) for part in parts
+    ]
     ids = [int(part[2] if part[0] == "fixed" else part[1]) for part in parts]
     tables = []
     for name, table in simulated.items():
@@ -1198,7 +1545,7 @@ def compare_levels(model: ribasim.Model, results_dir: Path, dm: pd.DataFrame, st
     with xr.open_dataset(results_dir / "basin.nc") as dataset:
         level = pd.DataFrame(dataset["level"].transpose("time", "node_id").to_pandas())
     keys = model.node.df.loc[level.columns, "meta_key"]
-    level = level.loc[:, keys.str.startswith("dm:").to_numpy()]
+    level = level.loc[:, keys.str.fullmatch(r"dm:\d+").to_numpy()]
     level.columns = keys[level.columns].str.removeprefix("dm:").astype(int).to_numpy()
     level = level.groupby(decade_of(pd.DatetimeIndex(level.index))).mean()
     level = level.loc[level.index >= start, level.columns.isin(dm.columns)]
@@ -1329,7 +1676,7 @@ def main() -> None:
     args = parser.parse_args()
     directory = args.directory or MODEL_DIR / ("allocation" if args.allocation else "routing")
 
-    download_dm()
+    download_dm(args.allocation)
     schematization = read_schematization(DM_INPUT_DIR)
     results = read_results(DM_RESULTS_DIR)
     decades = results[LINK_FLOW].index
@@ -1342,10 +1689,6 @@ def main() -> None:
     river_discharges = read_river_discharges(DM_INPUT_DIR / RIVER_DISCHARGES, dates)
     district_exchanges = None
     if args.allocation:
-        assert DISTRICT_EXCHANGES_FILE.exists(), (
-            f"Allocation needs the exchanges of the districts per priority, {DISTRICT_EXCHANGES_FILE.name} of the "
-            f"run directory of DM, which is not on the cloud storage: copy it to {DISTRICT_EXCHANGES_FILE.parent}"
-        )
         district_exchanges = read_district_exchanges(DISTRICT_EXCHANGES_FILE, dates)
     endtime = pd.Timestamp(args.end)
     model = build_model(schematization, results, river_discharges, points, dates, endtime, district_exchanges)

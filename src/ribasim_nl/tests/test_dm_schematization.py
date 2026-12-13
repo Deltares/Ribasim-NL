@@ -58,7 +58,7 @@ DSF idd "6058"   tb "19760501.000000" ds "start groeiseizoen" pri 8 q 2.5 dsf
 DSF idd "6058"   tb "19760901.000000" pri 8 q 0. dsf
 link
 // LINK id 6059 nm "not used" nu 6041 cu v 0. nd 206 cd v 1. link
-LINK id 6060 nm "Zee" nu 6041 cu f "0.5*Ql" nd 206 cd v 10. link
+LINK id 6060 nm "Zee" nu 6041 cu f "0.5*Ql" nd 206 cd v 10. link DSF idd 6060 tb "19760101" pri 7 q 23. dsf
 """
 
 DISTRICTS = """
@@ -142,7 +142,13 @@ def test_read_links(directory: Path):
     assert desired_flows[["link_id", "start", "priority", "flow_rate"]].to_numpy().tolist() == [
         [6058, "19760501", 8, 2.5],
         [6058, "19760901", 8, 0.0],
+        # a desired flow after the record of its link
+        [6060, "19760101", 7, 23.0],
     ]
+    text = (directory / "lnks.txt").read_text(encoding="latin-1")
+    (directory / "lnks.txt").write_text(text + 'DSF idd 999 tb "19760101" pri 7 q 1. dsf', encoding="latin-1")
+    with pytest.raises(AssertionError, match="unknown links"):
+        read_links(directory / "lnks.txt")
 
 
 def test_read_districts(directory: Path):

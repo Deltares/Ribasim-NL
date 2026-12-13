@@ -280,8 +280,10 @@ def read_links(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     Links are indexed by `link_id`, from their upstream to their downstream node, with the capacity [m3/s] towards the
     downstream node and towards the upstream node; of a capacity by level the largest, and NaN for a formula. The
     desired flows [m3/s] of a link are towards the downstream node, from a date on, with the priority of their demand.
+    A desired flow is a record inside its link, or one after it that names the link.
     """
-    records = [record for record in read_records(path) if record.name == "LINK"]
+    all_records = read_records(path)
+    records = [record for record in all_records if record.name == "LINK"]
     links = pd.DataFrame(
         [
             {
@@ -302,18 +304,20 @@ def read_links(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         for key in CAPACITY_KEYS
         for level, value in record.tables.get(key, [])
     ]
+    inside = [(record.integer("id"), child) for record in records for child in record.children if child.name == "DSF"]
+    outside = [(record.integer("idd"), record) for record in all_records if record.name == "DSF"]
     flows = [
         {
-            "link_id": record.integer("id"),
-            "start": child.text("tb")[:8],
-            "priority": child.integer("pri"),
-            "flow_rate": child.number("q"),
-            "description": child.text("ds"),
+            "link_id": link_id,
+            "start": record.text("tb")[:8],
+            "priority": record.integer("pri"),
+            "flow_rate": record.number("q"),
+            "description": record.text("ds"),
         }
-        for record in records
-        for child in record.children
-        if child.name == "DSF"
+        for link_id, record in [*inside, *outside]
     ]
+    unknown = sorted({link_id for link_id, _ in outside} - set(links.index))
+    assert not unknown, f"Desired flows in {path} of unknown links {unknown}"
     link_tables = pd.DataFrame(tables, columns=["link_id", "direction", "level", "capacity"])
     desired_flows = pd.DataFrame(flows, columns=["link_id", "start", "priority", "flow_rate", "description"])
     return links, link_tables, desired_flows

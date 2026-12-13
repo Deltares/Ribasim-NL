@@ -1,15 +1,22 @@
 """Tests of the emulation of DM in Ribasim, on small tables like those of `ribasim_nl.dm_schematization`."""
 
+from pathlib import Path
+
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+import ribasim
 from ribasim_nl.dm_emulation import (
+    BELOW_WEIR_LEVEL,
     FIXED_LEVEL_PRIORITY,
     FIXED_SHORTAGES,
     FLUSHING,
     LARGE_FLOW,
-    RULE_PRIORITY,
-    allocated_links,
+    NODE_EXCHANGES,
+    WEIR_RANGE,
+    allocation_routes,
+    build_model,
     compare_link_flows,
     compare_shortages,
     decade_of,
@@ -20,12 +27,19 @@ from ribasim_nl.dm_emulation import (
     fractions,
     level_priority,
     main_rule,
+    node_extractions,
     per_priority,
     read_district_exchanges,
+    river_limits,
+    share_curves,
     summarize_shortages,
+    supply_priority,
+    supply_shares,
+    weir_nodes,
     yearly_rows,
 )
-from ribasim_nl.dm_schematization import Schematization
+from ribasim_nl.dm_schematization import Schematization, read_schematization
+from shapely.geometry import Point
 
 DATES = pd.DatetimeIndex(["2017-03-21", "2017-04-01", "2017-10-11"])
 
@@ -125,9 +139,8 @@ def test_compare_link_flows():
 def test_priorities_keep_the_order_of_dm():
     # a level comes before the flows of its priority, and the fixed levels before all
     assert FIXED_LEVEL_PRIORITY < level_priority(0) < flow_priority(0) < level_priority(1) < flow_priority(1)
-    # the rules by the flow of a river have a priority of their own, which is not that of a level
-    assert flow_priority(9) < flow_priority(RULE_PRIORITY) < flow_priority(10)
-    assert flow_priority(RULE_PRIORITY) not in [level_priority(priority) for priority in (1, 5, 7, 11)]
+    # the share of a supply route in a demand comes after the demand, and before the levels of the next priority
+    assert flow_priority(9) < flow_priority(supply_priority(9)) < level_priority(10)
 
 
 def test_read_district_exchanges(tmp_path):
@@ -174,7 +187,8 @@ def test_per_priority():
     assert columns["demand_priority"] == [flow_priority(0)] * 3 + [flow_priority(5)] * 3
 
 
-def test_allocated_links_have_the_directions_that_routes_use():
+def network(capacity_down: float, fractions_of_supply: list[float]) -> Schematization:
+    """A river (1) that discharges to node 2, which node 3 supplies as well, and a boundary (4) below node 3."""
     nodes = pd.DataFrame(
         {"type": ["river", "standard", "standard", "boundary"], "reference_node": [0, 0, 0, 0]},
         index=pd.Index([1, 2, 3, 4], name="node_id"),
@@ -183,33 +197,297 @@ def test_allocated_links_have_the_directions_that_routes_use():
         {
             "from_node_id": [1, 2, 3],
             "to_node_id": [2, 3, 4],
-            "capacity_down": [9999.0, 50.0, 9999.0],
+            "capacity_down": [capacity_down, 50.0, 9999.0],
             "capacity_up": [0.0, 20.0, 0.0],
         },
         index=pd.Index([10, 11, 12], name="link_id"),
     )
-    # the river discharges to node 2, which supplies node 3; node 3 supplies node 2 only if its other route falls
-    # short, and discharges to the boundary, of which the key is left out
     keys = pd.DataFrame(
         [(1, "d", 0, 2), (3, "e", 0, 2), (2, "e", 0, 1), (2, "e", 1, 3), (3, "d", 0, 4), (4, "e", 0, 3)],
         columns=["owner", "kind", "route", "node_id"],
     )
-    rules = rule("t", [(19760101.0, [1.0, 0.0])]).assign(owner=2, kind="e")
-    of_links = allocated_links(schematization(nodes=nodes, links=links, keys=keys, rules=rules), DATES)
-    assert of_links.index.tolist() == [(10, 1), (11, -1), (11, 1), (12, 1)]
-    assert of_links["source"].tolist() == [1, 3, 2, 3]
-    assert of_links["target"].tolist() == [2, 2, 3, 4]
-    assert of_links["capacity"].tolist() == [9999.0, 20.0, 50.0, 9999.0]
-    assert of_links["used"].tolist() == [True, False, True, True]
+    rules = rule("t", [(19760101.0, fractions_of_supply)]).assign(owner=2, kind="e")
+    return schematization(nodes=nodes, links=links, keys=keys, rules=rules)
+
+
+def test_allocation_routes_have_the_directions_that_routes_use():
+    # node 3 supplies node 2 only if its other route falls short of capacity; the key of the boundary is left out
+    routes = allocation_routes(network(100.0, [1.0, 0.0]), DATES).sort_values(["link_id", "sign", "kind"])
+    assert routes[["link_id", "sign", "kind"]].to_numpy().tolist() == [
+        [10, 1, "d"],
+        [10, 1, "e"],
+        [11, -1, "e"],
+        [11, 1, "e"],
+        [12, 1, "d"],
+    ]
+    assert routes["source"].tolist() == [1, 1, 3, 2, 3]
+    assert routes["target"].tolist() == [2, 2, 2, 3, 4]
+    assert routes["capacity"].tolist() == [100.0, 100.0, 20.0, 50.0, 9999.0]
+    assert routes["used"].tolist() == [True, True, False, True, True]
+    assert set(routes["role"]) == {"pump"}
+
+
+def test_allocation_routes_leave_out_what_allocation_would_use_too_much():
+    # the other route of a key is left out if the first has no limit
+    routes = allocation_routes(network(9999.0, [1.0, 0.0]), DATES)
+    assert sorted(zip(routes["link_id"], routes["sign"], routes["kind"], strict=True)) == [
+        (10, 1, "d"),
+        (10, 1, "e"),
+        (11, 1, "e"),
+        (12, 1, "d"),
+    ]
+    # and so is a supply route with a small fraction of the supply, also if the other has a limit
+    routes = allocation_routes(network(100.0, [0.9, 0.1]), DATES)
+    assert (11, -1) not in set(zip(routes["link_id"], routes["sign"], strict=True))
+    routes = allocation_routes(network(100.0, [0.6, 0.4]), DATES)
+    assert (11, -1) in set(zip(routes["link_id"], routes["sign"], strict=True))
+
+
+def test_share_curves_divide_by_fractions_and_fill_up_by_flow():
+    totals, curves = share_curves(rule("t", [(19760101.0, [0.6, 0.4])]), 2, DATES, None)
+    assert totals.tolist() == [0.0, LARGE_FLOW]
+    assert curves.shape == (len(DATES), 2, 2)
+    assert curves[0].tolist() == [[0.0, 0.0], [0.6 * LARGE_FLOW, 0.4 * LARGE_FLOW]]
+    # the fractions of a rule by the flow of a river are shares of what arrives, also if they do not add up to one
+    by_river = rule("r", [(50.0, [0.5, 0.0]), (9999.0, [0.5, 0.25])])
+    totals, curves = share_curves(by_river, 2, DATES, np.array([10.0, 100.0, 100.0]))
+    assert (curves[:, 1, :] / LARGE_FLOW).tolist() == [[1.0, 0.0], [2 / 3, 1 / 3], [2 / 3, 1 / 3]]
+    # a rule by the flow of the node has a point per threshold
+    by_flow = rule("q", [(10.0, [1.0, 0.0]), (99.0, ["10/Qn", "(Qn-10)/Qn"])])
+    totals, curves = share_curves(by_flow, 2, DATES, None)
+    assert totals.tolist() == [0.0, 10.0, 99.0]
+    assert curves[0].tolist() == pytest.approx(np.array([[0.0, 0.0], [10.0, 0.0], [10.0, 89.0]]))
+
+
+def test_river_limits_share_what_the_extraction_of_the_node_leaves():
+    by_river = rule("r", [(9999.0, [0.5, 0.25])])
+    limits = river_limits(by_river, 2, DATES, np.array([100.0, 100.0, 4.0]), np.array([0.0, 15.0, 15.0]))
+    assert limits.tolist() == pytest.approx(np.array([[50.0, 25.0], [40.0, 20.0], [0.0, 0.0]]))
+
+
+def test_supply_shares_follow_the_fractions_of_the_supply_key():
+    nodes = pd.DataFrame(
+        {"type": ["standard"] * 4, "reference_node": [0] * 4}, index=pd.Index([1, 2, 3, 4], name="node_id")
+    )
+    links = pd.DataFrame(
+        {
+            "from_node_id": [1, 2, 3],
+            "to_node_id": [3, 3, 4],
+            "capacity_down": [9999.0] * 3,
+            "capacity_up": [0.0] * 3,
+        },
+        index=pd.Index([10, 11, 12], name="link_id"),
+    )
+    keys = pd.DataFrame([(3, "e", 0, 1), (3, "e", 1, 2), (4, "e", 0, 3)], columns=["owner", "kind", "route", "node_id"])
+    rules = pd.concat(
+        [
+            rule("t", [(19760101.0, [0.55, 0.45])]).assign(owner=3, kind="e"),
+            rule("t", [(19760101.0, [1.0])]).assign(owner=4, kind="e"),
+        ]
+    )
+    of_network = schematization(nodes=nodes, links=links, keys=keys, rules=rules)
+    # link 12 starts from node 3, which two routes supply; link 10 starts from a node without supply key
+    demands = {12: {10: np.array([100.0, 200.0, 0.0])}, 10: {2: np.ones(3)}}
+    shares = supply_shares(of_network, demands, DATES)
+    assert sorted(shares) == [(10, 1), (11, 1)]
+    assert shares[10, 1][10].tolist() == pytest.approx([55.0, 110.0, 0.0])
+    assert shares[11, 1][10].tolist() == pytest.approx([45.0, 90.0, 0.0])
+
+
+def test_node_extractions_sum_districts_and_fixed_extractions():
+    nodes = pd.DataFrame(
+        {"type": ["standard", "standard", "boundary"], "reference_node": [0, 0, 1]},
+        index=pd.Index([1, 2, 3], name="node_id"),
+    )
+    exchanges = pd.DataFrame(
+        {
+            "node_id": [1, 1, 99],
+            "kind": ["e", "d", "e"],
+            "flow_rate": [2.0, 7.0, 3.0],
+            "start": ["19000101"] * 3,
+            "end": ["20980101"] * 3,
+        }
+    )
+    district_exchanges = pd.DataFrame(
+        {
+            "node_id": [1, 2, 3, 2],
+            "kind": ["e", "e", "e", "d"],
+            "date": [DATES[0], DATES[0], DATES[1], DATES[1]],
+            "desired": [1.0, 4.0, 0.5, 9.0],
+        }
+    )
+    extracted = node_extractions(schematization(nodes=nodes, exchanges=exchanges), district_exchanges, DATES)
+    # the boundary that refers to node 1 is that node in the model
+    assert extracted.columns.tolist() == [1, 2]
+    assert extracted[1].tolist() == [3.0, 2.5, 2.0]
+    assert extracted[2].tolist() == [4.0, 0.0, 0.0]
+
+
+def test_weir_nodes_have_one_target_level():
+    level_control = pd.DataFrame({"min_level": [9.0, -0.4]}, index=pd.Index([1, 2], name="node_id"))
+    # node 2 has a target level for the summer, and node 3 has no level control
+    level_tables = pd.DataFrame(
+        {
+            "node_id": [1, 1, 1, 2, 2, 3],
+            "table": ["dl", "dl", "cl1", "dl", "dl", "dl"],
+            "key": [19760101.0, 19760401.0, 19760101.0, 19760101.0, 19760401.0, 19760101.0],
+            "value": [10.0, 10.0, 9.5, -0.4, -0.2, 0.0],
+        }
+    )
+    assert weir_nodes(schematization(level_control=level_control, level_tables=level_tables)) == {1}
+
+
+NODES = """
+NODE rid 6 id 1 nm "Rivier" ty 1
+KEY oid 1 kty "d" nid 2 key
+node
+NODE rid 6 id 2 nm "Stuwpand" ty 52 ar 2.0
+KEY oid 2 kty "e" nid 1 key
+KEY oid 2 kty "d" nid 3 key
+KEY oid 2 kty "d" nid 4 key
+RULE rid 6 idr 2 rty "d" rn 1 crit "r" tbl TBLE
+9999. v 0.75 0.25 <
+tble rule
+LVLC idl 2 sl 10.0 mnl 9.0 mxl 10.0 pm 1
+dl tbl TBLE
+19760101 11 10.0 <
+tble
+la tbl TBLE
+9.0 2. <
+tble
+lvlc
+node
+NODE rid 6 id 3 nm "Rivier beneden" ty 52 ar 1.
+KEY oid 3 kty "e" nid 2 key
+KEY oid 3 kty "d" nid 9 key
+node
+NODE rid 6 id 4 nm "Kanaal" ty 52 ar 1.
+KEY oid 4 kty "e" nid 2 key
+KEY oid 4 kty "d" nid 9 key
+node
+NODE rid 6 id 9 nm "Zee" ty 51 node
+"""
+
+LINKS = """
+LINK id 10 nm "Rivier" nu 1 cu v 0. nd 2 cd v 9999. link
+LINK id 11 nm "Stuw" nu 2 cu v 0. nd 3 cd v 9999. link
+LINK id 12 nm "Kanaal" nu 2 cu v 0. nd 4 cd v 9999.
+DSF idd "12" tb "19760101.000000" pri 3 q 5. dsf
+link
+LINK id 13 nm "Monding" nu 3 cu v 0. nd 9 cd v 9999. link
+DSF idd 13 tb "19760101" pri 2 q 1. dsf
+LINK id 14 nm "Kanaalmonding" nu 4 cu v 0. nd 9 cd v 9999. link
+"""
+
+DISTRICTS = """
+DW id 5 nm "District"
+KEY oid 5 kty "e" rid 1 nid 3 ds "Inlaat" cp "v" 7. fr 1. key
+dw
+"""
+
+EXCHANGES = """
+UEX gid "3" gn "DIW" nid "3" tb "19000101" te "20980101" uc "Fabriek" pri 5 ty "e" qd 2.0 cl 147.0 uex
+"""
+
+
+def test_build_model_with_allocation(tmp_path: Path):
+    for name, content in (("nds", NODES), ("lnks", LINKS), ("dwkeys", DISTRICTS), ("fixed", EXCHANGES)):
+        (tmp_path / f"{name}.txt").write_text(content, encoding="latin-1")
+    of_network = read_schematization(tmp_path)
+    dates = pd.DatetimeIndex(["2017-01-01", "2017-01-11"])
+    nodes = of_network.nodes.index
+    results = {NODE_EXCHANGES[0]: pd.DataFrame(0.0, index=dates, columns=nodes)}
+    river_discharges = pd.DataFrame({1: [8.0, 40.0]}, index=dates)
+    points = gpd.GeoSeries([Point(10_000.0 * position, 0.0) for position in range(len(nodes))], index=nodes)
+    district_exchanges = pd.DataFrame(
+        {
+            "district": [5, 5],
+            "node_id": [3, 3],
+            "use": ["oth", "wf_#"],
+            "kind": ["e", "e"],
+            "date": [dates[0], dates[1]],
+            "priority": [3, 4],
+            "desired": [1.0, 2.0],
+            "allocated": [1.0, 2.0],
+        }
+    )
+    model = build_model(
+        of_network, results, river_discharges, points, dates, pd.Timestamp("2017-01-21"), district_exchanges
+    )
+    node = model.node.df
+    assert node["meta_key"].is_unique
+    types = node.set_index("meta_key")["node_type"]
+    link = model.link.df
+    connected = set(
+        zip(node.loc[link["from_node_id"], "meta_key"], node.loc[link["to_node_id"], "meta_key"], strict=True)
+    )
+
+    # each node of DM has a Basin for its water and one for what it discharges; the boundary is a Terminal
+    assert types["dm:9"] == "Terminal"
+    basins = set(types.index[types == "Basin"])
+    assert {f"dm:{node_id}{part}" for node_id in (1, 2, 3, 4) for part in ("", ":discharge")} <= basins
+    # allocation sets what a node without level control discharges, and a node with it has a weir at its target level
+    assert types[["node:1:release", "node:2:release"]].tolist() == ["Pump", "TabulatedRatingCurve"]
+    weir = model.tabulated_rating_curve.static.df
+    weir = weir[weir["node_id"] == node.index[node["meta_key"] == "node:2:release"][0]]
+    assert weir["level"].tolist() == [10.0, 10.0 + WEIR_RANGE]
+    assert weir["flow_rate"].tolist() == [0.0, LARGE_FLOW]
+    profile = model.basin.profile.df
+    below = profile[profile["node_id"] == node.index[node["meta_key"] == "dm:2:discharge"][0]]
+    assert below["level"].max() < 9.0 and below["level"].mean() == BELOW_WEIR_LEVEL
+    # the river discharges into the storage of the node with level control
+    assert ("dm:1:discharge", "link:10:discharge:down") in connected
+    assert ("link:10:discharge:down", "dm:2") in connected
+
+    # the rule by the flow of the river divides the discharge of node 2 with a rating curve per route
+    assert ("dm:2:discharge", "node:2:divide") in connected
+    assert ("node:2:divide", "node:2:divided") in connected
+    assert types[["link:11:share", "link:12:share"]].tolist() == ["TabulatedRatingCurve"] * 2
+    # these links have no supply Pump: what flows over them supplies the node below, and the rest is its discharge
+    assert "link:11:supply:down" not in types.index
+    assert ("link:11:share", "link:11:below") in connected
+    assert ("link:11:take", "dm:3") in connected
+    assert ("link:11:pass", "dm:3:discharge") in connected
+    assert ("link:10:supply:down", "dm:2") in connected
+
+    # the desired flow of a link of the rule is a FlowDemand up to the share of the link in the flow of the river
+    assert ("flushing:12", "link:12:share") in connected
+    demand = model.flow_demand.time.df
+    assert demand["demand"].tolist() == [2.0, 5.0]
+    assert demand["demand_priority"].tolist() == [flow_priority(3)] * 2
+    # that of another link is a UserDemand that returns to the node the link goes to
+    assert {("dm:3", "flushing:13"), ("flushing:13", "dm:9")} <= connected
+    # the extractions of the district and the fixed extraction
+    assert {("dm:3", "district:5:3"), ("district:5:3", "dm:3"), ("dm:3", "fixed:diw:3")} <= connected
+    users = model.user_demand.time.df
+    of_district = users[users["node_id"] == node.index[node["meta_key"] == "district:5:3"][0]]
+    assert of_district["demand_priority"].tolist() == [flow_priority(3)] * 2 + [flow_priority(4)] * 2
+    assert of_district["demand"].tolist() == [1.0, 0.0, 0.0, 2.0]
+    # what is for flushing returns
+    assert of_district["return_factor"].tolist() == [0.0, 1.0, 0.0, 1.0]
+
+    # the levels: fixed for the Basins without level control, low below the weir, and that of the level control
+    assert set(types.index[types == "LevelDemand"]) == {"level:fixed", "level:weir", "level:2"}
+    assert ("level:weir", "dm:2:discharge") in connected
+    assert ("level:2", "dm:2") in connected
+    assert ("level:fixed", "dm:3") in connected and ("level:fixed", "dm:3:discharge") in connected
+    assert not any(target == "node:2:divided" for source, target in connected if source.startswith("level:"))
+    of_pool = model.level_demand.time.df
+    assert sorted(set(of_pool["demand_priority"])) == [level_priority(1), level_priority(11)]
+    assert of_pool["min_level"].tolist() == [9.0, 9.0, 10.0, 10.0]
+
+    model.write(tmp_path / "model" / "dm_emulation.toml")
+    assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
 
 
 def test_compare_and_summarize_shortages():
     dates = pd.DatetimeIndex(["2018-05-21", "2018-06-01"])
-    keys = ["district:5:1", "district:5:2", "fixed:diw:1", "link:9:flushing"]
+    # the last two are the desired flow of link 9: its UserDemand, and its rating curve of a rule by a river
+    keys = ["district:5:1", "district:5:2", "fixed:diw:1", "flushing:9", "link:9:share"]
     simulated = {
-        "demand": pd.DataFrame([[1.0, 2.0, 4.0, 10.0], [1.0, 2.0, 4.0, 10.0]], index=dates, columns=keys),
-        "unallocated": pd.DataFrame([[0.0, 0.0, 0.0, 0.0], [0.5, 0.5, 0.0, 2.0]], index=dates, columns=keys),
-        "shortage": pd.DataFrame([[0.0, 0.0, 0.0, 0.0], [0.5, 1.0, 0.0, 3.0]], index=dates, columns=keys),
+        "demand": pd.DataFrame([[1.0, 2.0, 4.0, 6.0, 4.0], [1.0, 2.0, 4.0, 6.0, 4.0]], index=dates, columns=keys),
+        "unallocated": pd.DataFrame([[0.0] * 5, [0.5, 0.5, 0.0, 2.0, 0.0]], index=dates, columns=keys),
+        "shortage": pd.DataFrame([[0.0] * 5, [0.5, 1.0, 0.0, 2.0, 1.0]], index=dates, columns=keys),
     }
     zero = pd.DataFrame(0.0, index=dates, columns=[1])
     results = {name: zero for names in FIXED_SHORTAGES.values() for name in names}
