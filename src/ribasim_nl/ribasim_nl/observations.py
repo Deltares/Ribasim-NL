@@ -32,11 +32,11 @@ from ribasim_nl.coupling_level_network import first_non_junction
 from ribasim_nl.flow_paths import Routes, combine_nodes, tree_sides
 from ribasim_nl.keys import NodeKey
 from ribasim_nl.model import Model
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 LOG = logging.getLogger(__name__)
 
-RESULTAATVERGELIJKING = settings.ribasim_nl_data_dir / "Basisgegevens/resultaatvergelijking"
+RESULTAATVERGELIJKING = DATA_DIR / "Basisgegevens/resultaatvergelijking"
 COUPLING_XLSX = (
     RESULTAATVERGELIJKING
     / "koppeltabel_2026/Transformed_koppeltabel_versie_rapportage_26062026_Feedback_Verwerkt_HydroLogic.xlsx"

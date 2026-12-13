@@ -35,7 +35,7 @@ from ribasim_nl.regional_model import (
     finish_regional_model,
 )
 from ribasim_nl.ribasim_feedback_processor import RibasimFeedbackProcessor
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 from ribasim_nl.structure_locations import Crossings, move_to_structures
 
 # streefpeil used where it is unknown; we need one to create the profiles, Q(h)-relations, and af- and aanslag peil
@@ -100,7 +100,7 @@ class WaterBoardPaths:
     @property
     def crossings(self) -> Path:
         """The crossings, with the culverts, see `pipeline/00c_parse_crossings.py`."""
-        return settings.ribasim_nl_data_dir / self.waterschap / "verwerkt/crossings.gpkg"
+        return DATA_DIR / self.waterschap / "verwerkt/crossings.gpkg"
 
     @property
     def bgt_water(self) -> Path:
@@ -108,7 +108,7 @@ class WaterBoardPaths:
 
     @property
     def top10nl(self) -> Path:
-        return settings.ribasim_nl_data_dir / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
+        return DATA_DIR / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
 
     @property
     def waterways(self) -> list[Path]:

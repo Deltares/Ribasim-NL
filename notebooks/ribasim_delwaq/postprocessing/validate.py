@@ -14,7 +14,6 @@ Goal of this script:
 
 # %% Import necessary libraries
 import logging
-import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -92,7 +91,7 @@ def sjoin_within(df_points, df_polygons):
 cloud = CloudStorage()
 upload_results = False
 logger.info("Synchronizing with file on the Good Cloud")
-validatie_folder = cloud.joinpath(Path(os.environ["RIBASIM_NL_DATA_DIR"]), "Basisgegevens/Validatie/Waterkwaliteit")
+validatie_folder = cloud.joinpath("Basisgegevens/Validatie/Waterkwaliteit")
 WKP_metingen_path = cloud.joinpath(validatie_folder, "KRWMeetwaarden_1990_2025_20260615_1432.parquet")
 WKP_metingen_coordinates = cloud.joinpath(
     validatie_folder, "WKP_KRW-monitoringlocaties-oppervlaktewater_Nederland_2025_20250915090837.csv"

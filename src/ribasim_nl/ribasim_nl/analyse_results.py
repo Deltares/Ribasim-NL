@@ -3528,7 +3528,8 @@ if __name__ == "__main__":
 
     meas_folder = cloud.joinpath("Basisgegevens/resultaatvergelijking/meetreeksen_2026")
 
-    model_folder = Path(r"C:\Users\micha.veenendaal\Data\HL-P26004\Modellen\lhm_val_3yr")
+    # The run of the coupled model of the pipeline; the tables and figures are written to its results
+    model_folder = cloud.joinpath("Rijkswaterstaat/runs/lhm_coupled")
     toml_naam = "lhm_coupled.toml"
 
     # synchronize paths

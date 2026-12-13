@@ -11,7 +11,7 @@ from ribasim_nl.aquo import waterbeheercode
 from ribasim_nl.delwaq import compute_delwaq
 from ribasim_nl.network_snapping import line_reader, snap_to_waterways, straight_flow_link_ids
 from ribasim_nl.regional_model import add_inflows, add_lhm_forcing, finish_regional_model
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 from ribasim_nl import CloudStorage, Model
 
@@ -20,7 +20,7 @@ cloud = CloudStorage()
 assign_budget_fractions: bool = False  # compute (sub-) fractions from budgets-table
 compute_fractions: bool = False
 
-top10nl_path = settings.ribasim_nl_data_dir / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
+top10nl_path = DATA_DIR / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
 
 FIND_POST_FIXES = ["bergend_model"]
 # pass authorities as arguments, or edit list here

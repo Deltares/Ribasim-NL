@@ -22,13 +22,13 @@ from pandera.typing import DataFrame
 from ribasim.schemas import FlowBoundaryStaticSchema, FlowBoundaryTimeSchema
 
 from ribasim_nl.model import Model
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
 OVERVIEW_CSV = Path(__file__).parent / "data" / "buitenlandse_aanvoer.csv"
 # the timeseries of the overview are relative to this directory
-TIMESERIES_DIR = settings.ribasim_nl_data_dir / "Basisgegevens/BuitenlandseAanvoer"
+TIMESERIES_DIR = DATA_DIR / "Basisgegevens/BuitenlandseAanvoer"
 CATEGORY = "buitenlandse aanvoer"
 # distance [m] within which the FlowBoundary of an inflow must lie from its location
 MAX_DISTANCE = 10.0

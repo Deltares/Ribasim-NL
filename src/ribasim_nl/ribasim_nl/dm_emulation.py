@@ -80,12 +80,12 @@ from ribasim_nl.dm_mozart import read_mpx
 from ribasim_nl.dm_schematization import ENCODING, Schematization, read_exchanges, read_schematization
 from ribasim_nl.lhm_comparison import LHM_DIR
 from ribasim_nl.run_model import run
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 DM_INPUT_DIR = LHM_DIR / "dm/dm_update"
 DM_RESULTS_DIR = LHM_DIR / "dm/results"
 DM_POLYGONS = LHM_DIR / "coupling/DMnetwerk_V8_201602.shp"
-MODEL_DIR = settings.ribasim_nl_data_dir / "Rijkswaterstaat/modellen/dm_emulation"
+MODEL_DIR = DATA_DIR / "Rijkswaterstaat/modellen/dm_emulation"
 RIVER_DISCHARGES = "DMdecadeafvoeren.txt"
 INPUT_FILES = ("nds.txt", "lnks.txt", "dwkeys.txt", "fixed.txt", RIVER_DISCHARGES)
 # The first decade of the results of DM

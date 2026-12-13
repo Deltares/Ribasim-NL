@@ -22,12 +22,12 @@ import pyogrio
 
 from ribasim_nl.aquo import waterbeheercode
 from ribasim_nl.lumping.connect import connect_lines, join_parts
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 PACKAGE_URL = "https://nhipackages.blob.core.windows.net/packages/gkw-hydamo-package.zip"
 # the GeoPackage in the zip file of the package, and where it is kept
 PACKAGE_GPKG = "LHM_HyDAMO.gpkg"
-GKW_HYDAMO = settings.ribasim_nl_data_dir / "Basisgegevens/GKW-HyDAMO" / PACKAGE_GPKG
+GKW_HYDAMO = DATA_DIR / "Basisgegevens/GKW-HyDAMO" / PACKAGE_GPKG
 # the column with the category of a hydroobject: primair, secundair, tertiair or overig
 CATEGORY_COLUMN = "categorieoppwaterlichaam"
 # the distance in m within which hydroobjects that end near each other are connected. In the package of November 2026,

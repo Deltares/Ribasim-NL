@@ -43,7 +43,7 @@ from ribasim_nl.observations import link_observations
 from ribasim_nl.rws_kunstwerken import ROUTING_AREAS, main_route
 from ribasim_nl.rwzi import attach_rwzi_junctions
 from ribasim_nl.seasonal_levels import PEILBEHEER, apply_seasonal_levels, remove_seasonal_levels
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 from shapely.geometry import LineString, Point
 from tqdm import tqdm
 
@@ -85,14 +85,13 @@ COUPLING_LEVEL_APPLY_AUTHORITIES = {
     "RijnenIJssel",
 }
 # Configuration
-data_dir = settings.ribasim_nl_data_dir
-top10nl_gpkg = data_dir / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
-fairway_gpkg = data_dir / "Basisgegevens/OSM/waterway_fairway.gpkg"
-canal_gpkg = data_dir / "Basisgegevens/OSM/waterway_canal.gpkg"
+top10nl_gpkg = DATA_DIR / "Basisgegevens/Top10NL/top10nl_Compleet.gpkg"
+fairway_gpkg = DATA_DIR / "Basisgegevens/OSM/waterway_fairway.gpkg"
+canal_gpkg = DATA_DIR / "Basisgegevens/OSM/waterway_canal.gpkg"
 # the hydro-objects of the water authorities around the lakes, of which those on the water of a lake, such as the
 # channels of harbours, are waterways of the lake as well, see `rebuild_rws_junction_trees` and #1078
 lake_hydro_objects = [
-    data_dir / f"{authority}/verwerkt/profielen/network.gpkg"
+    DATA_DIR / f"{authority}/verwerkt/profielen/network.gpkg"
     for authority in ("AmstelGooienVecht", "HollandsNoorderkwartier", "WetterskipFryslan", "Zuiderzeeland")
 ]
 couple_lhm: bool = True
@@ -324,7 +323,7 @@ def initialize_models(toml_file: Path) -> tuple[Model, Network, gpd.GeoDataFrame
         model.remove_node(node_id=i, remove_links=True)
 
     # Load the network
-    network_gpkg = data_dir / "Rijkswaterstaat/verwerkt/netwerk.gpkg"
+    network_gpkg = DATA_DIR / "Rijkswaterstaat/verwerkt/netwerk.gpkg"
     network = Network.from_network_gpkg(network_gpkg)
 
     # Prepare basin areas dataframe
@@ -1005,12 +1004,12 @@ def couple_model(toml_file: Path) -> None:
 
 # couple LHM
 if couple_lhm:
-    toml_file = data_dir / "Rijkswaterstaat/modellen/lhm_parts/lhm.toml"
+    toml_file = DATA_DIR / "Rijkswaterstaat/modellen/lhm_parts/lhm.toml"
     couple_model(toml_file)
 
 if sub_models:
     # couple sub-models if any
-    sub_models_dir = data_dir / "Rijkswaterstaat/modellen/lhm_sub_models"
+    sub_models_dir = DATA_DIR / "Rijkswaterstaat/modellen/lhm_sub_models"
     if isinstance(sub_models, bool):
         selected_model_dirs = [p for p in sub_models_dir.iterdir() if p.is_dir() and not p.name.endswith("coupled")]
     else:

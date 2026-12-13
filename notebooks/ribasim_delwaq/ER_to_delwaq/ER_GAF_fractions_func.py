@@ -60,12 +60,11 @@ def compute_overlap_df(gaf_path, basin_path, hws=False):
 # %%
 
 if __name__ == "__main__":
-    import os
-    from pathlib import Path
+    from ribasim_nl.settings import DATA_DIR
 
     # Set paths
     model_name = "hws_2025_10_1"
-    model_path = Path(os.environ["RIBASIM_NL_DATA_DIR"]) / "Rijkswaterstaat" / "modellen" / model_name
+    model_path = DATA_DIR / "Rijkswaterstaat" / "modellen" / model_name
     basin_path = model_path / "input/database.gpkg"
     gaf_path = "P:/11210327-lwkm2/01_data/Emissieregistratie/gaf_90.shp"
 

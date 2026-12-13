@@ -40,10 +40,10 @@ from ribasim_nl.aquo import waterbeheercode
 from ribasim_nl.lumping.hydamo import read_areas, read_boundaries, read_hydamo_network, read_split_nodes
 from ribasim_nl.lumping.network import add_basins_to_nodes_and_edges, check_split_nodes_used, create_graph, split_graph
 from ribasim_nl.lumping.utils import read_layer
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR, settings
 from ribasim_nl.webmap_publish import BUCKET_NAME, MINIO_SERVER
 
-DATA = settings.ribasim_nl_data_dir
+DATA = DATA_DIR
 OUT = DATA / "docs_figures"
 PREFIX = "doc-image/figures/"
 # Figures are overwritten by each catch-up run, so browsers should not keep them for long

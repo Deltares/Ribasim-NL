@@ -5,11 +5,11 @@ See `ribasim_nl.allocation.enable_allocation` for how the subnetworks are chosen
 """
 
 from ribasim_nl.allocation import enable_allocation
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 from ribasim_nl import Model
 
-modellen_dir = settings.ribasim_nl_data_dir / "Rijkswaterstaat/modellen"
+modellen_dir = DATA_DIR / "Rijkswaterstaat/modellen"
 model = Model.read(modellen_dir / "lhm_coupled/lhm_coupled.toml")
 enable_allocation(model)
 model.write(modellen_dir / "lhm_allocation/lhm_allocation.toml")

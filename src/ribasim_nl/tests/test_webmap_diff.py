@@ -335,7 +335,7 @@ def test_parse_range():
 
 
 def test_export_cached(tmp_path, monkeypatch):
-    monkeypatch.setattr(ribasim_nl.webmap_local.settings, "ribasim_nl_data_dir", tmp_path / "missing")
+    monkeypatch.setattr(ribasim_nl.webmap_local, "DATA_DIR", tmp_path / "missing")
     toml = _write_model(tmp_path / "model", changed=False)
     output = export_cached(toml, tmp_path / "cache")
     manifest = output / "manifest.json"

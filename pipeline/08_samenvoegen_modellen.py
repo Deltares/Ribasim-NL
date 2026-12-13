@@ -4,12 +4,11 @@ from typing import Any
 
 from ribasim_nl.aquo import waterbeheercode
 from ribasim_nl.model import find_toml
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 from ribasim_nl import Model, concat, prefix_index
 
 # %%
-data_dir = settings.ribasim_nl_data_dir
 
 # Write intermediate models for debugging or scaling tests
 write_intermediate_models: bool = False
@@ -168,7 +167,7 @@ model_specs: list[dict[str, Any]] = [
 
 
 def get_model_dir(model_spec: dict[str, Any]) -> Path:
-    return data_dir / f"{model_spec['authority']}/modellen/{model_spec['model']}"
+    return DATA_DIR / f"{model_spec['authority']}/modellen/{model_spec['model']}"
 
 
 def process_model_spec(
@@ -209,7 +208,7 @@ for model_name, authorities in sub_models.items():
             lhm_model = process_model_spec(0, model_spec, lhm_model)
     # Write lhm model only if it exists
     assert lhm_model is not None
-    ribasim_toml = data_dir / f"Rijkswaterstaat/modellen/lhm_sub_models/{model_name}/{model_name}.toml"
+    ribasim_toml = DATA_DIR / f"Rijkswaterstaat/modellen/lhm_sub_models/{model_name}/{model_name}.toml"
     lhm_model.write(ribasim_toml)
     print(f"written {ribasim_toml}")
 
@@ -218,11 +217,11 @@ if build_lhm:
     lhm_model = None
     lhm_model = process_model_spec(1, hws_spec, lhm_model)
     for idx, model_spec in enumerate(model_specs):
-        write_toml = data_dir / f"Rijkswaterstaat/modellen/lhm-scaling/lhm-{idx + 2:02}/lhm-{idx + 2:02}.toml"
+        write_toml = DATA_DIR / f"Rijkswaterstaat/modellen/lhm-scaling/lhm-{idx + 2:02}/lhm-{idx + 2:02}.toml"
         lhm_model = process_model_spec(idx + 2, model_spec, lhm_model, write_toml=write_toml)
     # Write lhm model only if it exists
     print("write lhm model")
-    ribasim_toml = data_dir / "Rijkswaterstaat/modellen/lhm_parts/lhm.toml"
+    ribasim_toml = DATA_DIR / "Rijkswaterstaat/modellen/lhm_parts/lhm.toml"
     if lhm_model is not None:
         # Models this large benefit from specialization
         lhm_model.solver.specialize = True
