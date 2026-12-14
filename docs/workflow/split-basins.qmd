@@ -119,6 +119,7 @@ The new basin polygons are compared pairwise.
 Their shared faces are the parts of their boundaries within 1 cm of each other, so also where the two boundaries have different vertices.
 Faces up to the `geometry_tolerance` long, such as where two polygons meet in a corner, and pairs that overlap by more than its square are skipped.
 For each shared face, a ManningResistance node is added at the centroid of that face.
+Two polygons without a shared face that touch in a point that no third polygon touches get one at that point: where a culvert crosses under the water, the area that it connects can cut across the water, and the water goes on there.
 
 The ManningResistance node is connected as:
 
