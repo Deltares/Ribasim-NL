@@ -50,6 +50,10 @@ outlet_max_flow_rate_by_node_id = {
     n("KIN-D-15100"): 0.0,
     n("KSL-D-00001"): 0.0,
     n("KSL-D-00002"): 0.0,
+    # The sea locks of Delfzijl pass only a few m3/s, like Sluis Lammerburen and the locks of Hollands Noorderkwartier,
+    # see #1156 and #1161. With more they drain the Eemskanaal instead of the Spuisluis Oude Eemskanaal, which flushes.
+    n("KSL-E-14000"): 2.0,  # Kleine Sluis
+    n("KSL-E-15000"): 2.0,  # Grote Sluis
 }
 # Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
 outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
@@ -181,8 +185,6 @@ model.update_node(
 )  # Manning tussen basins met verschillende streefpeilen gaat niet
 model.update_node(node_id=n("KIN-A-19160"), node_type="Pump")  # Inlaat Vestdijklaan lijkt een pomp(je) te zijn
 model.update_node(node_id=n("KIN-A-19160"), node_type="Outlet")  # Uitlaat Nijlandsloop naar Anreperdiep
-for node_id in [n("KSL-E-11000"), n("KSL-E-16000")]:
-    model.update_node(node_id=node_id, node_type="Outlet")
 for node_id in ALWAYS_ON_PUMP_MIN_FLOW_RATE_BY_NODE_ID:
     model.update_node(node_id=node_id, node_type="Pump")
 
