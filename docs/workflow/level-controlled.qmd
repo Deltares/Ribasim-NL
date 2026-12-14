@@ -75,7 +75,7 @@ The corrections refer to the delivered rows by their code, and `apply_edits` sto
 
 The DVC pipeline then builds the model of each water board with three stages:
 
-- `feedback_<water board>` runs `pipeline/<water board>/01_feedback.py`, which applies the feedback form of the water board with `RibasimFeedbackProcessor`, followed by edits by hand. In 5 water boards it finally [splits large Basins](split-basins.qmd).
+- `feedback_<water board>` runs `pipeline/<water board>/01_feedback.py`, which applies the feedback form of the water board with `RibasimFeedbackProcessor`, followed by edits by hand. In 5 water boards it finally [splits large Basins](split-basins.qmd). In Rivierenland, whose aggregation areas overlap each other and peilgebieden with a Basin of their own, the smaller Basin keeps each overlap, see `ribasim_nl.geometry.without_overlaps`.
 - `profiles_<water board>` runs `pipeline/prep_cross_sections.py` and `pipeline/<water board>/02_profiles.py`, the [profile generation](profile-generation.qmd), which gives each Basin a profile and adds its [storage basin](storage-basins.qmd).
 - `forcing_<water board>` runs `pipeline/<water board>/03_forcing.py`, with the steps below.
 
