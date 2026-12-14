@@ -16,7 +16,7 @@ from pathlib import Path
 
 import tomli_w
 from ribasim_nl.run_model import core_info, run
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 from ribasim_nl.webmap import RUN_INFO
 
 # A looser tolerance, until a run with the default tolerance is feasible
@@ -35,8 +35,8 @@ def git(*args: str) -> str:
 
 assert len(sys.argv) <= 2, f"Usage: {sys.argv[0]} [MODEL]"
 model_name = sys.argv[1] if len(sys.argv) == 2 else "lhm_coupled"
-model_dir = settings.ribasim_nl_data_dir / f"Rijkswaterstaat/modellen/{model_name}"
-run_dir = settings.ribasim_nl_data_dir / f"Rijkswaterstaat/runs/{model_name}"
+model_dir = DATA_DIR / f"Rijkswaterstaat/modellen/{model_name}"
+run_dir = DATA_DIR / f"Rijkswaterstaat/runs/{model_name}"
 model_toml = model_dir / f"{model_name}.toml"
 run_toml = run_dir / model_toml.name
 

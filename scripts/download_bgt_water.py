@@ -16,10 +16,10 @@ import numpy as np
 import pandas as pd
 import shapely
 from ribasim_nl.bgt_water import BGT_WATER, current_objects, download_tile, write_bgt_water
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 LOG = logging.getLogger(__name__)
-BOUNDARIES = settings.ribasim_nl_data_dir / "Basisgegevens/RWS_waterschaps_grenzen"
+BOUNDARIES = DATA_DIR / "Basisgegevens/RWS_waterschaps_grenzen"
 
 
 def tiles(area: shapely.Geometry, size: float) -> list[shapely.Polygon]:

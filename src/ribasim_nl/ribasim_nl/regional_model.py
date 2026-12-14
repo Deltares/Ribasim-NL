@@ -32,7 +32,7 @@ from ribasim_nl.ribasim_parametrization import write_steady_state_regression_mod
 from ribasim_nl.rwzi import attach_rwzi_junctions, merge_rwzi_model
 from ribasim_nl.seasonal_levels import PEILBEHEER, apply_seasonal_levels
 from ribasim_nl.set_forcing import SetDynamicForcing
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 from ribasim_nl.transboundary_inflow import add_transboundary_inflow
 
 # simulation period and output interval of the regional models
@@ -40,7 +40,6 @@ STARTTIME = datetime.datetime(2017, 1, 1)
 ENDTIME = datetime.datetime(2020, 1, 1)
 SAVEAT = 3600 * 24
 
-DATA_DIR = settings.ribasim_nl_data_dir
 LHM_BUDGETS = DATA_DIR / "Basisgegevens/LHM/4.3/results/LHM_433_budgets_update_makkink"
 RWZI_TOML = DATA_DIR / "Rijkswaterstaat/modellen/rwzi/rwzi.toml"
 RWZI_COVERAGE = DATA_DIR / "Rijkswaterstaat/modellen/rwzi/meta/RWZI_coordinates_model_coverage.geojson"

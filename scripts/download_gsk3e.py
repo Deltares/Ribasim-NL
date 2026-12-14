@@ -23,16 +23,16 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import shapely
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 LOG = logging.getLogger(__name__)
 URL = (
     "https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/oberflaechengewaesser/gsk3e/gsk3e_EPSG25832_Shape.zip"
 )
-OUTPUT = settings.ribasim_nl_data_dir / "Basisgegevens/GSK3E/gsk3e.gpkg"
+OUTPUT = DATA_DIR / "Basisgegevens/GSK3E/gsk3e.gpkg"
 # the download, which is kept to convert it again
 ARCHIVE = Path(".cache/gsk3e_EPSG25832_Shape.zip")
-BOUNDARIES = settings.ribasim_nl_data_dir / "Basisgegevens/RWS_waterschaps_grenzen"
+BOUNDARIES = DATA_DIR / "Basisgegevens/RWS_waterschaps_grenzen"
 TOP10NL_LAYER = "top10nl_waterdeel_lijn"
 SHAPEFILES = {
     "gsk3e_gewkz_line_name": ["GEWKZ3E", "GEWHNAME", "ABSNAME"],

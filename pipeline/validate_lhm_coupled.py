@@ -8,9 +8,9 @@ be inspected when it fails.
 import json
 
 from ribasim_nl.result_validation import result_metrics, validate_results
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
-root = settings.ribasim_nl_data_dir / "Rijkswaterstaat"
+root = DATA_DIR / "Rijkswaterstaat"
 toml_path = root / "runs/lhm_coupled/lhm_coupled.toml"
 metrics_dir = root / "metrics"
 

@@ -7,7 +7,7 @@ The project used to store them on [The Good Cloud](https://deltares.thegood.clou
 
 ## Paths
 
-Most code uses `CloudStorage` to find local paths under `RIBASIM_NL_DATA_DIR`:
+Most code uses `CloudStorage` to find local paths under `data` in the root of the repository:
 
 ```python
 from ribasim_nl import CloudStorage

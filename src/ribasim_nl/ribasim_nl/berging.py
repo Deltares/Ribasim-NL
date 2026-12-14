@@ -24,9 +24,9 @@ from ribasim_nl.model import Model
 from ribasim_nl.profiles import MIN_PROFILE_AREA
 from ribasim_nl.profiles.implement import bergend_manning_static
 from ribasim_nl.raster import with_rasterio_env
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
-LHM_RASTER_FILE = settings.ribasim_nl_data_dir / Path("Basisgegevens/LHM/4.3/input/LHM_data.tif")
+LHM_RASTER_FILE = DATA_DIR / Path("Basisgegevens/LHM/4.3/input/LHM_data.tif")
 
 
 def band_index(src: rasterio.DatasetReader, name: str) -> int:

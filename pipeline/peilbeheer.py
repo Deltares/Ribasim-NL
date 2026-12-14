@@ -7,14 +7,13 @@ with `ribasim_nl.seasonal_levels.apply_seasonal_levels`, see https://github.com/
 import geopandas as gpd
 import pandas as pd
 from ribasim_nl.peilbeheer import CRS, SOURCES, read_peilbeheer
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
-data_dir = settings.ribasim_nl_data_dir
-output = data_dir / "Rijkswaterstaat/verwerkt/peilbeheer.gpkg"
+output = DATA_DIR / "Rijkswaterstaat/verwerkt/peilbeheer.gpkg"
 
 parts = []
 for authority in SOURCES:
-    df = read_peilbeheer(authority, data_dir)
+    df = read_peilbeheer(authority, DATA_DIR)
     seasonal = (df["streefpeil_zomer"] != df["streefpeil_winter"]).sum()
     print(f"{authority}: {len(df)} peilgebieden, {seasonal} with a summer and winter level")
     parts.append(df)

@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 import requests
 
-from .settings import settings
+from .settings import DATA_DIR, settings
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ class ModelVersion:
 class CloudStorage:
     """Connect a local 'data_dir` to cloud-storage."""
 
-    data_dir: Path = settings.ribasim_nl_data_dir
+    data_dir: Path = DATA_DIR
     user: str = RIBASIM_NL_CLOUD_USER
     url: str = BASE_URL
     password: str = field(repr=False, default=settings.ribasim_nl_cloud_pass)
@@ -89,11 +89,8 @@ class CloudStorage:
         if self.password is None:
             raise ValueError("""'password' is None. Provide it or set environment variable RIBASIM_NL_CLOUD_PASS.""")
 
-        # check if data_dir is specified and convert to Path
-        if self.data_dir is None:
-            raise ValueError("""'data_dir' is None. Provide it or set environment variable RIBASIM_NL_DATA_DIR.""")
-
-        self.data_dir = Path(self.data_dir)
+        # absolute, so that paths relative to the working directory can be compared with it
+        self.data_dir = Path(self.data_dir).absolute()
 
         # create data_dir if it doesn't exist
         if not self.data_dir.exists():
@@ -130,7 +127,7 @@ class CloudStorage:
             raise ValueError(f"""'{authority}' not in {self.water_authorities}""")
 
     def file_url(self, file_path: str | Path) -> str:
-        relative_path = Path(file_path).relative_to(self.data_dir)
+        relative_path = self.relative_path(file_path)
 
         return f"{self.url}/{relative_path.as_posix()}"
 
@@ -142,7 +139,7 @@ class CloudStorage:
         return self.data_dir.joinpath(relative_url)
 
     def relative_path(self, file_path: str | Path) -> Path:
-        return Path(file_path).relative_to(self.data_dir)
+        return Path(file_path).absolute().relative_to(self.data_dir)
 
     def joinurl(self, *args: str) -> str:
         return "/".join((self.url, *args))
@@ -527,7 +524,7 @@ class CloudStorage:
     def synchronize(self, filepaths: list[Path], overwrite: bool = settings.overwrite_files_from_cloud) -> None:
         for path in filepaths:
             path = Path(path)
-            url = self.joinurl(*path.relative_to(self.data_dir).parts)
+            url = self.joinurl(*self.relative_path(path).parts)
             # check if file exists on remote, if not raise for status
             r = requests.head(url, auth=self.auth, timeout=300)
             r.raise_for_status()
@@ -538,7 +535,7 @@ class CloudStorage:
 
                 if path.suffix == ".shp":  # with shapes we download all files with the same stem
                     stem = path.stem
-                    parent_url = self.joinurl(*path.parent.relative_to(self.data_dir).parts)
+                    parent_url = self.joinurl(*self.relative_path(path.parent).parts)
                     siblings, _ = self._propfind(parent_url)
                     for item in siblings:
                         if Path(item).stem == stem:

@@ -33,11 +33,10 @@ import ribasim_nl.assign_lhm_fractions
 import ribasim_nl.goodness_of_fit
 import ribasim_nl.webmap
 import ribasim_nl.webmap_diff
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR, REPO_DIR
 from ribasim_nl.webmap import RUN_INFO, export_webmap, model_input_dir, model_results_dir, netcdf_tables, read_config
 from ribasim_nl.webmap_diff import diff_models
 
-REPO_DIR = Path(__file__).parents[3]
 APP_DIR = REPO_DIR / "docs/viewer-app"
 CACHE_DIR = REPO_DIR / ".cache/viewer"
 WATERBOARDS = Path("Basisgegevens/RWS_waterschaps_grenzen/waterschap.gpkg")
@@ -105,7 +104,7 @@ def cache_key(toml_path: Path) -> str:
 
 def waterboards() -> Path | None:
     """The water board boundaries to export, or None if they are not in the data directory."""
-    path = settings.ribasim_nl_data_dir / WATERBOARDS
+    path = DATA_DIR / WATERBOARDS
     if path.is_file():
         return path
     print(f"Leaving out the water boards, {path} not found")

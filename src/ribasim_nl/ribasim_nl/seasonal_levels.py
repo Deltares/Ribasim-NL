@@ -46,12 +46,12 @@ from ribasim_nl.coupling_level_network import first_non_junction
 from ribasim_nl.flow_paths import Routes
 from ribasim_nl.model import Model
 from ribasim_nl.peilbeheer import LEVEL_COLUMNS, SEASONS, TRANSITION_COLUMNS, month_day
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 LOG = logging.getLogger(__name__)
 
 # The level management of the peilgebieden, written by pipeline/peilbeheer.py
-PEILBEHEER = settings.ribasim_nl_data_dir / "Rijkswaterstaat/verwerkt/peilbeheer.gpkg"
+PEILBEHEER = DATA_DIR / "Rijkswaterstaat/verwerkt/peilbeheer.gpkg"
 # The suffix of the control states of the Outlets and Pumps in each season
 STATE_SUFFIX = {"winter": " winter", "zomer": " zomer"}
 # The condition on the season has a variable with weight 0, which is always 0, and these thresholds, so it is true

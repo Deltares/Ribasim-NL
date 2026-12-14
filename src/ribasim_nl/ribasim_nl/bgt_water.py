@@ -16,11 +16,11 @@ import pyogrio
 import requests
 from shapely.geometry.base import BaseGeometry
 
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 
 LOG = logging.getLogger(__name__)
 
-BGT_WATER = settings.ribasim_nl_data_dir / "Basisgegevens/BGT/bgt_water.parquet"
+BGT_WATER = DATA_DIR / "Basisgegevens/BGT/bgt_water.parquet"
 
 PDOK = "https://api.pdok.nl"
 FULL_CUSTOM_URL = f"{PDOK}/lv/bgt/download/v1_0/full/custom"

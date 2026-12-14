@@ -36,12 +36,12 @@ from ribasim_nl.flow_paths import Routes
 from ribasim_nl.goodness_of_fit import observed_and_simulated, read_table
 from ribasim_nl.observations import RESULTAATVERGELIJKING
 from ribasim_nl.run_comparison import BASIN_RESULTS, DATABASE, FLOW_RESULTS, TOP, authority, fetch, markdown_table
-from ribasim_nl.settings import settings
+from ribasim_nl.settings import DATA_DIR
 from ribasim_nl.webmap import read_features
 from ribasim_nl.webmap_local import resolve_commit
 
 LHM_VERSION = "4.3"
-LHM_DIR = settings.ribasim_nl_data_dir / "Basisgegevens/LHM/4.3"
+LHM_DIR = DATA_DIR / "Basisgegevens/LHM/4.3"
 # The locations of the validation of LHM 4.1, with the file name of the series of the LHM of each
 LHM_COUPLING = RESULTAATVERGELIJKING / "Koppeltabel_LHM4_1/Koppeltabel_met_toegevoegde_data_v28_04_2026.gpkg"
 LHM_COUPLING_LAYER = "koppeling_lhm4_1_reeksen"
