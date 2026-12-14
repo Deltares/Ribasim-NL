@@ -8,6 +8,7 @@ from ribasim_nl.control import (
     set_max_flow_rate,
     set_static_values,
 )
+from ribasim_nl.control_layout import level_threshold_pair
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.run_model import write_steady_state_scenarios
 
@@ -181,12 +182,29 @@ model.outlet.static.df.loc[mask, "max_flow_rate"] = 32
 mask = (model.outlet.static.df.node_id == n("ST80620025")) & (model.outlet.static.df.control_state == "aanvoer")
 model.outlet.static.df.loc[mask, "max_flow_rate"] = 3.1
 
-# Controller discrete_control:ST80620025: ook bij truth_state FF naar aanvoer.
-assert model.discrete_control.logic.df is not None
-mask = (model.discrete_control.logic.df.node_id == n("discrete_control:ST80620025")) & (
-    model.discrete_control.logic.df.truth_state == "FF"
+# Controller discrete_control:ST80620025: ook bij truth_state FF naar aanvoer, een verdeelwerk op het peil bovenstrooms.
+# Met de band van 5 cm rond 2 cm boven streefpeil, als andere knopen, deelt het de hoge afvoeren met het aflaatwerk tot
+# onder streefpeil. De smallere band van doorspoelknopen zou die naar het aflaatwerk sturen.
+lochem_control_id = n("discrete_control:ST80620025")
+logic_df = model.discrete_control.logic.df
+variable_df = model.discrete_control.variable.df
+condition_df = model.discrete_control.condition.df
+basin_area_df = model.basin.area.df
+assert logic_df is not None and variable_df is not None and condition_df is not None and basin_area_df is not None
+logic_df.loc[(logic_df.node_id == lochem_control_id) & (logic_df.truth_state == "FF"), "control_state"] = "aanvoer"
+level_variable = variable_df[(variable_df.node_id == lochem_control_id) & (variable_df.variable == "level")]
+assert len(level_variable) == 1
+lochem_target_levels = basin_area_df.loc[
+    basin_area_df.node_id == level_variable["listen_node_id"].iloc[0], "meta_streefpeil"
+].unique()
+assert len(lochem_target_levels) == 1
+mask = (condition_df.node_id == lochem_control_id) & (
+    condition_df.compound_variable_id == level_variable["compound_variable_id"].iloc[0]
 )
-model.discrete_control.logic.df.loc[mask, "control_state"] = "aanvoer"
+assert mask.sum() == 1
+condition_df.loc[mask, ["threshold_low", "threshold_high"]] = level_threshold_pair(
+    float(lochem_target_levels[0]) + 0.02
+)
 
 
 # Verdeelwerk Hackfort limiteren tot 0.2 m3/s in aanvoerstand.

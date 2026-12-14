@@ -2,10 +2,8 @@
 
 This makes the input models `<authority>_2024_6_3` of the 11 gravity controlled water authorities, which their
 `01_fix_model.py` scripts start from. It is a port of the HyDAMO and D-HYDRO parts of `ribasim_lumping` by Sweco
-(Harm Nomden and Tessa Andringa), the version of July 2024 that made these models. The port keeps the order of the
-operations, emulating the library versions of then, see `docs/dev/reproducing-models.qmd`, which reproduced the node and
-link IDs of 2024. The input models now number their nodes in the order of their keys instead, see
-`ribasim_nl.reset_index.number_by_key`.
+(Harm Nomden and Tessa Andringa), the version of July 2024 that made these models, see `docs/dev/reproducing-models.qmd`.
+The input models number their nodes in the order of their keys, see `ribasim_nl.reset_index.number_by_key`.
 
 1. `ribasim_nl.lumping.hydamo.apply_hydamo_changes` applies the manual changes to the HyDAMO data.
 2. `ribasim_nl.lumping.hydamo.read_hydamo_network` or `ribasim_nl.lumping.dhydro.read_dhydro_network` reads the network.

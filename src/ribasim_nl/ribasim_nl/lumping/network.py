@@ -19,7 +19,6 @@ from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Polyg
 from shapely.geometry.base import BaseGeometry
 
 from ribasim_nl.geometry import polygon_parts, union_polygons
-from ribasim_nl.lumping.utils import merge_grouped, quicksort_order
 
 logger = logging.getLogger(__name__)
 
@@ -394,26 +393,59 @@ def create_basin_connections(
 
     # split nodes on an edge connect the basins of its nodes
     conn_struct = conn.loc[conn["edge_no"] != -1].drop(columns=["node_no", "from_node", "to_node"], errors="ignore")
-    conn_struct = merge_grouped(conn_struct, edges[["from_node", "to_node", "edge_no"]], on="edge_no")
+    conn_struct = pd.merge(
+        conn_struct, edges[["from_node", "to_node", "edge_no"]], on="edge_no", how="inner", validate="many_to_one"
+    )
     drop = ["from_node", "to_node", "node_no", "edge_no"]
-    conn_struct_us = merge_grouped(conn_struct, nodes[["node_no", "basin"]], left_on="from_node", right_on="node_no")
+    conn_struct_us = pd.merge(
+        conn_struct,
+        nodes[["node_no", "basin"]],
+        left_on="from_node",
+        right_on="node_no",
+        how="inner",
+        validate="many_to_one",
+    )
     conn_struct_us = conn_struct_us.drop(columns=drop)
-    conn_struct_ds = merge_grouped(conn_struct, nodes[["node_no", "basin"]], left_on="to_node", right_on="node_no")
+    conn_struct_ds = pd.merge(
+        conn_struct,
+        nodes[["node_no", "basin"]],
+        left_on="to_node",
+        right_on="node_no",
+        how="inner",
+        validate="many_to_one",
+    )
     conn_struct_ds = conn_struct_ds.drop(columns=drop)
 
     # split nodes on a node connect the basins of its edges
     conn_nodes = conn.loc[conn["node_no"] != -1].drop(columns=["edge_no", "from_node", "to_node"], errors="ignore")
     edge_columns = ["basin", "from_node", "to_node", "edge_no"]
-    conn_nodes_ds = merge_grouped(conn_nodes, edges[edge_columns], left_on="node_no", right_on="from_node")
+    conn_nodes_ds = pd.merge(
+        conn_nodes, edges[edge_columns], left_on="node_no", right_on="from_node", how="inner", validate="one_to_many"
+    )
     conn_nodes_ds = conn_nodes_ds.drop(columns=drop)
-    conn_nodes_us = merge_grouped(conn_nodes, edges[edge_columns], left_on="node_no", right_on="to_node")
+    conn_nodes_us = pd.merge(
+        conn_nodes, edges[edge_columns], left_on="node_no", right_on="to_node", how="inner", validate="one_to_many"
+    )
     conn_nodes_us = conn_nodes_us.drop(columns=drop)
 
-    conn_ds = merge_grouped(pd.concat([conn_nodes_ds, conn_struct_ds]), basins[["basin", "geometry"]], on="basin")
+    # a basin of two nodes has a row for each edge between them, see `create_basins`
+    conn_ds = pd.merge(
+        pd.concat([conn_nodes_ds, conn_struct_ds]),
+        basins[["basin", "geometry"]],
+        on="basin",
+        how="inner",
+        validate="many_to_many",
+    )
     conn_ds = conn_ds.rename(columns={"geometry": "geom_basin"})
     conn_ds["connection"] = "split_node_to_basin"
     conn_ds["geometry"] = _lines(conn_ds, "geom_split_node", "geom_basin")
-    conn_us = merge_grouped(pd.concat([conn_nodes_us, conn_struct_us]), basins[["basin", "geometry"]], on="basin")
+    conn_us = pd.merge(
+        pd.concat([conn_nodes_us, conn_struct_us]),
+        basins[["basin", "geometry"]],
+        on="basin",
+        how="inner",
+        validate="many_to_many",
+    )
     conn_us = conn_us.rename(columns={"geometry": "geom_basin"})
     conn_us["connection"] = "basin_to_split_node"
     conn_us["geometry"] = _lines(conn_us, "geom_basin", "geom_split_node")
@@ -458,7 +490,7 @@ def create_boundary_connections(
     else:
         conn = flow
     conn = gpd.GeoDataFrame(conn, geometry="geometry", crs=boundaries.crs)
-    return conn.iloc[quicksort_order(conn["boundary_id"])]
+    return conn.sort_values("boundary_id", kind="stable")
 
 
 def remove_basins_from_boundary(
@@ -524,7 +556,7 @@ def remove_boundary_basins(
         boundary_connections["split_node"] = boundary_connections["split_node"].fillna(-1).astype(int)
     else:
         boundary_connections["split_node"] = -1
-    boundary_connections = boundary_connections.iloc[quicksort_order(boundary_connections["boundary_id"])]
+    boundary_connections = boundary_connections.sort_values("boundary_id", kind="stable")
     boundary_connections = boundary_connections.reset_index(drop=True)
     boundary_connections = boundary_connections.drop(
         columns=["geom_boundary", "geom_basin", "geom_split_node"], errors="ignore"

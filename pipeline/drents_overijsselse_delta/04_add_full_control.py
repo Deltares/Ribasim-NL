@@ -1,7 +1,5 @@
 # %%
 import geopandas as gpd
-from ribasim import Node
-from ribasim.nodes import level_boundary, pump
 from ribasim_nl.control import (
     add_controllers_to_supply_areas,
     add_controllers_to_uncontrolled_connector_nodes,
@@ -14,7 +12,6 @@ from ribasim_nl.control import (
 )
 from ribasim_nl.junctions import junctionify
 from ribasim_nl.run_model import write_steady_state_scenarios
-from shapely import Point
 
 from ribasim_nl import CloudStorage, Model
 
@@ -58,26 +55,6 @@ EXCLUDE_NODES = {n("sluis.3321"), n("sluis.3328"), n("sluis.3329"), n("sluis.164
 
 aanvoergebieden_df = gpd.read_file(aanvoergebieden_gpkg, fid_as_index=True).dissolve(by="aanvoergebied")
 
-# Extra aanvoerpomp bij basin up:duikersifonhevel.24641, met boundary op dezelfde plek/level als boundary bnd:72.
-assert model.level_boundary.static.df is not None
-boundary_level = model.level_boundary.static.df.loc[
-    model.level_boundary.static.df.node_id == n("bnd:72"), "level"
-].dropna()
-dod_extra_boundary = model.level_boundary.add(
-    Node(
-        geometry=model.level_boundary[n("bnd:72")].geometry,
-        name="extra boundary bij 72",
-        meta_couple_authority="Vechtstromen",
-    ),
-    tables=[level_boundary.Static(level=[float(boundary_level.iloc[0]) if not boundary_level.empty else 0.0])],
-)
-dod_extra_supply_pump = model.pump.add(
-    Node(geometry=Point(240732.7023, 541529.6371), name="extra aanvoerpomp bij 3225"),
-    tables=[pump.Static(flow_rate=[1.2], max_flow_rate=[1.2], min_upstream_level=[14.86])],
-)
-model.link.add(dod_extra_boundary, dod_extra_supply_pump)
-model.link.add(dod_extra_supply_pump, model.get_node(n("up:duikersifonhevel.24641")))
-
 # %%
 # Linkrichting fixes
 # Houd deze lange data-lijsten compact; formatters klappen ze anders uit naar een node-id per regel.
@@ -89,7 +66,7 @@ reverse_link_ids = [
     lk("duikersifonhevel.167820", "up:stuw.2066"), lk("up:sluis.3335", "duikersifonhevel.425643"), lk("up:duikersifonhevel.402808", "ow:hydroobject.211426"), lk("up:gemaal.11489", "gemaal.11489"), lk("up:gemaal.11496", "gemaal.11496"), lk("up:duikersifonhevel.283277", "stuw.43402"), lk("up:duikersifonhevel.283277", "gemaal.19590"), lk("up:duikersifonhevel.24685", "duikersifonhevel.24685"), lk("up:duikersifonhevel.15715", "stuw.2350"), lk("up:duikersifonhevel.25036", "duikersifonhevel.25036"), lk("stuw.2095", "up:stuw.2095"), lk("up:duikersifonhevel.27203", "stuw.4307"), lk("up:gemaal.141", "gemaal.141"),
     lk("up:stuw.2066", "stuw.2066"), lk("up:duikersifonhevel.17184", "duikersifonhevel.17184"), lk("up:duikersifonhevel.25321", "gemaal.123"), lk("up:gemaal.11462", "gemaal.11469"), lk("up:duikersifonhevel.20543", "gemaal.65"), lk("duikersifonhevel.20543", "up:duikersifonhevel.20543"), lk("up:duikersifonhevel.286295", "duikersifonhevel.286295"), lk("up:gemaal.11499", "gemaal.11499"), lk("up:gemaal.38", "gemaal.38"), lk("up:duikersifonhevel.17221", "duikersifonhevel.17221"), lk("up:duikersifonhevel.278248", "duikersifonhevel.278248"), lk("up:duikersifonhevel.276424", "duikersifonhevel.276424"), lk("up:duikersifonhevel.285308", "duikersifonhevel.285308"),
     lk("up:duikersifonhevel.285046", "duikersifonhevel.285046"), lk("up:duikersifonhevel.276904", "duikersifonhevel.561264"), lk("up:duikersifonhevel.276450", "duikersifonhevel.276450"), lk("up:duikersifonhevel.24642", "duikersifonhevel.24642"), lk("up:duikersifonhevel.25618", "ow:hydroobject.10384"), lk("up:duikersifonhevel.24636", "duikersifonhevel.24636"), lk("up:duikersifonhevel.167820", "duikersifonhevel.167820"), lk("sluis.1973", "bnd:28"), lk("bnd:39", "duikersifonhevel.11883"), lk("gemaal.38", "bnd:41"), lk("loc:204572,507737", "duikersifonhevel.778260"), lk("gemaal.19590", "loc:204572,507737"), lk("gemaal.11469", "bnd:63"),
-    lk("gemaal.11524", "bnd:64"), lk("duikersifonhevel.24636", "bnd:102"), lk("loc:197542,525242", "sluis.1973"),lk("bnd:25", "loc:231794,557486"),lk("loc:231794,557486", "up:duikersifonhevel.24754"),lk("bnd:62", "loc:236707,526926"),lk("loc:236707,526926", "up:duikersifonhevel.23536"),lk("loc:240741,541524", "loc:240733,541530"),lk("loc:240733,541530", "up:duikersifonhevel.24641")
+    lk("gemaal.11524", "bnd:64"), lk("duikersifonhevel.24636", "bnd:102"), lk("loc:197542,525242", "sluis.1973"),lk("bnd:25", "loc:231794,557486"),lk("loc:231794,557486", "up:duikersifonhevel.24754"),lk("bnd:62", "loc:236707,526926"),lk("loc:236707,526926", "up:duikersifonhevel.23536")
 ]
 # fmt: on
 
@@ -212,22 +189,17 @@ pump_max_flow_rate_by_node_id = {
     n("gemaal.11472_aanvoer"): 8.5,  # Ankersmit
     n("gemaal.91"): 1.5,  # Smildersluis
     n("gemaal.92"): 1.3,  # Zwiggeltersluis
+    # Inlaat gemaal Stroink, uit de dwkeys van LHM 4.3 (DM-district 13); de HyDAMO-data geeft alleen het afvoergemaal
+    n("Stroink (KIN)"): 6.4,
     # Todo: Capaciteiten nog navragen van Sultansmeer (gemaal.99), Weerwille (gemaal.98) en Oldenhave (gemaal.108)
-}
-pump_max_flow_rate_parameterized_zero_by_node_id = {
-    n("Stroink (KIN)"): 20.0,  # xlsx max_flow_rate nul; voorkom aanvoerblokkade
-}
-pump_max_flow_rate_all_by_node_id = {
-    **pump_max_flow_rate_parameterized_zero_by_node_id,
-    **pump_max_flow_rate_by_node_id,
 }
 max_flow_rate_aanvoer_by_node_id = {
     **outlet_max_flow_rate_aanvoer_by_node_id,
-    **pump_max_flow_rate_all_by_node_id,
+    **pump_max_flow_rate_by_node_id,
 }
 
 set_max_flow_rate(model.outlet.static.df, outlet_max_flow_rate_by_node_id)
-set_max_flow_rate(model.pump.static.df, pump_max_flow_rate_all_by_node_id)
+set_max_flow_rate(model.pump.static.df, pump_max_flow_rate_by_node_id)
 
 
 # %%
@@ -257,7 +229,7 @@ supply_nodes = [
     n("duikersifonhevel.22973"), n("duikersifonhevel.24690"), n("duikersifonhevel.25599"), n("duikersifonhevel.17092"), n("duikersifonhevel.25321"), n("KOR-03827"), n("duikersifonhevel.402808"), n("duikersifonhevel.24636"), n("duikersifonhevel.26990"), n("duikersifonhevel.595189"), n("duikersifonhevel.16081"), n("duikersifonhevel.17131"), n("duikersifonhevel.24772"), n("duikersifonhevel.18971"), n("duikersifonhevel.584303"), n("duikersifonhevel.277495"),
     n("duikersifonhevel.275113"), n("duikersifonhevel.213118"), n("gemaal.11411@2"), n("stuw.43416"), n("ow:hydroobject.497881"), n("ow:hydroobject.203309"), n("ow:hydroobject.10384"), n("ow:hydroobject.211426"), n("ow:hydroobject.236366"),
     n("loc:206536,521945"), n("sluis.2281"), n("duikersifonhevel.25276"), n("Galgenrak (KIN)"), n("Westeinde_1"),
-    n("loc:227572,521656"), n("stuw.43145@2"), n("loc:231794,557486"), n("loc:236707,526926"),n("loc:240733,541530")
+    n("loc:227572,521656"), n("stuw.43145@2"), n("loc:231794,557486"), n("loc:236707,526926")
 ]
 
 drain_nodes = [
@@ -283,8 +255,6 @@ drain_nodes = [
     n("gemaal.26"), n("gemaal.4330"), n("loc:205276,484889"),n("loc:240732,541530")
 ]
 # fmt: on
-
-supply_nodes.append(dod_extra_supply_pump.node_id)
 
 
 # %%
@@ -543,14 +513,6 @@ junctionify(model)
 # %%
 # Laatste handmatige correcties
 
-# Nieuwe aanvoerpomp: alleen debiet in aanvoer, afvoer blijft 0.
-mask = model.pump.static.df.node_id == dod_extra_supply_pump.node_id
-model.pump.static.df.loc[mask, "min_upstream_level"] = 14.86
-model.pump.static.df.loc[mask, "max_downstream_level"] = 17.7
-mark_level_update_protected(model.pump.static.df, mask, model=model)
-model.pump.static.df.loc[mask & (model.pump.static.df.control_state == "aanvoer"), ["flow_rate", "max_flow_rate"]] = 1.2
-model.pump.static.df.loc[mask & (model.pump.static.df.control_state == "afvoer"), ["flow_rate", "max_flow_rate"]] = 0.0
-
 # Handmatige ondergrens voor node loc:240732,541530.
 for static_df in [model.outlet.static.df, model.pump.static.df]:
     assert static_df is not None
@@ -589,7 +551,7 @@ cap_supply_and_drain_flow_rates(
     flow_control_nodes,
     max_flow_rate_aanvoer=outlet_max_flow_rate_aanvoer_by_node_id,
     max_flow_rate_by_node_type={"Outlet": outlet_max_flow_rate_by_node_id, "Pump": pump_max_flow_rate_by_node_id},
-    protected_node_ids={*EXCLUDE_NODES, dod_extra_supply_pump.node_id},
+    protected_node_ids=EXCLUDE_NODES,
     known_node_ids=outlet_max_flow_rate_afvoer_by_node_id,
 )
 

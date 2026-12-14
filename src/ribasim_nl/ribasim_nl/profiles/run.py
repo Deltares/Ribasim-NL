@@ -579,6 +579,9 @@ def _overwrite_depth(
 ) -> gpd.GeoDataFrame:
     """Overwrite the representative depth of (large) water bodies based on (Multi)Polygon(s).
 
+    A hydro-object takes the depth of the water bodies that hold at least half its length, so that the ditches that end
+    at a water body keep their own depth.
+
     :param hydro_objects: hydro-objects containing representative depths
     :param water_bodies: (Multi)Polygon-data with depth-values to overwrite
     :param col_depth: column-name of `water_bodies` containing depth-values
@@ -601,7 +604,12 @@ def _overwrite_depth(
         msg = f"Depth-column not found in the water bodies: {water_bodies.columns=}"
         raise IndexError(msg)
 
-    # overwrite representative depths
-    for g, v in water_bodies[["geometry", col_depth]].values:
-        hydro_objects.loc[hydro_objects.intersects(g), "depth"] = v
+    # overwrite representative depths, per depth, so that adjacent water bodies of one depth count together
+    assert hydro_objects.index.is_unique, "Expected a unique index of the hydro-objects"
+    length = hydro_objects.length
+    per_depth = water_bodies[[col_depth, "geometry"]].dissolve(by=col_depth)
+    for v, g in zip(per_depth.index.to_numpy(dtype=float), per_depth.geometry, strict=True):
+        candidates = hydro_objects.index[hydro_objects.intersects(g)]
+        inside = hydro_objects.loc[candidates].intersection(g).length >= 0.5 * length[candidates]
+        hydro_objects.loc[candidates[inside.to_numpy()], "depth"] = v
     return hydro_objects

@@ -25,6 +25,7 @@ cloud = CloudStorage()
 paths = WaterBoardPaths(cloud, waterschap, base_model_versie)
 splitted_basin_3_path = cloud.joinpath(waterschap, "verwerkt/Splitting_basins/Opgeknipte_basin_3.gpkg")
 splitted_basin_1800_path = cloud.joinpath(waterschap, "verwerkt/Splitting_basins/Opgeknipte_basin_1800-01.gpkg")
+splitted_basin_2080_path = cloud.joinpath(waterschap, "verwerkt/Splitting_basins/Opgeknipte_basin_2080-09.gpkg")
 
 default_level = 0.42 if AANVOER_CONDITIONS else -0.42  # default LevelBoundary level
 
@@ -165,11 +166,12 @@ ribasim_param.add_outlets(ribasim_model)
 ribasim_param.clean_tables(ribasim_model, waterschap)
 
 # split the Schermerboezem to improve model convergence, and the boezem of the Kanaal Omval-Kolhorn alike, so that the
-# water of both meets a similar resistance on the way to the pumping stations, see #1127
+# water of both meets a similar resistance on the way to the pumping stations, see #1127; split the Amstelmeerboezem
+# into the Amstelmeer and its canals, so that the water of each canal goes its own way, see #1156
 node_cache = NodeMetaCache(ribasim_model)
 for splitted_basin_path, basin_id in zip(
-    [splitted_basin_3_path, splitted_basin_1800_path],
-    [n("peilgebied_1000-01"), n("peilgebied_1800-01")],
+    [splitted_basin_3_path, splitted_basin_1800_path, splitted_basin_2080_path],
+    [n("peilgebied_1000-01"), n("peilgebied_1800-01"), n("peilgebied_2080-09")],
     strict=True,
 ):
     splitter = SplitBasins(

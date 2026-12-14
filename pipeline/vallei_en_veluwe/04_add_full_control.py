@@ -269,7 +269,7 @@ n("KST-1430"), n("KST-4289"), n("KST-1454"), n("KST-4167"), n("KST-782"), n("KST
 n("KST-3162"), n("KDU-4883"), n("KST-804"), n("KGM-17"), n("KST-4662"), n("KST-4663"), n("KDU-76900"), n("KDU-15568"),
 n("KST-4846"), n("KST-3976"), n("KDU-20889"), n("KDU-20036"), n("KST-4815"), n("KST-1316"), n("KST-1315"),
 n("KST-1314"), n("KST-4950"), n("KST-4952"), n("KST-148"), n("KST-246"), n("KST-212"), n("KST-4848"), n("KST-206"),
-n("KST-4176"), n("KST-4176"), n("up:KGM-8"), n("Gemaal Oostsingel"), n("Vlieterweg")]
+n("KST-4176"), n("KST-4176"), n("up:KGM-8"), n("Gemaal Oostsingel"), n("Vlieterweg"), n("KST-1169")]
 # fmt: on
 
 

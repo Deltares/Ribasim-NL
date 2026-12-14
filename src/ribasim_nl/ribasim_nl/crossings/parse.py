@@ -1,9 +1,10 @@
 """Find the crossings of the hydro-objects with the boundaries of the peilgebieden, of a level controlled authority.
 
 A port of `parse_crossings` of `peilbeheerst_model` by HKV (Guy Hendrickx), the version of 2024 that made the crossings of
-the input models. It was run in spring 2024 with numpy 1.26 on a CPU without AVX-512; the order of the crossings, and so
-the node IDs of the input models, follows from the unstable sorts of then, which are emulated with
-`ribasim_nl.lumping.utils.quicksort_order`. See `docs/dev/reproducing-models.qmd`.
+the input models. It was run in spring 2024 with numpy 1.26 on a CPU without AVX-512; the order of the crossings follows
+from the unstable sorts of then, which are emulated with `ribasim_nl.lumping.utils.quicksort_order`, since it decides
+which of stacked crossings is used, and which crossing gives a Basin its level, see `ribasim_nl.crossings.model`. See
+`docs/dev/reproducing-models.qmd`.
 
 Each crossing is a point where a hydro-object crosses the boundary of a peilgebied, with the peilgebied it flows from and
 to, and the stuwen and gemalen near it. Crossings are filtered with the culverts (duikersifonhevel), aggregated to one

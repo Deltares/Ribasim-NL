@@ -2,8 +2,9 @@
 import logging
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import geopandas as gpd
 import pandas as pd
@@ -17,6 +18,7 @@ import ribasim_nl
 from ribasim_nl import Model
 from ribasim_nl.case_conversions import pascal_to_snake_case
 from ribasim_nl.control_layout import (
+    DEFAULT_FLOW_RATE_THRESHOLD_MARGIN,
     DEFAULT_LEVEL_THRESHOLD_RANGE,
     MAALSTOP_LEVEL_OFFSET,
     control_condition_thresholds,
@@ -510,7 +512,7 @@ def add_control_functions_to_connector_nodes(
     drain_nodes: list[int],
     supply_nodes: list[int],
     flow_control_nodes: list[int],
-    flushing_nodes: Mapping[int, float | Mapping[str, float]],
+    flushing_nodes: "FlushingNodes",
     is_supply_node_column: str = "meta_supply_node",
 ) -> gpd.GeoDataFrame:
     """Add control functions `drain`, `supply`, `flusing` or `flow_control` to nodes
@@ -527,40 +529,23 @@ def add_control_functions_to_connector_nodes(
         List of node_ids that is forced to the function `supply`
     flow_control_nodes: list[int]
         List of node_ids that will be forced to the function `flow_control`
-    flushing_nodes : dict[int, float | dict[str, float]]
-        Flushing nodes with their demands in the form of {node_id:demand}
+    flushing_nodes : FlushingNodes
+        Flushing nodes with their demands, see `flushing_demand_table`. Those outside the supply area are left out.
     is_supply_node_column : str, optional
         Column in model.pump.node.df and model.outlet.node.df indicates if node is a supply-node, by default "meta_supply_node"
 
     Returns
     -------
     gpd.GeoDataFrame
-        Table with columns `node_id`, `from_node_id`, `to_node_id`, `function` and `demand` that can be used in `add_controllers_to_connector_nodes` function
+        Table with columns `node_id`, `from_node_id`, `to_node_id`, `function` and the demand columns of
+        `flushing_demand_table` that can be used in `add_controllers_to_connector_nodes` function
     """
-
-    def parse_flushing_values(flushing_nodes: Mapping[int, float | Mapping[str, float]]):
-        def value_to_list(value):
-            if isinstance(value, (int, float)):
-                return [value, value, value]
-            if isinstance(value, dict):
-                try:
-                    return [value["summer"], value["summer"], value["winter"]]
-                except KeyError:
-                    raise ValueError(
-                        f'flushing node dict value should be {{"summer": float, "winter": float}}, got {value}'
-                    ) from None
-
-            else:
-                raise ValueError(
-                    f'flushing node value should be either float or dict as {{"summer": float, "winter": float}}, got {value}'
-                )
-
-        return [value_to_list(i) for i in flushing_nodes.values()]
+    flushing_df = flushing_demand_table(model, flushing_nodes)
 
     # get a node_table with node_type, from_node_id, to_node_id, function (drain, supply, flow_control or flushing) and demand_flow_rate (if flushing)
 
-    # Step: check if we miss any user-defined supply, drain or flushing nodes
-    # aggregate all nodes and see if we miss any supply-drain or flushing nodes
+    # Step: check if we miss any user-defined supply, drain or flow control nodes; the flushing demands are those
+    # of the whole authority, so the scripts check that each exit gets the function `flushing`
     all_nodes = node_positions.index.to_list()
     all_node_ids = set(all_nodes)
 
@@ -570,7 +555,6 @@ def add_control_functions_to_connector_nodes(
     removed_supply_nodes = sorted(set(supply_nodes) - all_node_ids)
     removed_drain_nodes = sorted(set(drain_nodes) - all_node_ids)
     removed_flow_control_nodes = sorted(set(flow_control_nodes) - all_node_ids)
-    removed_flushing_nodes = sorted(set(flushing_nodes) - all_node_ids)
 
     if removed_supply_nodes:
         print(f"WARNING removed supply_nodes not in node_positions: {removed_supply_nodes}")
@@ -578,13 +562,12 @@ def add_control_functions_to_connector_nodes(
         print(f"WARNING removed drain_nodes not in node_positions: {removed_drain_nodes}")
     if removed_flow_control_nodes:
         print(f"WARNING removed flow_control_nodes not in node_positions: {removed_flow_control_nodes}")
-    if removed_flushing_nodes:
-        print(f"WARNING removed flushing_nodes not in node_positions: {removed_flushing_nodes}")
 
     supply_nodes = sorted(set(supply_nodes) & all_node_ids)
     drain_nodes = sorted(set(drain_nodes) & all_node_ids)
     flow_control_nodes = sorted(set(flow_control_nodes) & all_node_ids)
-    flushing_nodes = {node_id: value for node_id, value in flushing_nodes.items() if node_id in all_node_ids}
+    flushing_df = flushing_df[flushing_df.index.isin(all_node_ids)]
+    flushing_node_ids = flushing_df.index.to_list()
 
     # step: selected_nodes_df with `from_node_id` and `to_node_id` columns
     selected_nodes_df = get_node_table_with_from_to_node_ids(model, node_ids=all_nodes, max_iter=20)
@@ -595,7 +578,7 @@ def add_control_functions_to_connector_nodes(
     if is_supply_node_column not in selected_nodes_df.columns:
         selected_nodes_df[is_supply_node_column] = False
     selected_nodes_df.loc[supply_nodes, is_supply_node_column] = True
-    inflow_nodes = [i for i in inflow_nodes if i not in drain_nodes + list(flushing_nodes.keys()) + flow_control_nodes]
+    inflow_nodes = [i for i in inflow_nodes if i not in drain_nodes + flushing_node_ids + flow_control_nodes]
     supply_nodes = sorted(
         set(selected_nodes_df[selected_nodes_df[is_supply_node_column]].index.to_list() + inflow_nodes)
     )
@@ -611,7 +594,7 @@ def add_control_functions_to_connector_nodes(
 
     # list all flow_control_nodes
     graph = model.graph
-    skip_nodes = drain_nodes + supply_nodes + list(flushing_nodes.keys())
+    skip_nodes = drain_nodes + supply_nodes + flushing_node_ids
     _all_downstream_nodes: list[int] = []
     for node_id in supply_nodes:
         _downstream_nodes = downstream_nodes(graph=graph, node_id=node_id, stop_at_node_ids=drain_nodes)
@@ -621,7 +604,7 @@ def add_control_functions_to_connector_nodes(
     flow_control_nodes = sorted(set(flow_control_nodes))
 
     # list all drain_nodes again. The other nodes drain by default, except the reverse of a drain node, which supplies
-    skip_nodes = flow_control_nodes + supply_nodes + list(flushing_nodes.keys())
+    skip_nodes = flow_control_nodes + supply_nodes + flushing_node_ids
     default_nodes = [i for i in all_nodes if i not in skip_nodes + drain_nodes]
     supply_nodes = sorted(_reversed_node_ids(selected_nodes_df, default_nodes, drain_nodes) | set(supply_nodes))
     drain_nodes = sorted(i for i in all_nodes if i not in skip_nodes and i not in supply_nodes)
@@ -632,18 +615,12 @@ def add_control_functions_to_connector_nodes(
         (supply_nodes, "supply"),
         (drain_nodes, "drain"),
         (flow_control_nodes, "flow_control"),
-        (list(flushing_nodes.keys()), "flushing"),
+        (flushing_node_ids, "flushing"),
     ]:
         selected_nodes_df.loc[node_ids, "function"] = function
 
-    # Step: add demand_flow_rate for flushing nodes
-    selected_nodes_df["demand_flow_rate"] = pd.Series(dtype="float")
-    selected_nodes_df["demand_flow_rate_summer"] = pd.Series(dtype="float")
-    selected_nodes_df["demand_flow_rate_winter"] = pd.Series(dtype="float")
-    if flushing_nodes:
-        selected_nodes_df.loc[
-            list(flushing_nodes.keys()), ["demand_flow_rate", "demand_flow_rate_summer", "demand_flow_rate_winter"]
-        ] = parse_flushing_values(flushing_nodes)
+    # Step: add the demands of the flushing nodes
+    selected_nodes_df = selected_nodes_df.join(flushing_df)
 
     # Last check
     if len(all_nodes) != len(selected_nodes_df):
@@ -1308,6 +1285,272 @@ def add_controllers_to_flow_control_nodes(
     _set_function(model, flow_control_nodes_df.index, "flow_control")
 
 
+# The times of a FlowDemand that differs between summer, from April to September, and winter: a year from the start of
+# the summer, which the cyclic time of the node repeats
+SEASONAL_DEMAND_TIME = [datetime(2020, 4, 1), datetime(2020, 10, 1), datetime(2021, 4, 1)]
+
+
+def seasonal_flow_demand(
+    summer: float, winter: float, demand_priority: int
+) -> tuple[list[flow_demand.Static | flow_demand.Time], bool]:
+    """The tables of a FlowDemand node with a demand [m3/s] in summer and in winter, and whether its time is cyclic.
+
+    The demand is static when it is the same in both seasons, else it follows `SEASONAL_DEMAND_TIME`.
+    """
+    summer, winter = float(summer), float(winter)
+    if not (math.isfinite(summer) and math.isfinite(winter) and summer >= 0 and winter >= 0):
+        raise ValueError(f"Expected finite, non-negative demands, got summer {summer} and winter {winter}")
+    if summer == winter:
+        return [flow_demand.Static(demand=[summer], demand_priority=[demand_priority])], False
+    demand = [summer, winter, summer]
+    return [flow_demand.Time(time=SEASONAL_DEMAND_TIME, demand=demand, demand_priority=[demand_priority] * 3)], True
+
+
+# The demand_priority of a category of the verdringingsreeks, lower being more important. It follows the priorities of
+# the Distributiemodel (DM) of the LHM, see the headers of its `lnks.txt` and `fixed.txt`, which the FlowDemands of the
+# main water system also follow. A category that is not in the table has that of its main category.
+DEMAND_PRIORITY = {
+    "1.3": 2,  # vulnerable wet nature
+    "2.1": 3,  # drinking water
+    "2.2": 4,  # cooling water of power stations
+    "3.1": 5,  # process water, in the numbering of the IJsselmeergebied of 2021
+    "4": 10,  # the other interests, such as most flushing
+}
+
+
+def demand_priority(category: str) -> int:
+    """The demand_priority of a category of the verdringingsreeks, such as "4.2", see `DEMAND_PRIORITY`."""
+    main, _, sub = category.partition(".")
+    if not (main.isdigit() and sub.isdigit()):
+        raise ValueError(f"Expected a category of the verdringingsreeks such as '4.2', got {category!r}")
+    for key in (category, main):
+        if key in DEMAND_PRIORITY:
+            return DEMAND_PRIORITY[key]
+    raise ValueError(f"No demand_priority for category {category!r} in DEMAND_PRIORITY")
+
+
+@dataclass(frozen=True)
+class FlushingDemand:
+    """The flushing demand of an area: a minimum flow rate [m3/s] at its exit.
+
+    The level controlled models add it with `add_flushing_demands`, the gravity controlled models with their control,
+    see `flushing_demand_table`.
+    """
+
+    key: str  # meta_key of the Outlet or Pump where the water leaves the area
+    summer: float  # from April to September
+    winter: float  # from October to March
+    category: str  # of the verdringingsreeks, which gives its priority, see `demand_priority`
+    source: str  # where the demand comes from
+    # level [m+NAP] upstream below which the flushing stops, in the level controlled models. The gravity controlled
+    # models stop below the target level upstream, which follows the seasons, see
+    # `add_controllers_and_demand_to_flushing_nodes`.
+    stop_level: float | None = None
+
+    def __post_init__(self) -> None:
+        """Check the demand, its category and its stop level."""
+        seasonal_flow_demand(self.summer, self.winter, demand_priority(self.category))
+        if max(self.summer, self.winter) <= 0:
+            raise ValueError(f"Expected a positive flushing demand at {self.key}")
+        if self.stop_level is not None and not math.isfinite(self.stop_level):
+            raise ValueError(f"Expected a finite stop level at {self.key}, got {self.stop_level}")
+
+
+def _hand_over_to_flushing(model: Model, node_id: int, demand: FlushingDemand, open_stop: float) -> None:
+    """Let the drain control of exit `node_id` switch it to its closed state, which flushes, below the demand.
+
+    The drain holds the level at `open_stop`, its `min_upstream_level`, where it drains less than the demand. This
+    gives its DiscreteControl, on the level of one Basin, the layout of the flushing nodes of the gravity models, see
+    `add_controllers_and_demand_to_flushing_nodes`: a second condition on the flow rate of the node, below the demand
+    of the season. The node closes when its flow rate falls below the demand while the level is low, that is below
+    the end of the ramp of `open_stop`, and opens again when the level rises. Without a demand, in a season, it does
+    not close on its flow rate and opens when it was closed, so it drains as before.
+    """
+    static_df = model.get_component(model.get_node_type(node_id)).static.df
+    assert static_df is not None
+    rows = static_df["node_id"] == node_id
+    closed_states = static_df.loc[rows & off_state_mask(static_df), "control_state"].tolist()
+    open_states = static_df.loc[rows & ~off_state_mask(static_df), "control_state"].tolist()
+    link_df = model.link.df
+    control_ids = link_df.loc[(link_df.link_type == "control") & (link_df.to_node_id == node_id), "from_node_id"]
+    variable_df = model.discrete_control.variable.df
+    logic_df = model.discrete_control.logic.df
+    if len(control_ids) != 1 or variable_df is None or logic_df is None:
+        raise ValueError(f"Expected one DiscreteControl of the drain {demand.key}, got {control_ids.tolist()}")
+    control_id = int(control_ids.iloc[0])
+    variables = variable_df[variable_df.node_id == control_id]
+    logic = logic_df[logic_df.node_id == control_id]
+    if not (
+        len(closed_states) == len(open_states) == 1
+        and len(variables) == 1
+        and variables["variable"].iloc[0] == "level"
+        and model.get_node_type(int(variables["listen_node_id"].iloc[0])) == "Basin"
+        and set(zip(logic.truth_state, logic.control_state, strict=True))
+        == {("F", closed_states[0]), ("T", open_states[0])}
+    ):
+        raise ValueError(
+            f"{demand.key} stops draining at {open_stop}, above its flushing stop level {demand.stop_level}, and its "
+            "control is not one on the level of a Basin, which closes it when the level is low"
+        )
+    basin_id = int(variables["listen_node_id"].iloc[0])
+    name = model.node.df.at[control_id, "name"]
+    name = None if pd.isna(name) else str(name)
+
+    threshold_offset = model.solver.level_difference_threshold
+    (level_high,) = control_condition_thresholds(
+        layout_key="flow_demand",
+        compound_variable_id=1,
+        variable_name="level",
+        level_value=open_stop + 2 * threshold_offset,
+        weight=1.0,
+    )
+    level_low, level_high = level_threshold_pair(level_high, threshold_low=open_stop + threshold_offset)
+    flow_thresholds = []
+    for season_demand in (demand.summer, demand.winter):
+        if season_demand > 0:
+            (flow_rate_threshold,) = control_condition_thresholds(
+                layout_key="flow_demand",
+                compound_variable_id=2,
+                variable_name="flow_rate",
+                level_value=season_demand + DEFAULT_FLOW_RATE_THRESHOLD_MARGIN,
+                weight=-1.0,
+            )
+        else:
+            # above zero flow, so the condition turns false also in the closed state, and never true
+            flow_rate_threshold = 2 * DEFAULT_FLOW_RATE_THRESHOLD_MARGIN
+        flow_thresholds.append(flow_rate_threshold_pair(flow_rate_threshold))
+    seasonal = demand.summer != demand.winter
+    # summer, winter and summer again, see `SEASONAL_DEMAND_TIME`
+    flow_thresholds = [flow_thresholds[0], flow_thresholds[1], flow_thresholds[0]] if seasonal else flow_thresholds[:1]
+    n_times = len(flow_thresholds)
+    columns: dict[str, Any] = {
+        "compound_variable_id": [1] * n_times + [2] * n_times,
+        "condition_id": [1] * n_times + [2] * n_times,
+        "threshold_low": [level_low] * n_times + [low for low, _ in flow_thresholds],
+        "threshold_high": [level_high] * n_times + [high for _, high in flow_thresholds],
+    }
+    if seasonal:
+        columns["time"] = SEASONAL_DEMAND_TIME * 2
+    condition = discrete_control.Condition(**columns)
+    state = {"aanvoer": closed_states[0], "afvoer": open_states[0]}
+    truth_state, control_state = zip(*control_logic("flow_demand"), strict=True)
+    data = [
+        discrete_control.Variable(
+            compound_variable_id=[1, 2],
+            listen_node_id=[basin_id, node_id],
+            variable=["level", "flow_rate"],
+            weight=[1.0, -1.0],
+        ),
+        condition,
+        discrete_control.Logic(truth_state=list(truth_state), control_state=[state[i] for i in control_state]),
+    ]
+    reuse = _remove_discrete_control(model, node_id)
+    control_id = _add_replacing_control_node(model, node_id, data, "DiscreteControl", reuse, name)
+    model.node.df.at[control_id, "cyclic_time"] = seasonal
+    condition_df = model.discrete_control.condition.df
+    assert condition_df is not None
+    mark_threshold_update_protected(condition_df, condition_df.node_id == control_id)
+
+
+def add_flushing_demands(model: Model, demands: Iterable[FlushingDemand]) -> list[int]:
+    """Give the Outlet or Pump at the exit of each flushed area a FlowDemand node with its flushing demand.
+
+    A demand at the exit leaves out the evaporation and use within the area, which the model computes itself, and
+    demands in series do not add up, see https://github.com/Deltares/Ribasim-NL/issues/1151. Without allocation, the
+    demand is the minimum flow rate of the node under any control, which the inlets that hold the level of the area
+    supply. The node flushes down to the stop level, its `min_upstream_level` in the control states that close it, see
+    `off_state_mask`, so it cannot empty the area when the inlets fall short. Ribasim stops the demand with the flow,
+    so a drain that holds the level at its `min_upstream_level` above the stop level would hold back the flushing too.
+    Control in steps on the level of the area, see `set_discrete_level_control`, leaves the level to the inlets. A
+    drain on the level of one Basin, which holds it, switches to its closed state when it drains less than the demand,
+    see `_hand_over_to_flushing`. The levels of the node are protected from coupling-level updates, and it gets the
+    function `flushing`.
+
+    :return: the node IDs of the FlowDemand nodes, in the order of `demands`
+    """
+    demands = list(demands)
+    keys = [demand.key for demand in demands]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"Expected one flushing demand per node, got the keys {keys}")
+    node_ids = model.node_ids(keys)
+    demand_node_ids = []
+    for demand, node_id in zip(demands, node_ids, strict=True):
+        if demand.stop_level is None:
+            raise ValueError(f"The flushing demand at {demand.key} needs a stop level in a level controlled model")
+        node_type = model.get_node_type(node_id)
+        if node_type not in ("Outlet", "Pump"):
+            raise ValueError(f"Flushing demand at {demand.key}, a {node_type}, expected an Outlet or Pump")
+        static_df = model.get_component(node_type).static.df
+        assert static_df is not None
+        rows = static_df["node_id"] == node_id
+        closed = rows & off_state_mask(static_df)
+        if not closed.any():
+            raise ValueError(f"{node_type} {demand.key} needs a control state that closes it, in which it flushes")
+        open_stop = static_df.loc[rows & ~closed, "min_upstream_level"].astype(float).fillna(-math.inf).max()
+        if open_stop > demand.stop_level:
+            _hand_over_to_flushing(model, node_id, demand, open_stop)
+        max_flow_rate = static_df.loc[rows, "max_flow_rate"].astype(float).fillna(math.inf)
+        if (max_flow_rate < max(demand.summer, demand.winter)).any():
+            raise ValueError(f"The flushing demand at {demand.key} exceeds its max_flow_rate {max_flow_rate.min()}")
+        static_df.loc[closed, "min_upstream_level"] = demand.stop_level
+        mark_level_update_protected(static_df, rows)
+
+        tables, cyclic = seasonal_flow_demand(demand.summer, demand.winter, demand_priority(demand.category))
+        rates = f"{demand.summer:g}" if not cyclic else f"{demand.summer:g}/{demand.winter:g}"
+        node = model.get_node(node_id)
+        demand_node = model.flow_demand.add(
+            _offset_new_node(node, offset=10, angle=45, name=f"doorspoeling {rates} [m3/s]", cyclic_time=cyclic),
+            tables=tables,
+        )
+        model.link.add(demand_node, node)
+        demand_node_ids.append(demand_node.node_id)
+    _set_function(model, node_ids, "flushing")
+    return demand_node_ids
+
+
+# The demand_priority of the flushing demands of the gravity controlled models that are a rate without the category of
+# a source, which https://github.com/Deltares/Ribasim-NL/issues/1151 replaces by a `FlushingDemand` area by area
+UNSOURCED_FLUSHING_PRIORITY = 1
+
+# The flushing demands of a gravity controlled model: `FlushingDemand` records, or rates [m3/s] by node ID
+FlushingNodes = Mapping[int, float] | Sequence[FlushingDemand]
+
+
+def flushing_demand_table(model: Model, flushing_nodes: FlushingNodes) -> pd.DataFrame:
+    """The flushing demands of a gravity controlled model, by node ID.
+
+    A rate [m3/s] holds all year, with `UNSOURCED_FLUSHING_PRIORITY`. A `FlushingDemand` has no stop level here: the
+    gravity controlled models flush down to below the target level upstream, see
+    `add_controllers_and_demand_to_flushing_nodes`.
+
+    :return: the columns `demand_flow_rate_summer`, `demand_flow_rate_winter` and `demand_priority`
+    """
+    columns = ["demand_flow_rate_summer", "demand_flow_rate_winter", "demand_priority"]
+    if isinstance(flushing_nodes, Mapping):
+        rows = {int(node_id): (rate, rate, UNSOURCED_FLUSHING_PRIORITY) for node_id, rate in flushing_nodes.items()}
+    else:
+        demands = list(flushing_nodes)
+        keys = [demand.key for demand in demands]
+        if len(set(keys)) != len(keys):
+            raise ValueError(f"Expected one flushing demand per node, got the keys {keys}")
+        for demand in demands:
+            if demand.stop_level is not None:
+                raise ValueError(
+                    f"The flushing demand at {demand.key} has a stop level, but a gravity controlled model stops "
+                    "below the target level upstream"
+                )
+        rows = {
+            node_id: (demand.summer, demand.winter, demand_priority(demand.category))
+            for node_id, demand in zip(model.node_ids(keys), demands, strict=True)
+        }
+    table = pd.DataFrame.from_dict(rows, orient="index", columns=columns).astype(
+        {"demand_flow_rate_summer": float, "demand_flow_rate_winter": float, "demand_priority": int}
+    )
+    for summer, winter, priority in table.itertuples(index=False):
+        seasonal_flow_demand(summer, winter, priority)
+    return table
+
+
 def add_controllers_and_demand_to_flushing_nodes(
     model: Model,
     flushing_nodes_df: gpd.GeoDataFrame,
@@ -1315,39 +1558,37 @@ def add_controllers_and_demand_to_flushing_nodes(
     demand_threshold_offset: float = 0.001,
     us_target_level_offset_supply: float = -0.04,
     target_level_column: str = "meta_streefpeil",
-    summer_season_start: tuple[int, int] = (4, 1),
-    winter_season_start: tuple[int, int] = (10, 1),
     new_nodes_offset: float = 10,
     control_node_angle: int = 90,
     demand_node_angle: int = 45,
-    level_threshold_range: float = DEFAULT_LEVEL_THRESHOLD_RANGE,
     name: str = "uitlaat",
     demand_name_prefix: str = "doorspoeling",
 ) -> None:
     """Add control nodes to connector nodes draining a system/supply-area having a certain flow-demand (flushing_nodes)
+
+    A flushing node has two control states. In `afvoer` it drains with its capacity down to the target level
+    upstream; in `aanvoer` it passes only its FlowDemand, down to `us_target_level_offset_supply` below the target
+    level. Its DiscreteControl switches to `afvoer` when the level rises `2 * us_threshold_offset` above the target
+    level, and back to `aanvoer` when it falls below `us_threshold_offset` above the target level, where the drain still
+    passes its capacity, while the node passes less than its demand. So the level never stays where the drain stops and
+    holds back the flushing too, see https://github.com/Deltares/Ribasim-NL/issues/1151.
 
     Parameters
     ----------
     model : Model
         Ribasim Model
     flushing_nodes_df : gpd.GeoDataFrame
-        GeoDataFrame of connector nodes having a flusing function, including from_node_id and to_node_id, and demand_flow_rate column.
-        Optionally user specifies demand_flow_rate_summer and demand_flow_rate_winter to vary demand over winter/summer time
+        GeoDataFrame of connector nodes having a flusing function, including from_node_id and to_node_id, and the
+        demand columns of `flushing_demand_table`.
     us_threshold_offset : float
         Level offset of discrete-control to trigger flow. Should be => model.solver.level_difference_threshold.
         Default is 0.02.
-    level_threshold_range : float
-        Total range around level thresholds, by default DEFAULT_LEVEL_THRESHOLD_RANGE.
     demand_threshold_offset : float, optional
         Flow offset of discrete-control to trigger flow., by default 0.001
     us_target_level_offset_supply : float, optional
         Lowering upstream target levels in supply situation, by default -0.04
     target_level_column : str, optional
         Column in Basin.Area table that contains target level, by default "meta_streefpeil"
-    summer_season_start: tuple[int, int], optional
-        Start of summer-season to populate demand time-table (month, day), by default (4, 1)
-    winter_season_start: tuple[int, int], optional
-        Start of winter-season to populate demand time-table (month, day), by default (10, 1)
     new_nodes_offset : float, optional
         Offset control-node and demand-node with respect to connector-node, by default 10
     control_node_angle : int, optional
@@ -1363,24 +1604,16 @@ def add_controllers_and_demand_to_flushing_nodes(
     assert us_threshold_offset >= solver_threshold, "incompatible thresholds"
 
     node_types = model.node.df["node_type"]
-
-    # make sure we have a demand_flow_rate_summer and demand_flow_rate_winter
-    for col in ["demand_flow_rate_summer", "demand_flow_rate_winter"]:
-        if col not in flushing_nodes_df.columns:
-            flushing_nodes_df[col] = flushing_nodes_df["demand_flow_rate"]
-
-    # time list for summer/winter varying demand
-    time = [
-        datetime(2020, *summer_season_start),
-        datetime(2020, *winter_season_start),
-        datetime(2021, *summer_season_start),
-    ]
+    missing = {"demand_flow_rate_summer", "demand_flow_rate_winter", "demand_priority"} - set(flushing_nodes_df.columns)
+    if missing:
+        raise ValueError(f"The flushing nodes need the demand columns of `flushing_demand_table`, missing {missing}")
 
     for connector_node in flushing_nodes_df.itertuples():
         node_id = cast(int, connector_node.Index)
         node_type = str(connector_node.node_type)
         demand_flow_rate_summer = float(cast(float, connector_node.demand_flow_rate_summer))
         demand_flow_rate_winter = float(cast(float, connector_node.demand_flow_rate_winter))
+        demand_priority = int(cast(int, connector_node.demand_priority))
         # get upstream target_level and define min_upstream_level;
         us_node_id = cast(int, connector_node.from_node_id)
         us_target_level = _target_level(
@@ -1425,7 +1658,7 @@ def add_controllers_and_demand_to_flushing_nodes(
                     )
                 ]
                 * 2,
-                flow_rate=[0, 20],
+                flow_rate=[0, original_max_flow_rate],
                 max_flow_rate=[original_max_flow_rate, original_max_flow_rate],
                 control_state=control_state,
             ),
@@ -1438,7 +1671,7 @@ def add_controllers_and_demand_to_flushing_nodes(
                 layout_key="flow_demand",
                 compound_variable_id=1,
                 variable_name="level",
-                level_value=float(us_target_level) + float(us_threshold_offset),
+                level_value=float(us_target_level) + 2 * float(us_threshold_offset),
                 weight=1.0,
                 level_difference_threshold=float(us_threshold_offset),
             ),
@@ -1453,7 +1686,7 @@ def add_controllers_and_demand_to_flushing_nodes(
         ]
         truth_state, logic_control_state = zip(*control_logic("flow_demand"), strict=True)
         level_threshold_low, level_threshold_high = level_threshold_pair(
-            thresholds[0], threshold_range=level_threshold_range
+            thresholds[0], threshold_low=float(us_target_level) + float(us_threshold_offset)
         )
         flow_rate_threshold_low, flow_rate_threshold_high = flow_rate_threshold_pair(thresholds[1])
 
@@ -1487,27 +1720,9 @@ def add_controllers_and_demand_to_flushing_nodes(
 
         if demand_flow_rate_summer != demand_flow_rate_winter:
             demand_node_name = f"{demand_name_prefix} {demand_flow_str} [m3/s]"
-            demand_tables: list[flow_demand.Time | flow_demand.Static] = [
-                flow_demand.Time(
-                    time=time,
-                    demand=[
-                        float(demand_flow_rate_summer),
-                        float(demand_flow_rate_winter),
-                        float(demand_flow_rate_summer),
-                    ],
-                    demand_priority=[1, 1, 1],
-                )
-            ]
-            cyclic = True
         else:
             demand_node_name = f"{demand_name_prefix} {connector_node.demand_flow_rate_summer} [m3/s]"
-            demand_tables = [
-                flow_demand.Static(
-                    demand=[float(cast(float, connector_node.demand_flow_rate_summer))],
-                    demand_priority=[1],
-                )
-            ]
-            cyclic = False
+        demand_tables, cyclic = seasonal_flow_demand(demand_flow_rate_summer, demand_flow_rate_winter, demand_priority)
 
         node = model.get_node(node_id=node_id)
 
@@ -1549,7 +1764,7 @@ def add_controllers_to_connector_nodes(
     - `flow_control`: doorlaat
     - `flushing`: doorspoeling (uitlaat waarbij een minimale afvoer wordt gerealiseerd)
 
-    The column `demand` in `node_functions_df` only needs a capacity at nodes of type `flusing`. For other nodes this can be NaN and will be ignored.
+    The demand columns of `flushing_demand_table` in `node_functions_df` are only needed at nodes of type `flushing`.
 
     Each node gets its function in the node column `meta_function`.
 
@@ -1650,7 +1865,6 @@ def add_controllers_to_connector_nodes(
             flushing_nodes_df=flushing_nodes_df,
             us_threshold_offset=level_difference_threshold,
             target_level_column=target_level_column,
-            level_threshold_range=level_threshold_range,
         )
 
 
@@ -1659,7 +1873,7 @@ def add_controllers_to_supply_area(
     polygon: Polygon | MultiPolygon,
     ignore_intersecting_links: list[int],
     drain_nodes: list[int],
-    flushing_nodes: Mapping[int, float | Mapping[str, float]],
+    flushing_nodes: "FlushingNodes",
     supply_nodes: list[int],
     level_difference_threshold: float = 0.02,
     flow_control_nodes: list[int] | None = None,
@@ -1685,7 +1899,7 @@ def add_controllers_to_supply_area(
     - `flow_control`: doorlaat
     - `flushing`: doorspoeling (uitlaat waarbij een minimale afvoer wordt gerealiseerd)
 
-    The column `demand` only needs a capacity at nodes of type `flusing`. For other nodes this can be NaN and will be ignored.
+    The demand columns of `flushing_demand_table` are only needed at nodes of type `flushing`.
 
     Explanation of a node's `function` in terms of upstream/downstream levels, supply (aanvoer) or drain (afvoer) state:
     | function      | state determined by               | flow_rate @ supply-state | flow_rate @ drain-state | Nodes added                  |
@@ -1706,8 +1920,8 @@ def add_controllers_to_supply_area(
         Be cautious (!), only add id's to this list if you are sure it won't affect supply, by default []
     drain_nodes : list[int]
         List of node_ids that will be forced to drain
-    flushing_nodes : dict[int, float | dict[str, float]]
-        Flushing nodes with their demands in the form of {node_id:demand}
+    flushing_nodes : FlushingNodes
+        Flushing nodes with their demands, see `flushing_demand_table`. Those outside the supply area are left out.
     supply_nodes : list[int]
         List of node_ids that will be forced to supply
     flow_control_nodes: list[int], optional
@@ -2008,13 +2222,6 @@ def add_discharge_supply_nodes(
     """
     node_table_df = get_node_table_with_from_to_node_ids(model, node_ids=list(discharge_supply_nodes.keys()))
     node_types = model.node.df["node_type"]
-    summer_season_start: tuple[int, int] = (4, 1)
-    winter_season_start: tuple[int, int] = (10, 1)
-    time = [
-        datetime(2020, *summer_season_start),
-        datetime(2020, *winter_season_start),
-        datetime(2021, *summer_season_start),
-    ]
 
     for node_id, demand in discharge_supply_nodes.items():
         demand_summer = demand["summer"]
@@ -2041,7 +2248,7 @@ def add_discharge_supply_nodes(
 
         demand_tables = [
             flow_demand.Time(
-                time=time,
+                time=SEASONAL_DEMAND_TIME,
                 demand=[float(demand_summer), float(demand_winter), float(demand_summer)],
                 demand_priority=[1, 1, 1],
             )
@@ -2068,7 +2275,7 @@ def add_controllers_to_uncontrolled_connector_nodes(
     supply_nodes: list[int] | None = None,
     drain_nodes: list[int] | None = None,
     flow_control_nodes: list[int] | None = None,
-    flushing_nodes: Mapping[int, float] | None = None,
+    flushing_nodes: "FlushingNodes | None" = None,
     control_node_types: Sequence[str] | None = None,
     us_target_level_offset_supply: float = -0.04,
     level_difference_threshold: float = 0.02,
@@ -2105,8 +2312,8 @@ def add_controllers_to_uncontrolled_connector_nodes(
         Nodes die je expliciet als drain wilt (alleen als nog uncontrolled).
     flow_control_nodes : list[int]
         Nodes die je expliciet als flow_control wilt (alleen als nog uncontrolled).
-    flushing_nodes : dict[int, float]
-        Flushing nodes with their demands in the form of {node_id:demand} (onnly if still uncontrolled)
+    flushing_nodes : FlushingNodes
+        Flushing nodes with their demands, see `flushing_demand_table` (only if still uncontrolled)
     control_node_types : list[Literal["Pump","Outlet"]]
         Welke connector node types meegenomen worden.
     us_target_level_offset_supply : float
@@ -2135,7 +2342,7 @@ def add_controllers_to_uncontrolled_connector_nodes(
     exclude_nodes = exclude_nodes or []
     supply_nodes = supply_nodes or []
     drain_nodes = drain_nodes or []
-    flushing_nodes = flushing_nodes or {}
+    flushing_df = flushing_demand_table(model, flushing_nodes or {})
     flow_control_nodes = flow_control_nodes or []
     control_node_types = control_node_types or ["Pump", "Outlet"]
 
@@ -2162,7 +2369,7 @@ def add_controllers_to_uncontrolled_connector_nodes(
         return  # niets te doen
 
     # --- 4) clip handmatige lijsten naar eligible (zo voorkom je dubbele control) ---
-    flushing_set = set(flushing_nodes.keys()) & eligible
+    flushing_set = set(flushing_df.index) & eligible
     flow_control_set = set(flow_control_nodes) & eligible
     drain_set = set(drain_nodes) & eligible
     supply_set_manual = set(supply_nodes) & eligible
@@ -2188,18 +2395,11 @@ def add_controllers_to_uncontrolled_connector_nodes(
     # --- 7) uitvoer: controllers toevoegen ---
     # Flushing
     if flushing_set:
-        node_ids = sorted(flushing_set)
-        flushing_nodes_df = connector_df.loc[node_ids].copy()
-
-        # demand_flow_rate kolom vullen (alleen voor deze flushing nodes)
-        flushing_nodes_df["demand_flow_rate"] = pd.Series(index=flushing_nodes_df.index, dtype="float")
-        flushing_nodes_df.loc[node_ids, "demand_flow_rate"] = [flushing_nodes[n] for n in node_ids]
-
+        flushing_nodes_df = connector_df.loc[sorted(flushing_set)].join(flushing_df)
         add_controllers_and_demand_to_flushing_nodes(
             model=model,
             flushing_nodes_df=flushing_nodes_df,
             us_threshold_offset=level_difference_threshold,
-            level_threshold_range=level_threshold_range,
         )
 
     # Supply
@@ -2451,20 +2651,22 @@ def remove_duplicate_controls(ribasim_model: ribasim_nl.Model) -> ribasim_nl.Mod
 def _remove_discrete_control(model: Model, node_id: int) -> dict[str, int | None]:
     """Remove the DiscreteControl of `node_id`, which should only control this node.
 
-    :return: the IDs of its node, control link and listen link, to reuse for the control that replaces it, so the IDs
-        of other nodes and links, which are referred to in issues and model viewer links, do not change. They are None
-        without a single DiscreteControl.
+    :return: the IDs of its node, control link and listen link, and the node that listen link comes from, to reuse
+        for the control that replaces it, so the IDs of other nodes and links, which are referred to in issues and
+        model viewer links, do not change. They are None without a single DiscreteControl.
     """
     link_df = model.link.df
     control_links = link_df[(link_df.link_type == "control") & (link_df.to_node_id == node_id)]
     control_ids = control_links["from_node_id"]
-    reuse: dict[str, int | None] = {"node_id": None, "link_id": None, "listen_link_id": None}
+    reuse: dict[str, int | None] = {"node_id": None, "link_id": None, "listen_link_id": None, "listen_node_id": None}
     if len(control_ids) == 1:
-        listen_links = link_df.index[(link_df.link_type == "listen") & (link_df.to_node_id == control_ids.iloc[0])]
+        listen_links = link_df[(link_df.link_type == "listen") & (link_df.to_node_id == control_ids.iloc[0])]
+        single = len(listen_links) == 1
         reuse = {
             "node_id": int(control_ids.iloc[0]),
             "link_id": int(control_links.index[0]),
-            "listen_link_id": int(listen_links[0]) if len(listen_links) == 1 else None,
+            "listen_link_id": int(listen_links.index[0]) if single else None,
+            "listen_node_id": int(listen_links["from_node_id"].iloc[0]) if single else None,
         }
     for control_id in control_ids:
         control_type = model.get_node_type(control_id)
@@ -2523,10 +2725,13 @@ def _add_replacing_control_node(
         node_id=control_id,
         link_id=reuse["link_id"],
     )
-    # The listen link is added with the control link, with a new ID
+    # The listen links are added with the control link, with new IDs. The one from the node that the replaced control
+    # listened to keeps its ID, or else the only one.
     if reuse["listen_link_id"] is not None:
         link_df = model.link.df
-        (listen_link_id,) = link_df.index[(link_df.link_type == "listen") & (link_df.to_node_id == control_id)]
+        listen_links = link_df[(link_df.link_type == "listen") & (link_df.to_node_id == control_id)]
+        same_node = listen_links[listen_links.from_node_id == reuse["listen_node_id"]]
+        (listen_link_id,) = (same_node if len(same_node) == 1 else listen_links).index
         if listen_link_id != reuse["listen_link_id"]:
             model.set_link_id(listen_link_id, reuse["listen_link_id"])
     return control_id

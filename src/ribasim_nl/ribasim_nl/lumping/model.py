@@ -107,7 +107,7 @@ def nodes_and_links(lumped: LumpedNetwork, harde_knip: Sequence[str] = ()) -> tu
     The node type of a split node follows from its object type and, for HyDAMO, its object function. The split nodes
     with an ID in `harde_knip` are left out. As in 2024, the links are merged with each node of their node ID, so a
     link to an ID of both a split node and a basin is duplicated, but not with the basins that were left out in 2024,
-    with `boundary_without_split_node`. That gives the links the IDs they got in 2024.
+    with `boundary_without_split_node`.
     """
     crs = lumped.basins.crs
     basins = lumped.basins[["basin", "basin_node_id", "boundary_without_split_node", "geometry"]].rename(
@@ -233,9 +233,9 @@ def lumped_model(
 ) -> Model:
     """A Ribasim model of a lumped network, with default tables.
 
-    Nodes on a KRW water body have `meta_categorie` hoofdwater, the others doorgaand. The links are numbered in their
-    order, as in 2024, see `nodes_and_links`. Each node ID is used once, for the first node with it. The basins that
-    were left out in 2024 are numbered after the other nodes, see `number_lost_basins`.
+    Nodes on a KRW water body have `meta_categorie` hoofdwater, the others doorgaand. Each node ID is used once, for the
+    first node with it, see `nodes_and_links`. The basins that were left out in 2024 are numbered after the other nodes,
+    see `number_lost_basins`.
     Every area goes to a basin, preferably one in its drainage area, and the gaps between the basin areas up to
     `max_gap_area` m² are filled, see `ribasim_nl.lumping.network.assign_areas`.
     """

@@ -11,7 +11,7 @@ pixi run repro-local
 This is the local counterpart of [`repro.sh`](slurm.qmd). It runs `validate_lhm_coupled`, `export_webmap` and `hws_plus` and everything upstream of them, except frozen stages. So beyond the stages that `repro.sh` runs, it also makes the input models, and runs `run_lhm_coupled`, `validate_lhm_coupled`, `delwaq`, `export_webmap` and `hws_plus`. The stages and their commands are taken from `dvc.yaml`. `delwaq` needs a Delft3D installation in `D3D_HOME`, see [other settings](index.qmd#sec-other-settings). It:
 
 0. Removes the outputs of all stages that are run, like `dvc repro` does, and runs `dvc pull --force` for everything upstream of them; no manual pull is needed.
-1. Runs each stage as soon as the stages it depends on have succeeded, so the water authorities run in parallel. If a stage fails, the stages downstream of it are skipped, and the others continue.
+1. Runs each stage as soon as the stages it depends on have succeeded, so the water authorities run in parallel. Of the stages that can start, the one with the longest chain of stages after it starts first, so the longest chain is not held up by short stages. If a stage fails, the stages downstream of it are skipped, and the others continue.
 2. Runs `dvc commit` for the stages that succeeded. If all succeeded, it runs `pixi run check`, a second time if hooks fixed files such as `dvc.lock`, and with `--push` also `dvc push`.
 3. If `export_webmap` ran, publishes the model to the [model viewer](viewer.qmd#updating-the-published-data) as a preview of the pull request of the current branch, compared with `main`. This needs a pull request for the branch, MinIO credentials with write access in `.env`, and a logged in `gh`.
 
@@ -21,7 +21,7 @@ Like `repro.sh`, it runs the stage commands directly, not with `dvc repro`, sinc
 
 - Targets: stages to reproduce together with their upstream stages, `validate_lhm_coupled`, `export_webmap` and `hws_plus` by default. For example, `pixi run repro-local koppelen` only builds the coupled model, like `repro.sh`.
 - `--jobs N`: the maximum number of stages that run at once, 12 by default. Each stage is a Python process that may also run Ribasim, so watch the memory use when increasing it.
-- `--stagger SECONDS`: the minimum time between stage starts, 30 by default.
+- `--stagger SECONDS`: the minimum time between stage starts, 3 by default.
 - `--incremental`: only run the stages that DVC reports as changed, and everything downstream of them, rather than all stages. Data that is not in the workspace does not count as changed, so a fresh worktree does not rerun everything. A stage whose output DVC does not cache, such as `samenvoegen`, also runs if a stage that runs needs that output and it is not in the workspace. A stage that failed before only runs again if the outputs it left differ from `dvc.lock`. Run `pixi run dvc pull` first if the workspace may be behind `dvc.lock`.
 - `--push`: run `dvc push` for the reproduced stages if they all succeeded.
 - `--no-publish`: do not publish the model to the model viewer.

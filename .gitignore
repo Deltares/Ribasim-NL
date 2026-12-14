@@ -93,6 +93,10 @@ bin/
 **/results/
 !data/Basisgegevens/LHM/4.3/results/
 data/Basisgegevens/LHM/4.3/results/LHM_433_budgets_update_makkink/
+# The schematization and results of DM and Mozart, see ribasim_nl.lhm_comparison
+/data/Basisgegevens/LHM/4.3/coupling/
+/data/Basisgegevens/LHM/4.3/dm/
+/data/Basisgegevens/LHM/4.3/mozart/
 runs/
 repro_jobs.txt
 logs/
