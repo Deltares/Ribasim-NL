@@ -104,6 +104,9 @@ class ParallelKwk(NamedTuple):
     With `chamber`, the network nodes at both ends of its lock chamber. The network has a gap there, since it is clipped
     to the Basin areas, which leave out the chamber, so `main_route` bridges it.
 
+    With `channel`, the water that the network lacks on the way to it: a network node, and points from there along the
+    water. `main_route` adds a line through them to the structure, so its link is routed along that water.
+
     Network nodes are given by their location, see `network_node`, since their IDs change when the network does.
     """
 
@@ -113,6 +116,7 @@ class ParallelKwk(NamedTuple):
     xy: tuple[float, float] | None = None
     downstream_network_xy: tuple[float, float] | None = None
     chamber: tuple[tuple[float, float], tuple[float, float]] | None = None
+    channel: tuple[tuple[float, float], ...] | None = None
 
 
 # The structures of a complex that is one place in the network, by their code
@@ -161,8 +165,21 @@ PARALLEL_KWK = {
     "25A-001-16": ParallelKwk("25A-001-09", xy=(101627.0, 498352.0), downstream_network_xy=(101603.0, 498351.0)),
     "39B-002-01": ParallelKwk("39B-002-02", xy=(150388.0, 442145.0)),  # Prs. Irenesluis-Doorspoeling
     "39D-001-01": ParallelKwk("39D-001-02", xy=(159593.0, 434770.0)),  # Pr. Bernhardsluis-omloopriool
-    # Gemaal Kreekrak pumps from the Zoommeer to the Antwerp canal pool, which the Kreekraksluizen drain, see #1037
-    "49D-400-01": ParallelKwk("49D-350-02", reverse=True, xy=(75048.0, 383505.0)),
+    # Gemaal Kreekrak pumps from the Zoommeer to the Antwerp canal pool, which the Kreekraksluizen drain, see #1037. Its
+    # water comes from the east lock chamber, through the Uitlaatwerk Kreekraksluis next to it, and along the
+    # Zuidervoorhaven east of the canal, which the network lacks.
+    "49D-400-01": ParallelKwk(
+        "49D-350-02",
+        reverse=True,
+        xy=(75048.0, 383505.0),
+        channel=(
+            (74705.0, 384826.0),  # the network node at the south end of the east lock chamber
+            (74775.0, 384850.0),  # Uitlaatwerk Kreekraksluis
+            (74850.0, 384850.0),
+            (75150.0, 384600.0),
+            (75150.0, 383950.0),
+        ),
+    ),
 }
 
 
@@ -190,14 +207,19 @@ def network_node(network: Network, xy: tuple[float, float]) -> int:
 
 
 def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLEL_KWK) -> gpd.GeoDataFrame:
-    """The lines of the network, and a straight line through each lock chamber of `structures` that it lacks.
+    """The lines of the network, and a line through each lock chamber and channel of `structures` that it lacks.
 
     Links are routed along these lines, see `ribasim_nl.flow_paths.rebuild_rws_junction_trees`, so they pass
-    through the chamber of such a lock, rather than straight from the nearest line.
+    through the chamber of such a lock, or along the channel to such a structure, rather than straight from the nearest
+    line.
     """
     links, nodes = network.links, network.nodes
-    chambers = []
+    lines = []
     for code, structure in structures.items():
+        if structure.channel is not None:
+            assert structure.xy is not None, f"{code} needs its location at the end of its channel"
+            start = cast(Point, nodes.at[network_node(network, structure.channel[0]), "geometry"])
+            lines.append(LineString([start, *structure.channel[1:], structure.xy]))
         if structure.chamber is None:
             continue
         node_ids = [network_node(network, xy) for xy in structure.chamber]
@@ -206,8 +228,8 @@ def main_route(network: Network, structures: Mapping[str, ParallelKwk] = PARALLE
             assert ends == 1, f"Network node {node_id} at the chamber of {code} is not the end of a gap"
         line = LineString([cast(Point, nodes.at[node_id, "geometry"]) for node_id in node_ids])
         assert structure.xy is not None and line.distance(Point(structure.xy)) < 5.0, f"{code} is not in its chamber"
-        chambers.append(line)
-    return pd.concat([links, gpd.GeoDataFrame(geometry=chambers, crs=links.crs)], ignore_index=True)
+        lines.append(line)
+    return pd.concat([links, gpd.GeoDataFrame(geometry=lines, crs=links.crs)], ignore_index=True)
 
 
 class OpenBarrier(NamedTuple):

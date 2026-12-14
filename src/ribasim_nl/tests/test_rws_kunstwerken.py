@@ -384,6 +384,17 @@ def test_main_route_bridges_lock_chambers():
     assert len(main_route(network, {"lock": ParallelKwk("weir", xy=(15.0, 1.0))})) == 2
 
 
+def test_main_route_adds_channels():
+    """Like Gemaal Kreekrak, a structure off the network gets a line from a network node along its channel."""
+    network = gap_network()
+    channel = ((19.6, -0.1), (22.0, 5.0))
+    route = main_route(network, {"gemaal": ParallelKwk("weir", reverse=True, xy=(25.0, 8.0), channel=channel)})
+    assert len(route) == 3
+    assert list(route.geometry.iloc[-1].coords) == [(20, 0), (22, 5), (25, 8)]
+    with pytest.raises(AssertionError, match="Expected one network node within"):
+        main_route(network, {"gemaal": ParallelKwk("weir", xy=(25.0, 8.0), channel=((15.0, 0.0), (22.0, 5.0)))})
+
+
 def test_main_route_lock_in_its_chamber():
     network = gap_network()
     with pytest.raises(AssertionError, match="not in its chamber"):

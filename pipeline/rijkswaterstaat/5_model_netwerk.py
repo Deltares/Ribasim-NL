@@ -394,10 +394,14 @@ for gebied, flow_kwk_df in kwks_df[mask].groupby(by="gebied"):
             basin_poly_gdf.loc[ds_basin_id, "neighbor_basins"].append(us_basin_id)
             basin_poly_gdf.loc[us_basin_id, "neighbor_basins"].append(ds_basin_id)
 
+        # the network may be digitized against the flow towards a LevelBoundary of its own, as at the Krammersluizen,
+        # where the shortest path along the digitizing direction goes through the lock and back through another chamber
+        directed = True
         if str(row.code) in own_boundary_ids:
             print("  verbinden naar eigen LevelBoundary")
             boundary_node_id = own_boundary_ids.pop(str(row.code))
             ds_basin_id = None
+            directed = False
         elif ds_basin_id is None:
             print("  verbinden naar dichtsbijzijnde LevelBoundary of Terminal")
             dfs = (getattr(model, i).node.df for i in ["level_boundary", "terminal"])
@@ -406,7 +410,7 @@ for gebied, flow_kwk_df in kwks_df[mask].groupby(by="gebied"):
 
         if ds_basin_id is None:
             boundary_node_ids += [boundary_node_id]
-            link_geom = network.get_line(node_id, boundary_node_id)
+            link_geom = network.get_line(node_id, boundary_node_id, directed=directed)
             model.link.add(
                 node_table[node_id],
                 model.get_component(model.get_node_type(boundary_node_id))[boundary_node_id],
@@ -523,7 +527,7 @@ for verdeelsleutel in VERDEELSLEUTELS:
                 boundary = df.loc[df.distance(point).idxmin()]
                 boundary_node_id = boundary.name
                 boundary_node_ids += [boundary_node_id]
-                link_geom = network.get_line(node_id, boundary_node_id)
+                link_geom = network.get_line(node_id, boundary_node_id, directed=directed)
                 model.link.add(
                     node,
                     model.get_component(boundary.node_type)[boundary_node_id],
