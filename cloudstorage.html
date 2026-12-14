@@ -327,7 +327,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The project data and models are versioned with <a href="./dev/dvc.html">DVC</a> on MinIO. The project used to store them on <a href="https://deltares.thegood.cloud/">The Good Cloud</a>, and the class <code>ribasim_nl.CloudStorage</code> still has that name, see the <a href="./reference/CloudStorage.html">API reference</a>.</p>
 <section id="paths" class="level2">
 <h2 class="anchored" data-anchor-id="paths">Paths</h2>
-<p>Most code uses <code>CloudStorage</code> to find local paths under <code>RIBASIM_NL_DATA_DIR</code>:</p>
+<p>Most code uses <code>CloudStorage</code> to find local paths under <code>data</code> in the root of the repository:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ribasim_nl <span class="im">import</span> CloudStorage</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>cloud <span class="op">=</span> CloudStorage()</span>
