@@ -31,10 +31,12 @@ goes from the first to the second, and not back. What is discharged to a node wi
 - Allocation also sets what a node discharges, with a Pump between its two Basins. A node with level control and
   one target level all year, like a weir pool of the Maas, has a weir at that level there instead, a rating curve:
   its storage below the target level is only for the demands that its supply routes reach, as in DM.
-- A discharge key with fractions for several routes divides the discharge without regard to priorities: it flows to a
-  small Basin with a rating curve per route, in the ratio of the fractions. This also holds for the rules by the flow
-  of a river, like the distribution of the Rhine over its branches, and for the rules by the flow of the node. The
-  links of such a rule of a river have no supply route: below them a Pump lets the flow of the link to the demands.
+- A discharge key with fractions for several routes divides the discharge without regard to priorities. With fractions
+  that hold all year, like the 60% of the IJsselmeer to Den Oever and 40% to Kornwerderzand, it flows to a Junction
+  that divides it by these fractions, also in the allocation. Fractions that change with the date, with the flow of
+  the node or with that of a river, like the distribution of the Rhine over its branches, a Junction cannot hold: the
+  discharge flows to a small Basin with a rating curve per route instead, in the ratio of the fractions. The links of
+  such a rule of a river have no supply route: below them a Pump lets the flow of the link to the demands.
 - The desired extraction of a district from a node is a UserDemand with the priorities of DM, and so are the fixed
   extractions of a node. What a district extracts for flushing returns to the node that it discharges to. The
   discharges are the drainage of the Basin, as DM realized them.
@@ -68,6 +70,7 @@ from ribasim.nodes import (
     basin,
     flow_boundary,
     flow_demand,
+    junction,
     level_demand,
     pump,
     tabulated_rating_curve,
@@ -832,6 +835,23 @@ def share_curves(
     return totals, share[:, None, :] * totals[None, :, None]
 
 
+def fixed_fractions(rule: pd.DataFrame, n_route: int, dates: pd.DatetimeIndex) -> np.ndarray | None:
+    """The share of each route in the discharge of a key with fractions that hold on all `dates`, else None.
+
+    The fractions of a rule by the flow of the node or of a river (`q` and `r`) change with that flow, and those of a
+    rule by date (`t`) may change with the date. The shares add up to one.
+    """
+    criterion = rule["criterion"].iloc[0] if len(rule) else ""
+    if criterion in ("q", "r"):
+        return None
+    share = fractions(rule, n_route, dates, None)
+    if not (share == share[0]).all():
+        return None
+    total = share[0].sum()
+    assert total > 0, "A key divides its discharge without fractions"
+    return share[0] / total
+
+
 def river_limits(
     rule: pd.DataFrame, n_route: int, dates: pd.DatetimeIndex, flows: np.ndarray, extraction: np.ndarray
 ) -> np.ndarray:
@@ -1115,8 +1135,9 @@ def add_allocated_routes(
     """Add the routes of the keys of DM for a model with allocation, see `allocation_routes`.
 
     A supply route is a Pump between the Basins of the nodes, a discharge route one between the Basins of what they
-    discharge; allocation sets their flow. The discharge of a key that divides it flows to a Basin with a rating curve
-    per route, see `share_curves`. Returns the rating curves of the rules by the flow of a river with the flow [m3/s]
+    discharge; allocation sets their flow. The discharge of a key that divides it flows to a Junction with the
+    fractions of its routes if they hold all year, see `fixed_fractions`, and else to a Basin with a rating curve per
+    route, see `share_curves`. Returns the rating curves of the rules by the flow of a river with the flow [m3/s]
     that the rule gives them on each date, see `river_limits` with the `extractions` of `node_extractions`, by link
     and direction.
     """
@@ -1160,13 +1181,31 @@ def add_allocated_routes(
     for owner in sorted(set(shares["owner"].tolist())):
         of_owner = shares[shares["owner"] == owner].sort_values("route")
         rule = rules.get((owner, "d"), no_rule)
+        n_route = int(of_owner["n_route"].iloc[0])
+        point = Point(points[owner].x + OFFSET / 4, points[owner].y - OFFSET / 2)
+        key = f"node:{owner}:divide"
+        divide = add_allocated_pump(model, along(points[owner], point, 0.8), key, 0, 0, LARGE_FLOW, DISCHARGE_COST)
+        model.link.add(discharge[owner], divide)
+        share = fixed_fractions(rule, n_route, dates)
+        if share is not None:
+            # the routes that are left out have no share in the discharge
+            fraction = share[of_owner["route"].to_numpy()]
+            fraction = fraction / fraction.sum()
+            targets = [receiving[target] for target in of_owner["target"].tolist()]
+            assert len({target.node_id for target in targets}) == len(targets), f"Routes of {owner} join"
+            divided = model.junction.add(
+                new_node(point, f"node:{owner}:divided"),
+                [junction.Static(to_node_id=[target.node_id for target in targets], fraction=fraction.tolist())],
+            )
+            model.link.add(divide, divided)
+            for route, target in zip(of_owner.to_dict("records"), targets, strict=True):
+                model.link.add(divided, target, meta_dm_link=route["link_id"], meta_dm_sign=route["sign"])
+            continue
         of_river = of_owner["criterion"].iloc[0] == "r"
         flows = river_discharges[rule["reference_node"].iloc[0]].to_numpy() if of_river else None
-        n_route = int(of_owner["n_route"].iloc[0])
         totals, curves = share_curves(rule, n_route, dates, flows)
         if flows is not None:
             limits = river_limits(rule, n_route, dates, flows, extractions[merged[owner]].to_numpy())
-        point = Point(points[owner].x + OFFSET / 4, points[owner].y - OFFSET / 2)
         # the curves flow freely: their crest is above the levels of the Basins they flow to
         controlled = merged[of_owner["target"]]
         controlled = controlled[controlled.isin(level_control.index)]
@@ -1176,10 +1215,7 @@ def add_allocated_routes(
             new_node(point, f"node:{owner}:divided"),
             [basin.Profile(level=levels, area=[MIN_AREA, MIN_AREA]), basin.State(level=[crest])],
         )
-        key = f"node:{owner}:divide"
-        node = add_allocated_pump(model, along(points[owner], point, 0.8), key, 0, 0, LARGE_FLOW, DISCHARGE_COST)
-        model.link.add(discharge[owner], node)
-        model.link.add(node, divided)
+        model.link.add(divide, divided)
         for route in of_owner.to_dict("records"):
             link_id, sign = route["link_id"], route["sign"]
             share = add_share(
@@ -1395,18 +1431,26 @@ def decade_of(times: pd.DatetimeIndex) -> pd.DatetimeIndex:
 
 
 def simulated_link_flows(model: ribasim.Model, results_dir: Path) -> pd.DataFrame:
-    """The simulated flow [m3/s] per decade of each link of DM: the sum of the flows of its nodes, by their direction.
+    """The simulated flow [m3/s] per decade of each link of DM: the sum of the flows of its parts, by their direction.
 
-    The nodes of a link are its Pumps, and with allocation also its rating curve and the UserDemands of its desired
-    flow; all have one flow link out.
+    The parts of a link are its Pumps, and with allocation also its rating curve or the link from the Junction that
+    divides the discharge, and the UserDemands of its desired flow. A node has one flow link out, which has its flow.
     """
-    pumps = model.node.df[model.node.df["meta_dm_sign"].fillna(0) != 0]
-    link = model.link.df
-    outflow_link = pd.Series(link.index, index=link["from_node_id"])[pumps.index]
+    node, link = model.node.df, model.link.df
+    nodes = node[node["meta_dm_sign"].fillna(0) != 0]
+    outflow_link = pd.Series(link.index, index=link["from_node_id"])[nodes.index]
+    parts = pd.DataFrame(
+        {"sign": nodes["meta_dm_sign"].to_numpy(), "dm_link": nodes["meta_dm_link"].to_numpy()},
+        index=outflow_link.to_numpy(),
+    )
+    if "meta_dm_sign" in link.columns:
+        links = link[link["meta_dm_sign"].fillna(0) != 0]
+        parts = pd.concat([parts, links[["meta_dm_sign", "meta_dm_link"]].set_axis(["sign", "dm_link"], axis=1)])
+    assert parts.index.is_unique, "A link of the model is part of several links of DM"
     with xr.open_dataset(results_dir / "flow.nc") as dataset:
         flow = pd.DataFrame(dataset["flow_rate"].transpose("time", "link_id").to_pandas())
-    signed = flow[outflow_link.to_numpy()] * pumps["meta_dm_sign"].to_numpy()
-    signed.columns = pumps["meta_dm_link"].to_numpy().astype(int)
+    signed = flow[parts.index.to_numpy()] * parts["sign"].to_numpy()
+    signed.columns = parts["dm_link"].to_numpy().astype(int)
     per_link = signed.T.groupby(level=0).sum().T
     return per_link.groupby(decade_of(pd.DatetimeIndex(per_link.index))).mean()
 
