@@ -402,9 +402,9 @@ UEX gid "3" gn "DIW" nid "3" tb "19000101" te "20980101" uc "Fabriek" pri 5 ty "
 """
 
 
-def model_with_allocation(directory: Path, nodes_text: str = NODES) -> ribasim.Model:
-    """The model with allocation of the small network of `nodes_text` and `LINKS`."""
-    for name, content in (("nds", nodes_text), ("lnks", LINKS), ("dwkeys", DISTRICTS), ("fixed", EXCHANGES)):
+def model_with_allocation(directory: Path, nodes_text: str = NODES, districts_text: str = DISTRICTS) -> ribasim.Model:
+    """The model with allocation of the small network of `nodes_text`, `LINKS` and `districts_text`."""
+    for name, content in (("nds", nodes_text), ("lnks", LINKS), ("dwkeys", districts_text), ("fixed", EXCHANGES)):
         (directory / f"{name}.txt").write_text(content, encoding="latin-1")
     of_network = read_schematization(directory)
     dates = pd.DatetimeIndex(["2017-01-01", "2017-01-11"])
@@ -482,6 +482,8 @@ def test_build_model_with_allocation(tmp_path: Path):
     assert of_district["demand"].tolist() == [1.0, 0.0, 0.0, 2.0]
     # what is for flushing returns
     assert of_district["return_factor"].tolist() == [0.0, 1.0, 0.0, 1.0]
+    # the district desires less than the capacity of its key
+    assert "district:5:3:intake" not in types.index
 
     # the levels: fixed for the Basins without level control, low below the weir, and that of the level control
     assert set(types.index[types == "LevelDemand"]) == {"level:fixed", "level:weir", "level:2"}
@@ -515,6 +517,38 @@ def test_build_model_with_allocation_divides_by_fixed_fractions(tmp_path: Path):
     out = link[link["from_node_id"] == node.index[key == "node:2:divided"][0]]
     assert out["meta_dm_link"].tolist() == [11, 12] and out["meta_dm_sign"].tolist() == [1, 1]
     assert {"link:11:supply:down", "link:12:supply:down"} <= set(types.index)
+
+    model.write(tmp_path / "model" / "dm_emulation.toml")
+    assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
+
+
+def test_build_model_with_allocation_limits_districts_to_the_capacity_of_their_key(tmp_path: Path):
+    limited = DISTRICTS.replace('cp "v" 7.', 'cp "v" 1.5')
+    assert limited != DISTRICTS
+    model = model_with_allocation(tmp_path, districts_text=limited)
+    node = model.node.df
+    key = node["meta_key"]
+    types = node.set_index("meta_key")["node_type"]
+    link = model.link.df
+    connected = set(zip(key[link["from_node_id"]], key[link["to_node_id"]], strict=True))
+
+    # the district desires 2 m3/s on the second date: it extracts from a Basin that a Pump of 1.5 m3/s fills
+    assert types[["district:5:3:capacity", "district:5:3:intake"]].tolist() == ["Pump", "Basin"]
+    assert {
+        ("dm:3", "district:5:3:capacity"),
+        ("district:5:3:capacity", "district:5:3:intake"),
+        ("district:5:3:intake", "district:5:3"),
+        ("district:5:3", "dm:3"),
+        ("level:fixed", "district:5:3:intake"),
+    } <= connected
+    assert ("dm:3", "district:5:3") not in connected
+    static = model.pump.static.df
+    capacity = static[static["node_id"] == node.index[key == "district:5:3:capacity"][0]]
+    assert capacity["max_flow_rate"].tolist() == [1.5]
+    assert capacity["allocation_controlled"].tolist() == [True]
+    # the UserDemand keeps the desired extraction of DM, so that what the capacity holds back is a shortage
+    users = model.user_demand.time.df
+    assert users.loc[users["node_id"] == node.index[key == "district:5:3"][0], "demand"].max() == 2.0
 
     model.write(tmp_path / "model" / "dm_emulation.toml")
     assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
