@@ -10,7 +10,7 @@ BA_008,DeDommel,Sterkselsche Aa WL,,,174862.897,369576.363000002,,,0.1,0.1,0.1,
 BA_009,DeDommel,Beverbeek Belgie,{1DBC8699-DD7D-4F48-8CF7-F0B113F33922},GA42,164839.407900002,365861.417100001,,,0.1,0.1,0.1,
 BA_010,DeDommel,De Dommel Belgie,{69A4BCBC-119A-45CC-B16E-F1D543691668},DL1,158467.845400002,365215.565200001,resultaatvergelijking/meetreeksen_2026/Metingen_afvoer_dag_totaal.csv,ADM Borkel en Schaft,1.573,1.277,1.939,"Borkel en Schaft, the gauge of aangeleverd/DeDommel.csv; Overpelt/Dommel (L11_022) is 5 km upstream and measures 45% of it"
 BA_011,DeDommel,Beekloop Belgie,{9F8F7C23-97A2-455E-8E16-75782EBCA220},KS40,153736.934300002,364713.085299999,,,0.1,0.1,0.1,
-BA_012,DeDommel,Tongelreep Belgie,{2F51F268-1C41-40E3-A33B-DFCB08AF55CA},TR1,161810.292599998,367863.029199999,BuitenlandseAanvoer/aangeleverd/DeDommel.csv,Tongelreep Belgie,0.495,0.403,0.634,
+BA_012,DeDommel,Tongelreep Belgie,{2F51F268-1C41-40E3-A33B-DFCB08AF55CA},TR1,161810.292599998,367863.029199999,resultaatvergelijking/meetreeksen_2026/Metingen_afvoer_dag_totaal.csv,Achelse Kluis,0.665,0.556,0.779,"Achelse Kluis, the gauge of aangeleverd/DeDommel.csv, which ends in April 2017 and is 1.33 times lower"
 BA_013,DeDommel,Rovertse Leij Belgie,{3F7BC2E1-E2EF-421C-8023-49A6EE7BF160},NL17,133733.046100002,386541.690000001,,,0.1,0.1,0.1,
 BA_014,DeDommel,Remse Loop 1 Belgie,,,124933.774300002,380845.8884,,,0.1,0.1,0.1,
 BA_015,DeDommel,Goorloop Belgie,{35439DB5-1C63-4C67-9F34-3F26140AA35E},BZ1,146346.072000001,364170.947999999,,,0.1,0.1,0.1,
