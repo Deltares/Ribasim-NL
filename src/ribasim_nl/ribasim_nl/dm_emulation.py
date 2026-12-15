@@ -38,8 +38,9 @@ goes from the first to the second, and not back. What is discharged to a node wi
   discharge flows to a small Basin with a rating curve per route instead, in the ratio of the fractions. The links of
   such a rule of a river have no supply route: below them a Pump lets the flow of the link to the demands.
 - The desired extraction of a district from a node is a UserDemand with the priorities of DM, and so are the fixed
-  extractions of a node. What a district extracts for flushing returns to the node that it discharges to. The
-  discharges are the drainage of the Basin, as DM realized them.
+  extractions of a node. Where a district desires more than the capacity of its key, its UserDemand extracts from a
+  small Basin that a Pump with that capacity fills. What a district extracts for flushing returns to the node that it
+  discharges to. The discharges are the drainage of the Basin, as DM realized them.
 - A desired flow of a link is a UserDemand at the node it starts from, that returns all it gets to the node it goes
   to. If the node it starts from has several supply routes, each has its fraction of the desired flow as a demand
   too, right after the desired flow itself. On a link of a rule by the flow of a river it is a FlowDemand of the
@@ -207,8 +208,8 @@ NOT_TRANSLATED_ALLOCATION = (
     "The discharges of the districts, the net precipitation and the other discharges: imposed as DM realized them, "
     "so the reduction of discharges is not allocated.",
     "Flushing of districts: what a district extracts for it returns to one node, the one it discharges most to.",
-    "Capacities by level of a link and of a district key: the largest capacity of the table holds; the capacity "
-    "of a district key is left out.",
+    "Capacities by level of a link and of a district key: the largest capacity of the table holds. In the run of "
+    "DM of 2010 to 2019 the flows over these links and keys stay below the capacity of the table at its levels.",
     "Storage of level control: of a node with a target level that changes over the year, like the IJsselmeer, "
     "the storage above a minimum or critical level also supplies the demands of an earlier priority that its "
     "discharge reaches, where DM supplies over the supply routes only. A node with one target level has a weir, "
@@ -681,6 +682,29 @@ def add_user_demand(
     model.link.add(node, sink)
 
 
+def add_intake(
+    model: ribasim.Model, source_point: Point, point: Point, key: str, source: NodeData, capacity: float
+) -> NodeData:
+    """Add the intake of the UserDemand of a district at a point, from a node, up to the capacity of its key [m3/s].
+
+    A Pump with the capacity, of which allocation sets the flow, fills a small Basin that the UserDemand extracts
+    from. Returns that Basin. DM fills the capacity in the order of the priorities, as allocation does.
+    """
+    intake = model.basin.add(
+        new_node(along(source_point, point, 0.7), f"{key}:intake"),
+        [
+            basin.Profile(level=[FIXED_LEVEL - DEPTH, FIXED_LEVEL + DEPTH], area=[MIN_AREA, MIN_AREA]),
+            basin.State(level=[FIXED_LEVEL]),
+        ],
+    )
+    node = add_allocated_pump(
+        model, along(source_point, point, 0.35), f"{key}:capacity", 0, 0, capacity, DISCHARGE_COST
+    )
+    model.link.add(source, node)
+    model.link.add(node, intake)
+    return intake
+
+
 def beside(point: Point, position: int) -> Point:
     """A point near a point, in a direction that differs per position."""
     angle = 0.7 + position * 2 * np.pi / 7
@@ -697,10 +721,11 @@ def add_demands(
 ) -> None:
     """Add the extractions of the districts and the fixed extractions of DM as UserDemands, and its level control.
 
-    A district has a UserDemand per node it extracts from, with its desired extraction per priority. The share of it
-    that is for flushing returns to the node that the district discharges most of its flushing to. A node has a
-    UserDemand per group of its fixed extractions. A node with level control has a LevelDemand with its minimum level,
-    critical levels and target level, each at its priority.
+    A district has a UserDemand per node it extracts from, with its desired extraction per priority, and an intake if
+    that exceeds the capacity of its key, see `add_intake`. The share of it that is for flushing returns to the node
+    that the district discharges most of its flushing to. A node has a UserDemand per group of its fixed extractions.
+    A node with level control has a LevelDemand with its minimum level, critical levels and target level, each at its
+    priority.
     """
     nodes = schematization.nodes
     merged = model_nodes(schematization)
@@ -713,6 +738,11 @@ def add_demands(
         return beside(points[node_id], position)
 
     extractions = district_exchanges[district_exchanges["kind"] == "e"]
+    keys = schematization.district_keys
+    keys = keys[keys["kind"] == "e"]
+    assert not keys.duplicated(["owner", "node_id"]).any(), "A district has several keys to a node"
+    assert keys["capacity"].notna().all(), "A district key has a capacity by formula"
+    capacities = keys.set_index(["owner", "node_id"])["capacity"].to_dict()
     returned = district_exchanges[(district_exchanges["kind"] == "d") & (district_exchanges["use"] == FLUSHING_USE)]
     largest = returned.groupby(["district", "node_id"])["desired"].sum().groupby("district").idxmax()
     return_node: dict[int, int] = dict(largest.tolist())
@@ -733,7 +763,12 @@ def add_demands(
             int(priority): per_date[priority].to_numpy() for priority in per_date.columns.tolist()
         }
         key = f"district:{district}:{node_id}"
-        add_user_demand(model, next_point(node_id), key, model_node[node_id], sink, dates, demands, return_factor)
+        point = next_point(node_id)
+        source = model_node[node_id]
+        capacity = capacities[district, node_id]
+        if total.max() > capacity:
+            source = add_intake(model, points[node_id], point, key, source, capacity)
+        add_user_demand(model, point, key, source, sink, dates, demands, return_factor)
 
     fixed = fixed_exchanges(schematization, dates)
     fixed = fixed[(fixed["kind"] == "e") & fixed["node_id"].isin(basins)]
