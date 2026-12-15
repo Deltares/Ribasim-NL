@@ -87,7 +87,7 @@ outlet_max_flow_rate_by_node_id = {
     n("GM66550061"): 10.3,  # Capaciteit volgens DM rapportage
     n("GM74730001"): 5.2,  # Capaciteit volgens DM rapportage
     n("GM54990016"): 1.0,  # Capaciteit volgens DM rapportage
-    n("LV80320076___1"): 1.5,  # Verdeelwerk Koppelleiding, culvert Dottenkrö 2 of 0.8 m to the Ratumse beek, see #1188
+    n("LV80320076___1"): 2.5,  # Verdeelwerk Koppelleiding, culvert Dottenkrö 2 of 0.8 m to the Ratumse beek, see #1188
 }
 # Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
 outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
