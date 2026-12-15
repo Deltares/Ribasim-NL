@@ -22,6 +22,7 @@ from ribasim_nl.dm_emulation import (
     decade_of,
     desired_flows,
     evaluate,
+    fixed_fractions,
     flow_priority,
     flow_tiers,
     fractions,
@@ -180,6 +181,25 @@ def test_desired_flows_add_what_a_priority_asks_more():
     assert added[2][2].tolist() == [0.0, 4.0, 4.0]
 
 
+def test_desired_flows_of_a_later_priority_end_at_the_next_record():
+    # as link 4006 of DM: 2 m3/s at priority 3 all year, 10 m3/s at priority 10 from April to October
+    records = [
+        (1, "19750101", 3, 2.0),
+        (1, "19750401", 10, 10.0),
+        (1, "19751001", 3, 2.0),
+        # one that starts after the first of the year holds from its day on, and the record of the next year that
+        # ends the table is read only after the record before it
+        (2, "19760401", 5, 3.0),
+        (2, "19761011", 5, 0.0),
+        (2, "19770101", 5, 0.0),
+    ]
+    table = pd.DataFrame(records, columns=["link_id", "start", "priority", "flow_rate"])
+    added = desired_flows(schematization(desired_flows=table), DATES)
+    assert added[1][3].tolist() == [2.0, 2.0, 2.0]
+    assert added[1][10].tolist() == [0.0, 8.0, 0.0]
+    assert added[2][5].tolist() == [0.0, 3.0, 0.0]
+
+
 def test_per_priority():
     columns = per_priority({5: np.array([1.0, 2.0, 3.0]), 0: np.array([4.0, 5.0, 6.0])}, DATES)
     assert columns["time"] == [*DATES, *DATES]
@@ -243,6 +263,17 @@ def test_allocation_routes_leave_out_what_allocation_would_use_too_much():
     assert (11, -1) in set(zip(routes["link_id"], routes["sign"], strict=True))
 
 
+def test_allocation_routes_of_a_supply_rule_by_flow_fill_up_in_the_order_of_its_rows():
+    # node 2 takes its first 10 m3/s from the river, and the rest from node 3
+    network_by_flow = network(9999.0, [1.0, 0.0])
+    network_by_flow.rules = rule("q", [(10.0, [1.0, 0.0]), (9999.0, ["10/Qn", "(Qn-10)/Qn"])]).assign(owner=2, kind="e")
+    routes = allocation_routes(network_by_flow, DATES)
+    supply = routes[(routes["kind"] == "e") & (routes["target"] == 2)].set_index("link_id")
+    assert supply["capacity"].to_dict() == {10: 10.0, 11: 20.0}
+    # node 3 supplies when the river is full, at the cost of a route for when the others fall short
+    assert supply["used"].to_dict() == {10: True, 11: False}
+
+
 def test_share_curves_divide_by_fractions_and_fill_up_by_flow():
     totals, curves = share_curves(rule("t", [(19760101.0, [0.6, 0.4])]), 2, DATES, None)
     assert totals.tolist() == [0.0, LARGE_FLOW]
@@ -257,6 +288,17 @@ def test_share_curves_divide_by_fractions_and_fill_up_by_flow():
     totals, curves = share_curves(by_flow, 2, DATES, None)
     assert totals.tolist() == [0.0, 10.0, 99.0]
     assert curves[0].tolist() == pytest.approx(np.array([[0.0, 0.0], [10.0, 0.0], [10.0, 89.0]]))
+
+
+def test_fixed_fractions_hold_all_year():
+    assert fixed_fractions(rule("t", [(19760101.0, [0.6, 0.4])]), 2, DATES).tolist() == [0.6, 0.4]
+    # also when they do not add up to one, or a rule by date repeats them
+    repeated = rule("t", [(19760101.0, [0.3, 0.1]), (19760401.0, [0.3, 0.1])])
+    assert fixed_fractions(repeated, 2, DATES).tolist() == pytest.approx([0.75, 0.25])
+    assert fixed_fractions(rule("", []), 2, DATES).tolist() == [0.5, 0.5]
+    assert fixed_fractions(rule("t", [(19760101.0, [0.6, 0.4]), (19760401.0, [0.5, 0.5])]), 2, DATES) is None
+    assert fixed_fractions(rule("r", [(9999.0, [0.6, 0.4])]), 2, DATES) is None
+    assert fixed_fractions(rule("q", [(9999.0, [0.6, 0.4])]), 2, DATES) is None
 
 
 def test_river_limits_share_what_the_extraction_of_the_node_leaves():
@@ -357,7 +399,7 @@ la tbl TBLE
 tble
 lvlc
 node
-NODE rid 6 id 3 nm "Rivier beneden" ty 52 ar 1.
+NODE rid 6 id 3 nm "Rivier beneden" ty 52 ar 1. sp -0.5
 KEY oid 3 kty "e" nid 2 key
 KEY oid 3 kty "d" nid 9 key
 node
@@ -390,10 +432,11 @@ UEX gid "3" gn "DIW" nid "3" tb "19000101" te "20980101" uc "Fabriek" pri 5 ty "
 """
 
 
-def test_build_model_with_allocation(tmp_path: Path):
-    for name, content in (("nds", NODES), ("lnks", LINKS), ("dwkeys", DISTRICTS), ("fixed", EXCHANGES)):
-        (tmp_path / f"{name}.txt").write_text(content, encoding="latin-1")
-    of_network = read_schematization(tmp_path)
+def model_with_allocation(directory: Path, nodes_text: str = NODES, districts_text: str = DISTRICTS) -> ribasim.Model:
+    """The model with allocation of the small network of `nodes_text`, `LINKS` and `districts_text`."""
+    for name, content in (("nds", nodes_text), ("lnks", LINKS), ("dwkeys", districts_text), ("fixed", EXCHANGES)):
+        (directory / f"{name}.txt").write_text(content, encoding="latin-1")
+    of_network = read_schematization(directory)
     dates = pd.DatetimeIndex(["2017-01-01", "2017-01-11"])
     nodes = of_network.nodes.index
     results = {NODE_EXCHANGES[0]: pd.DataFrame(0.0, index=dates, columns=nodes)}
@@ -411,9 +454,13 @@ def test_build_model_with_allocation(tmp_path: Path):
             "allocated": [1.0, 2.0],
         }
     )
-    model = build_model(
+    return build_model(
         of_network, results, river_discharges, points, dates, pd.Timestamp("2017-01-21"), district_exchanges
     )
+
+
+def test_build_model_with_allocation(tmp_path: Path):
+    model = model_with_allocation(tmp_path)
     node = model.node.df
     assert node["meta_key"].is_unique
     types = node.set_index("meta_key")["node_type"]
@@ -457,6 +504,12 @@ def test_build_model_with_allocation(tmp_path: Path):
     assert demand["demand_priority"].tolist() == [flow_priority(3)] * 2
     # that of another link is a UserDemand that returns to the node the link goes to
     assert {("dm:3", "flushing:13"), ("flushing:13", "dm:9")} <= connected
+    # the seepage of node 3 is its infiltration
+    forcing = model.basin.time.df
+    assert forcing.loc[forcing["node_id"] == node.index[node["meta_key"] == "dm:3"][0], "infiltration"].tolist() == [
+        0.5,
+        0.5,
+    ]
     # the extractions of the district and the fixed extraction
     assert {("dm:3", "district:5:3"), ("district:5:3", "dm:3"), ("dm:3", "fixed:diw:3")} <= connected
     users = model.user_demand.time.df
@@ -465,6 +518,8 @@ def test_build_model_with_allocation(tmp_path: Path):
     assert of_district["demand"].tolist() == [1.0, 0.0, 0.0, 2.0]
     # what is for flushing returns
     assert of_district["return_factor"].tolist() == [0.0, 1.0, 0.0, 1.0]
+    # the district desires less than the capacity of its key
+    assert "district:5:3:intake" not in types.index
 
     # the levels: fixed for the Basins without level control, low below the weir, and that of the level control
     assert set(types.index[types == "LevelDemand"]) == {"level:fixed", "level:weir", "level:2"}
@@ -475,6 +530,61 @@ def test_build_model_with_allocation(tmp_path: Path):
     of_pool = model.level_demand.time.df
     assert sorted(set(of_pool["demand_priority"])) == [level_priority(1), level_priority(11)]
     assert of_pool["min_level"].tolist() == [9.0, 9.0, 10.0, 10.0]
+
+    model.write(tmp_path / "model" / "dm_emulation.toml")
+    assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
+
+
+def test_build_model_with_allocation_divides_by_fixed_fractions(tmp_path: Path):
+    fixed = NODES.replace('crit "r" tbl TBLE\n9999. v 0.75 0.25 <', 'crit "t" tbl TBLE\n19760101 v 0.75 0.25 <')
+    assert fixed != NODES
+    model = model_with_allocation(tmp_path, fixed)
+    node, link = model.node.df, model.link.df
+    key = node["meta_key"]
+    types = node.set_index("meta_key")["node_type"]
+
+    # a Junction divides the discharge of node 2 by the fractions of its key, without rating curves
+    assert types["node:2:divided"] == "Junction"
+    assert "link:11:share" not in types.index and "link:12:share" not in types.index
+    static = model.junction.static.df
+    assert key[static["to_node_id"]].tolist() == ["dm:3:discharge", "dm:4:discharge"]
+    assert static["fraction"].tolist() == [0.75, 0.25]
+    # its links out are the links of DM, and these are supply routes as well
+    out = link[link["from_node_id"] == node.index[key == "node:2:divided"][0]]
+    assert out["meta_dm_link"].tolist() == [11, 12] and out["meta_dm_sign"].tolist() == [1, 1]
+    assert {"link:11:supply:down", "link:12:supply:down"} <= set(types.index)
+
+    model.write(tmp_path / "model" / "dm_emulation.toml")
+    assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
+
+
+def test_build_model_with_allocation_limits_districts_to_the_capacity_of_their_key(tmp_path: Path):
+    limited = DISTRICTS.replace('cp "v" 7.', 'cp "v" 1.5')
+    assert limited != DISTRICTS
+    model = model_with_allocation(tmp_path, districts_text=limited)
+    node = model.node.df
+    key = node["meta_key"]
+    types = node.set_index("meta_key")["node_type"]
+    link = model.link.df
+    connected = set(zip(key[link["from_node_id"]], key[link["to_node_id"]], strict=True))
+
+    # the district desires 2 m3/s on the second date: it extracts from a Basin that a Pump of 1.5 m3/s fills
+    assert types[["district:5:3:capacity", "district:5:3:intake"]].tolist() == ["Pump", "Basin"]
+    assert {
+        ("dm:3", "district:5:3:capacity"),
+        ("district:5:3:capacity", "district:5:3:intake"),
+        ("district:5:3:intake", "district:5:3"),
+        ("district:5:3", "dm:3"),
+        ("level:fixed", "district:5:3:intake"),
+    } <= connected
+    assert ("dm:3", "district:5:3") not in connected
+    static = model.pump.static.df
+    capacity = static[static["node_id"] == node.index[key == "district:5:3:capacity"][0]]
+    assert capacity["max_flow_rate"].tolist() == [1.5]
+    assert capacity["allocation_controlled"].tolist() == [True]
+    # the UserDemand keeps the desired extraction of DM, so that what the capacity holds back is a shortage
+    users = model.user_demand.time.df
+    assert users.loc[users["node_id"] == node.index[key == "district:5:3"][0], "demand"].max() == 2.0
 
     model.write(tmp_path / "model" / "dm_emulation.toml")
     assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
