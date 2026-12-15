@@ -484,7 +484,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="add-manningresistance-nodes-between-split-basins" class="level3">
 <h3 class="anchored" data-anchor-id="add-manningresistance-nodes-between-split-basins">4. Add ManningResistance nodes between split basins</h3>
-<p>The new basin polygons are compared pairwise. Their shared faces are the parts of their boundaries within 1 cm of each other, so also where the two boundaries have different vertices. Faces up to the <code>geometry_tolerance</code> long, such as where two polygons meet in a corner, and pairs that overlap by more than its square are skipped. For each shared face, a ManningResistance node is added at the centroid of that face.</p>
+<p>The new basin polygons are compared pairwise. Their shared faces are the parts of their boundaries within 1 cm of each other, so also where the two boundaries have different vertices. Faces up to the <code>geometry_tolerance</code> long, such as where two polygons meet in a corner, and pairs that overlap by more than its square are skipped. For each shared face, a ManningResistance node is added at the centroid of that face. Two polygons without a shared face that touch in a point that no third polygon touches get one at that point: where a culvert crosses under the water, the area that it connects can cut across the water, and the water goes on there.</p>
 <p>The ManningResistance node is connected as:</p>
 <ol type="1">
 <li>from the first new basin to the ManningResistance node,</li>

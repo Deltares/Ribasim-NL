@@ -306,7 +306,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    newly_created_basins,</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Add a ManningResistance node on each face that two split basin polygons share.</p>
-<p>The node is at the centroid of the face, with links from the one basin and to the other. Faces longer than the <code>geometry_tolerance</code> count, also where the two boundaries have different vertices, and pairs that overlap by more than its square are skipped. Each face gets its own node, so that the flow between open waters stays recognizable. They get the width of the BGT water along their links once these are routed, see <code>use_water_profiles</code>.</p>
+<p>The node is at the centroid of the face, with links from the one basin and to the other. Faces longer than the <code>geometry_tolerance</code> count, also where the two boundaries have different vertices, and pairs that overlap by more than its square are skipped. Two parts without a face that touch in a point that no other part touches are connected there. Each face gets its own node, so that the flow between open waters stays recognizable. They get the width of the BGT water along their links once these are routed, see <code>use_water_profiles</code>.</p>
 </section>
 <section id="ribasim_nl.split_basins.SplitBasins.create_new_basins" class="level5">
 <h5 class="anchored" data-anchor-id="ribasim_nl.split_basins.SplitBasins.create_new_basins">create_new_basins</h5>
