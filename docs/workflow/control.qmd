@@ -40,6 +40,10 @@ The target level of a Basin is its `meta_streefpeil` in `Basin / area`.
 From it follow the thresholds of the DiscreteControl nodes and the level limits of the nodes:
 
 - The thresholds have a band of 5 cm in total around the level (`DEFAULT_LEVEL_THRESHOLD_RANGE`), so a node does not keep switching. Flushing nodes have their own band, see [Flushing](#flushing).
+- A `flow_control` node supplies when the level upstream is below its target level, or at it while the level downstream is below its target level, and drains otherwise.
+  It drains a high level upstream whatever the level downstream.
+  The band of that high level lies wholly above the ramp in which the `min_upstream_level` of the drain state lets the flow increase, from the target level to 2 cm above it (`level_difference_threshold`).
+  The drains of the upstream Basin hold its level within this ramp, so the node turns back to supply when the Basin downstream runs dry, see [#1187](https://github.com/Deltares/Ribasim-NL/issues/1187).
 - `min_upstream_level` is the target level upstream, and in the supply state 4 cm below it, except for drain nodes, which keep the target level in both states.
 - `max_downstream_level` in the supply state is the target level downstream.
 - In the drain state, Pumps stop pumping into a Basin 20 cm above its target level (`MAALSTOP_LEVEL_OFFSET`). Outlets are limited by gravity, so they have no such limit.

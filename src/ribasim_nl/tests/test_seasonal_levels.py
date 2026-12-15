@@ -259,18 +259,19 @@ def test_seasonal_thresholds():
     )
     conditions = pd.DataFrame(
         {
-            "basin": [1, 1, 1],
-            "weight": [1.0, -1.0, 1.0],
-            # the default band around the target level, around minus the target level, and another band
-            "threshold_low": [-0.525, 0.475, -0.51],
-            "threshold_high": [-0.475, 0.525, -0.49],
+            "basin": [1, 1, 1, 1],
+            "weight": [1.0, -1.0, 1.0, 1.0],
+            # the default band around the target level, around minus the target level, another band, and the default
+            # band around the high level upstream of a flow_control node, which keeps its width
+            "threshold_low": [-0.525, 0.475, -0.51, -0.48],
+            "threshold_high": [-0.475, 0.525, -0.49, -0.43],
         }
     )
     season = pd.Series([0.0, 1.0])
-    low, high = seasonal_thresholds(conditions, seasonal_differences(regimes), season)
+    low, high = seasonal_thresholds(conditions, seasonal_differences(regimes), season, regimes["meta_streefpeil"])
     # in winter, and in summer with the bounds of the target level
-    np.testing.assert_allclose(low, [[-0.725, -0.6], [0.675, 0.45], [-0.71, -0.51]])
-    np.testing.assert_allclose(high, [[-0.675, -0.45], [0.725, 0.6], [-0.69, -0.49]])
+    np.testing.assert_allclose(low, [[-0.725, -0.6], [0.675, 0.45], [-0.71, -0.51], [-0.68, -0.48]])
+    np.testing.assert_allclose(high, [[-0.675, -0.45], [0.725, 0.6], [-0.69, -0.49], [-0.63, -0.43]])
 
 
 def test_apply_seasonal_levels(model, tmp_path):

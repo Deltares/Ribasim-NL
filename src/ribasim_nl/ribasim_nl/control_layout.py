@@ -11,9 +11,15 @@ assert MAALSTOP_LEVEL_OFFSET > 2 * DEFAULT_LEVEL_THRESHOLD_RANGE
 ControlLayout = tuple[dict[int, int], dict[int, int], set[tuple[str, str]]]
 
 SINGLE_BASIN_LOGIC = (("F", "aanvoer"), ("T", "afvoer"))
+# The truth states of a flow_control node are those of three conditions: the level upstream is above its target level,
+# the level upstream is high, and the level downstream is below its target level. A high level upstream is drained
+# whatever the level downstream. Condition 1 is true above condition 2 with the default band, but its band follows
+# the bounds of the target level in the seasons, see `ribasim_nl.seasonal_levels`, which can reach above condition 2.
 FLOW_CONTROL_LOGIC = (
     ("FFF", "aanvoer"),
     ("FFT", "aanvoer"),
+    ("FTF", "afvoer"),
+    ("FTT", "afvoer"),
     ("TFF", "afvoer"),
     ("TFT", "aanvoer"),
     ("TTF", "afvoer"),
@@ -112,7 +118,11 @@ def control_condition_thresholds(
         if compound_variable_id == 1:
             if variable_name != "level" or weight != 1.0:
                 raise ValueError("Doorlaat compound_variable_id=1 moet level met weight=1 zijn volgens control.py.")
-            return [float(level_value), float(level_value) + float(level_difference_threshold)]
+            # A high level upstream is above the ramp of the `min_upstream_level` of `afvoer`, which lets the flow
+            # increase from the target level to `level_difference_threshold` above it. The drains of a Basin hold its
+            # level within this ramp, so the band of the high level lies wholly above it, to turn false again, see #1187
+            high_level = float(level_value) + float(level_difference_threshold) + DEFAULT_LEVEL_THRESHOLD_RANGE / 2
+            return [float(level_value), high_level]
         if compound_variable_id == 2:
             if variable_name != "level" or weight != -1.0:
                 raise ValueError("Doorlaat compound_variable_id=2 moet level met weight=-1 zijn volgens control.py.")

@@ -10,15 +10,18 @@ from ribasim_nl.control import (
     FlushingDemand,
     _replace_static,
     add_controllers_to_connector_nodes,
+    add_controllers_to_flow_control_nodes,
     add_controllers_to_uncontrolled_connector_nodes,
     add_flushing_demands,
     area_flushing_demands,
     demand_priority,
     flushing_demand_table,
+    get_node_table_with_from_to_node_ids,
     seasonal_flow_demand,
     set_continuous_level_control,
     set_discrete_level_control,
 )
+from ribasim_nl.control_layout import FLOW_CONTROL_LOGIC
 from ribasim_nl.coupling_level_common import LEVEL_UPDATE_PROTECTION_COLUMN, THRESHOLD_UPDATE_PROTECTION_COLUMN
 from ribasim_nl.workflow import LINK_WORKING_COLUMNS, STATIC_WORKING_COLUMNS, drop_working_columns, node_function_table
 from shapely.geometry import MultiPolygon, Point, Polygon
@@ -571,3 +574,66 @@ def test_node_functions(model):
     add_controllers_to_connector_nodes(model, functions)
     assert model.node.df["meta_function"][[2, 4, 7]].tolist() == ["supply", "drain", "supply"]
     assert pd.isna(model.node.df.at[3, "meta_function"])
+
+
+def control_states(model: Model, control_id: int, levels: dict[int, list[float]]) -> list[str]:
+    """The control states of DiscreteControl `control_id` over a series of levels per Basin, with hysteresis.
+
+    A condition turns true above its `threshold_high` and false again below its `threshold_low`, as in Ribasim.
+    """
+    variable = model.discrete_control.variable.df.set_index(["node_id", "compound_variable_id"])
+    condition = model.discrete_control.condition.df
+    condition = condition[condition.node_id == control_id].sort_values("condition_id")
+    logic = model.discrete_control.logic.df
+    logic = logic[logic.node_id == control_id].set_index("truth_state")["control_state"]
+    truth = [False] * len(condition)
+    states = []
+    for step in range(len(next(iter(levels.values())))):
+        for i, row in enumerate(condition.itertuples()):
+            listened = variable.loc[(control_id, row.compound_variable_id)]
+            value = listened.weight * levels[listened.listen_node_id][step]
+            truth[i] = value > row.threshold_high or (truth[i] and value >= row.threshold_low)
+        states.append(logic["".join("T" if t else "F" for t in truth)])
+    return states
+
+
+def test_flow_control_returns_to_supply():
+    """Basin 1 at 1.0 m -> flow_control Outlet 2 -> Basin 3 at 0.5 m, see #1187.
+
+    After a wet spell the drains of Basin 1 hold it within the ramp of the `min_upstream_level` of `afvoer`, from its
+    target level to 2 cm above it, where Outlet 2 lets no water through in `afvoer`. When Basin 3 runs dry, Outlet 2
+    supplies it again.
+    """
+    model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
+    for node_id, x, target_level in ((1, 0, 1.0), (3, 2000, 0.5)):
+        model.basin.add(
+            Node(node_id, Point(x, 0)),
+            [
+                basin.Profile(level=[-2.0, 2.0], area=[100.0, 100.0]),
+                basin.State(level=[target_level]),
+                basin.Area(geometry=[square(x)], meta_streefpeil=[target_level]),
+            ],
+        )
+    model.outlet.add(Node(2, Point(1000, 0)), [outlet.Static(flow_rate=[1.0])])
+    model.link.add(model.basin[1], model.outlet[2])
+    model.link.add(model.outlet[2], model.basin[3])
+    add_controllers_to_flow_control_nodes(model, get_node_table_with_from_to_node_ids(model, [2]))
+    (control_id,) = model.link.df.loc[model.link.df.link_type == "control", "from_node_id"]
+
+    # the band of the high level upstream lies above the ramp
+    condition = model.discrete_control.condition.df.set_index("condition_id")
+    ramp_top = 1.0 + model.solver.level_difference_threshold
+    assert condition.at[2, "threshold_low"] == pytest.approx(ramp_top)
+    assert (condition["threshold_low"] < condition["threshold_high"]).all()
+
+    # at the target levels, a wet spell, Basin 1 drained back into the ramp, then Basin 3 runs dry
+    upstream = [1.0, 1.1, 1.015, 1.015]
+    downstream = [0.5, 0.5, 0.5, 0.3]
+    states = control_states(model, control_id, {1: upstream, 3: downstream})
+    assert states == ["aanvoer", "afvoer", "afvoer", "aanvoer"]
+
+
+def test_flow_control_logic_is_complete():
+    """Each truth state of a flow_control node has a control state, also with the bands of the seasons."""
+    truth_states = {truth_state for truth_state, _ in FLOW_CONTROL_LOGIC}
+    assert truth_states == {a + b + c for a in "FT" for b in "FT" for c in "FT"}

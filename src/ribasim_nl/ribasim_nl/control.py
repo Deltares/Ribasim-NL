@@ -1141,6 +1141,8 @@ def add_controllers_to_flow_control_nodes(
 
     solver_threshold = model.solver.level_difference_threshold
     assert us_threshold_offset >= solver_threshold, "incompatible thresholds"
+    # the band of the high level upstream lies above the ramp of `min_upstream_level`, see `control_condition_thresholds`
+    assert level_threshold_range == DEFAULT_LEVEL_THRESHOLD_RANGE, "flow_control nodes need the default band"
 
     # validate if drain_nodes_df does not contain reversed flow directions
     validate_nodes_on_reversed_direction(flow_control_nodes_df, node_function="flow_control")
