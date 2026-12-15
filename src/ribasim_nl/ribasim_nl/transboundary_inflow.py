@@ -1,13 +1,15 @@
-"""Foreign inflows (buitenlandse aanvoer) on the FlowBoundaries of the regional models.
+"""Foreign inflows (buitenlandse aanvoer) on the FlowBoundaries of the regional models and the main water system.
 
 `data/buitenlandse_aanvoer.csv` lists each foreign inflow once: its water authority, the name of its FlowBoundary,
 its location and hydro-object, an optional measured timeseries, and three constant flow rates [m3/s]. For inflows with
 measurements, the constants are the medians over all measurements, over the summer (April to September) and over the
-winter (October to March), see `pipeline/_preprocess_buitenlandse_aanvoer.py`.
+winter (October to March), see `pipeline/_preprocess_buitenlandse_aanvoer.py`. The measurements are deliveries, or
+downloads of Waterinfo and Waterinfo Vlaanderen, see `scripts/download_waterinfo.py` and
+`scripts/download_waterinfo_vlaanderen.py`.
 
-The inflows are matched to the FlowBoundaries of the `meta_categorie` "buitenlandse aanvoer" by name, and checked
-against their location. The hydro-objects are recorded to later match the inflows independently of the
-schematization.
+The inflows are matched to the FlowBoundaries of the `meta_categorie` "buitenlandse aanvoer", "Rijn" or "Maas" by
+name, and checked against their location. The hydro-objects are recorded to later match the inflows independently of
+the schematization.
 """
 
 import logging
@@ -28,8 +30,11 @@ logger = logging.getLogger(__name__)
 
 OVERVIEW_CSV = Path(__file__).parent / "data" / "buitenlandse_aanvoer.csv"
 # the timeseries of the overview are relative to this directory
-TIMESERIES_DIR = DATA_DIR / "Basisgegevens/BuitenlandseAanvoer"
-CATEGORY = "buitenlandse aanvoer"
+TIMESERIES_DIR = DATA_DIR / "Basisgegevens"
+# the deliveries, downloads and derived timeseries of the inflows
+INFLOW_DIR = TIMESERIES_DIR / "BuitenlandseAanvoer"
+# the foreign inflows, of which the Rhine and the Meuse are labeled by their own fraction, see `assign_lhm_fractions`
+CATEGORIES = ("buitenlandse aanvoer", "Rijn", "Maas")
 # distance [m] within which the FlowBoundary of an inflow must lie from its location
 MAX_DISTANCE = 10.0
 SUMMER_MONTHS = range(4, 10)
@@ -93,7 +98,7 @@ def median_flow_rates(flow_rate: pd.Series) -> dict[Constant, float]:
 
 
 def match_flow_boundaries(model: Model, inflows: pd.DataFrame) -> pd.Series:
-    """Match the inflows to the FlowBoundaries of the `meta_categorie` "buitenlandse aanvoer", by name.
+    """Match the inflows to the FlowBoundaries of a `meta_categorie` of `CATEGORIES`, by name.
 
     Each such FlowBoundary must be matched by exactly one inflow, within `MAX_DISTANCE` of its location.
 
@@ -104,14 +109,14 @@ def match_flow_boundaries(model: Model, inflows: pd.DataFrame) -> pd.Series:
     nodes = model.flow_boundary.node.df
     if "meta_categorie" not in nodes:
         nodes = gpd.GeoDataFrame({"name": [], "meta_categorie": []}, geometry=[], crs=model.crs)
-    nodes = nodes.loc[nodes["meta_categorie"] == CATEGORY]
-    assert nodes["name"].is_unique, f"Names of the {CATEGORY} FlowBoundaries are not unique"
+    nodes = nodes.loc[nodes["meta_categorie"].isin(CATEGORIES)]
+    assert nodes["name"].is_unique, "Names of the foreign inflow FlowBoundaries are not unique"
 
     unmatched_inflows = inflows.loc[~inflows["name"].isin(nodes["name"]), "name"].tolist()
     unmatched_nodes = nodes.loc[~nodes["name"].isin(inflows["name"]), "name"].to_dict()
     if unmatched_inflows or unmatched_nodes:
         raise ValueError(
-            f"Each {CATEGORY} FlowBoundary must be an inflow of {OVERVIEW_CSV.name}; inflows without FlowBoundary: "
+            f"Each FlowBoundary of {CATEGORIES} must be an inflow of {OVERVIEW_CSV.name}; inflows without FlowBoundary: "
             f"{unmatched_inflows}; FlowBoundaries (node ID: name) without inflow: {unmatched_nodes}"
         )
 

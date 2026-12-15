@@ -1422,7 +1422,8 @@ stages:
       # the Junctions on the water
       - data/Basisgegevens/BGT/bgt_water.parquet
       - data/Rijkswaterstaat/modellen/rwzi
-      - data/Rijkswaterstaat/aangeleverd/Matroos_debieten_2017_2022_Lobith_Monsin.xlsx
+      # the foreign inflows, see ribasim_nl.transboundary_inflow
+      - data/Basisgegevens/BuitenlandseAanvoer
       - data/Rijkswaterstaat/verwerkt/netwerk.gpkg
       - data/Basisgegevens/Top10NL/top10nl_Compleet.gpkg
       - data/Basisgegevens/OSM/waterway_canal.gpkg

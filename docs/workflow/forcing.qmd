@@ -41,12 +41,13 @@ Each cell goes to the Basin that contains its center, like in an online coupling
 
 The script writes the budgets to `mfms_budgets.arrow`, and a check of the assignment to `results/assign_validation.png` in the model folder.
 
-## Foreign inflows
+## Foreign inflows {#sec-inflows}
 
-Streams from Germany and Belgium enter as FlowBoundaries with `meta_categorie` "buitenlandse aanvoer".
-`src/ribasim_nl/ribasim_nl/data/buitenlandse_aanvoer.csv` lists the 54 inflows, all in Brabantse Delta, De Dommel, Limburg, Rijn en IJssel and Vechtstromen.
-`ribasim_nl.transboundary_inflow` matches them to the boundaries by name and location, and sets measured daily values from `Basisgegevens/BuitenlandseAanvoer`, with gaps interpolated.
+Streams from Germany and Belgium enter as FlowBoundaries with `meta_categorie` "buitenlandse aanvoer", or `Rijn` and `Maas` for the rivers.
+`src/ribasim_nl/ribasim_nl/data/buitenlandse_aanvoer.csv` lists the 58 inflows, in Brabantse Delta, De Dommel, Limburg, Rijn en IJssel, Vechtstromen and the main water system.
+`ribasim_nl.transboundary_inflow` matches them to the boundaries by name and location, and sets measured daily values from `Basisgegevens`, with gaps interpolated.
 Outside the measurements, or without any, the inflow is the constant in that table.
+The measurements are deliveries, the gauges at the border in `resultaatvergelijking`, or downloads of [Waterinfo](https://waterinfo.rws.nl) and [Waterinfo Vlaanderen](https://waterinfo.vlaanderen.be) by `scripts/download_waterinfo.py` and `scripts/download_waterinfo_vlaanderen.py`.
 
 ## Wastewater {#sec-rwzi}
 
