@@ -181,6 +181,25 @@ def test_desired_flows_add_what_a_priority_asks_more():
     assert added[2][2].tolist() == [0.0, 4.0, 4.0]
 
 
+def test_desired_flows_of_a_later_priority_end_at_the_next_record():
+    # as link 4006 of DM: 2 m3/s at priority 3 all year, 10 m3/s at priority 10 from April to October
+    records = [
+        (1, "19750101", 3, 2.0),
+        (1, "19750401", 10, 10.0),
+        (1, "19751001", 3, 2.0),
+        # one that starts after the first of the year holds from its day on, and the record of the next year that
+        # ends the table is read only after the record before it
+        (2, "19760401", 5, 3.0),
+        (2, "19761011", 5, 0.0),
+        (2, "19770101", 5, 0.0),
+    ]
+    table = pd.DataFrame(records, columns=["link_id", "start", "priority", "flow_rate"])
+    added = desired_flows(schematization(desired_flows=table), DATES)
+    assert added[1][3].tolist() == [2.0, 2.0, 2.0]
+    assert added[1][10].tolist() == [0.0, 8.0, 0.0]
+    assert added[2][5].tolist() == [0.0, 3.0, 0.0]
+
+
 def test_per_priority():
     columns = per_priority({5: np.array([1.0, 2.0, 3.0]), 0: np.array([4.0, 5.0, 6.0])}, DATES)
     assert columns["time"] == [*DATES, *DATES]
@@ -242,6 +261,17 @@ def test_allocation_routes_leave_out_what_allocation_would_use_too_much():
     assert (11, -1) not in set(zip(routes["link_id"], routes["sign"], strict=True))
     routes = allocation_routes(network(100.0, [0.6, 0.4]), DATES)
     assert (11, -1) in set(zip(routes["link_id"], routes["sign"], strict=True))
+
+
+def test_allocation_routes_of_a_supply_rule_by_flow_fill_up_in_the_order_of_its_rows():
+    # node 2 takes its first 10 m3/s from the river, and the rest from node 3
+    network_by_flow = network(9999.0, [1.0, 0.0])
+    network_by_flow.rules = rule("q", [(10.0, [1.0, 0.0]), (9999.0, ["10/Qn", "(Qn-10)/Qn"])]).assign(owner=2, kind="e")
+    routes = allocation_routes(network_by_flow, DATES)
+    supply = routes[(routes["kind"] == "e") & (routes["target"] == 2)].set_index("link_id")
+    assert supply["capacity"].to_dict() == {10: 10.0, 11: 20.0}
+    # node 3 supplies when the river is full, at the cost of a route for when the others fall short
+    assert supply["used"].to_dict() == {10: True, 11: False}
 
 
 def test_share_curves_divide_by_fractions_and_fill_up_by_flow():
@@ -369,7 +399,7 @@ la tbl TBLE
 tble
 lvlc
 node
-NODE rid 6 id 3 nm "Rivier beneden" ty 52 ar 1.
+NODE rid 6 id 3 nm "Rivier beneden" ty 52 ar 1. sp -0.5
 KEY oid 3 kty "e" nid 2 key
 KEY oid 3 kty "d" nid 9 key
 node
@@ -474,6 +504,12 @@ def test_build_model_with_allocation(tmp_path: Path):
     assert demand["demand_priority"].tolist() == [flow_priority(3)] * 2
     # that of another link is a UserDemand that returns to the node the link goes to
     assert {("dm:3", "flushing:13"), ("flushing:13", "dm:9")} <= connected
+    # the seepage of node 3 is its infiltration
+    forcing = model.basin.time.df
+    assert forcing.loc[forcing["node_id"] == node.index[node["meta_key"] == "dm:3"][0], "infiltration"].tolist() == [
+        0.5,
+        0.5,
+    ]
     # the extractions of the district and the fixed extraction
     assert {("dm:3", "district:5:3"), ("district:5:3", "dm:3"), ("dm:3", "fixed:diw:3")} <= connected
     users = model.user_demand.time.df
