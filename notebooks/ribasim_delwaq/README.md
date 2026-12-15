@@ -1,222 +1,313 @@
-# Ribasim-Delwaq Integration Guide
+# Ribasim-Delwaq workflow
 
-The DELWAQ workflow is split into notebook-style Python scripts. They use
-the active Pixi environment of Ribasim-NL and can be run as Jupyter notebooks
-in VS Code because they contain `# %%` cells.
+This guide explains how the DELWAQ workflow turns source data into water-quality
+results for the coupled Ribasim LHM model. It covers the data sources, the
+transformations and checks applied to them, how they enter Ribasim and DELWAQ,
+and how to run or inspect the workflow.
 
-Run the scripts in this order:
+The scripts are Python files with `# %%` cells. They use the active Ribasim-NL
+Pixi environment and can also be opened as notebooks in VS Code.
 
-1. `00_copy_lhm_run.py`
-2. `ANIMO_to_delwaq/get_basin_polygons.py`
-3. `01_prepare_and_verify_inputs.py`
-4. `02_build_delwaq_model.py`
-5. `03_generate_delwaq.py`
-6. `04_run_delwaq.py`
+## Workflow at a glance
 
-Between the last two you can change the generated DELWAQ input before running
-it, see [Change the DELWAQ input](#change-the-delwaq-input).
+![Conceptual schematic of the LWKM surface-water workflow](./delwaq_workflow.svg)
 
-`05_visualise_delwaq_results.py` is a template for post-processing the results
-afterwards.
+The figure shows how hydrology and the four emission sources combine into a DELWAQ water quality simulation.
+The operational processing order is described in
+[From prepared data to DELWAQ results](#from-prepared-data-to-delwaq-results).
 
-## DVC stage
+## Source data and Ribasim coupling
 
-The `delwaq` stage of the DVC pipeline in `dvc.yaml` runs these six scripts in
-this order, on the run of the coupled model. The reproductions of the pipeline
-run it, since the model viewer shows its concentrations, see `export_webmap`. It
-needs a Delft3D installation, see [D3D_HOME](#d3d_home-environment-variable).
-To run only this stage, which also pulls the run and the input data:
+The delivered data are stored below `data/Basisgegevens/Delwaq/<source>/aangeleverd`.
+Only files read by the pipeline are tracked in DVC. Each source is converted and
+checked separately before compatible sources are combined.
 
+For general guidance on obtaining Ribasim data, see
+[Get data](https://ribasim.nl/dev/#get-data).
+
+| Source | Description | Unit | Ribasim coupling |
+|:-------|:------------|:-----|:-----------------|
+| Z-info | WWTP effluent concentration | mg/L | FlowBoundary (concentration) |
+| IM | Cross-border inflow concentration | mg/L | FlowBoundary (concentration) |
+| ANIMO | Agriculture diffuse emissions | g/s | Basin (mass load) |
+| Emission Registry (ER) | Other diffuse emissions | g/s | Basin (mass load) |
+
+### Z-info (WWTP effluent)
+
+#### Description
+
+WWTP effluent concentrations.
+
+#### Source data
+
+The coupling script reads
+`Zinfo/aangeleverd/zinfo_20160101_20231231_waterkwaliteit.csv`. The export's
+provenance is not documented and remains to be established.
+
+#### Approach
+
+The converter matches measurements to the configured model's flow-boundary
+nodes using their WWTP identifiers. The shared Z-info and IM conversion is
+described below.
+
+### IM (cross-border inflow)
+
+#### Description
+
+Measured concentrations in cross-border inflows.
+
+#### Source data
+
+The converter reads `IM/aangeleverd/combined_IM_Metingen_2016_2022.xlsx` and
+uses `IM/aangeleverd/IM_ribasim_mapping_v1.geojson` to map locations. The source
+data and mapping provenance are not documented and remain to be established.
+
+#### Approach
+
+Measurement locations marked as boundary points are matched to Ribasim
+flow-boundary nodes through the mapping file. The shared Z-info and IM
+conversion is described below.
+
+### ANIMO (agriculture)
+
+#### Description
+
+Diffuse agricultural emissions.
+
+#### Source data
+
+The delivered ANIMO files are under
+`data/Basisgegevens/Delwaq/ANIMO/aangeleverd`. Their provenance is not
+documented and remains to be established.
+
+The conversion also uses LHM 4.3.3 drainage fluxes in
+`data/Basisgegevens/Delwaq/ANIMO/interim/LHM_fluxen/LHM_433`. These are
+produced by `Process_LHM_hydrology.py` outside the DVC pipeline and are a DVC
+input.
+
+#### Approach
+
+The coupling uses LHM hydrology, land-use, and other spatial data to calculate
+loads for model basins. `get_basin_polygons.py` creates the basin shapefile
+read by [`ANIMO_coupling_delwaq.py`](./ANIMO_to_delwaq/ANIMO_coupling_delwaq.py).
+The conversion results are written under the ANIMO `output` directory in g/s.
+
+### Emission Registry (other emissions)
+
+#### Description
+
+Diffuse emissions from other origins.
+
+#### Source data
+
+The export is obtained from emissieregistratie.nl. The documented example is
+`ER_DataExport-2026-09-16-103931.xlsx`; it spatially distributes emissions over
+GAF-90 polygons. This is an approximation that could eventually be replaced
+by distribution over LHM basins.
+
+Since 2019, the export gives annual average loads; before 2019 it gives values
+at five-year intervals (2015, 2010, 2005, and so on back to 1990). An annual
+average is not a realistic assumption for every emission source.
+
+Supplementary files used by the conversion include:
+
+- `Emissies_per_jaar_buiten_ER.csv` was used in an earlier LWKM to fill in
+  missing years, using known-year distributions. Its exact origin could not be
+  established. This was done for some emission subcategories; other
+  subcategories were linearly interpolated per location.
+- `OverigeEmissies_bedrijven_2024_01_24.csv` came from a separate request to ER
+  for emissions from industry.
+
+The reported origin of the GAF polygon data is
+`P:/11210327-lwkm2/01_data/Emissieregistratie/gaf_90.shp`.
+
+#### Approach
+
+The conversion is adapted from an earlier LWKM script and is implemented in
+[`ER_coupling_delwaq.py`](./ER_to_delwaq/ER_coupling_delwaq.py). It spatially
+couples GAF polygons to basin geometries in the configured model's
+`input/database.gpkg`; it does not use the shapefile generated by
+`get_basin_polygons.py`. The GAF overlap calculation is in
+[`ER_GAF_fractions_func.py`](./ER_to_delwaq/ER_GAF_fractions_func.py).
+
+The `frac_bergend` setting controls the share assigned to a basin's storage
+node; the remainder goes to its through-flow node. The conversion writes basin
+loads in g/s. Plot generation is disabled with `make_plots = False`. The
+earlier LWKM conversion script was located under
+`p:/krw-verkenner/01_landsdekkende_schematisatie/LKM25 schematisatie/OverigeEmissies/KRW_Tussenevaluatie_2024/Convert_ER_Emissions_To_KRW_input_tusseneval.py`.
+
+### Shared concentration processing for Z-info and IM
+
+The Z-info and IM conversion is in
+[`write_boundwq_files.py`](./IM_Zinfo_to_delwaq/write_boundwq_files.py). It
+converts measured water-quality values to DELWAQ parameters and writes
+boundary-concentration Parquet files under each source's `output` directory.
+The source data can optionally be interpolated or extrapolated; the current
+`interpolate_data` setting is `False`.
+
+The included Z-info and IM parameters are currently `NKj`, `NO3`, `NOx`,
+`sNO3NO2`, `Ntot`, `PO4`, and `Ptot`.
+
+The original workflow notes flagged as unresolved how sources with different
+temporal resolutions should be combined at the same Ribasim nodes. The current
+preparation aligns Z-info and IM measurements to a daily grid before combining
+them; this describes the implementation, not a confirmed modeling decision.
+
+### Fraction conversions
+
+> Placeholder: summarize the fraction conversions applied across all data
+> sources here, including the source, input and derived substances, fractions,
+> and relevant assumptions.
+
+## Preparing, checking, and combining source data
+
+[`01_prepare_and_verify_inputs.py`](./01_prepare_and_verify_inputs.py) reads the
+source outputs and performs the shared preparation:
+
+- It can run the source-data conversion scripts when their outputs need to be
+  generated.
+- It verifies ANIMO and ER mass loads against the basin polygons.
+- For Z-info and IM separately, it removes invalid concentration and node
+  values, interpolates concentrations and flow rates to the daily time grid,
+  calculates daily boundary mass loads, and verifies the data against the
+  boundary nodes and links.
+- It combines Z-info and IM only after their separate processing and
+  verification. ANIMO and ER are likewise combined after separate
+  verification.
+- It writes prepared Parquet data for the model-building step.
+
+Boundary verification plots show boundary-node loads with the Ribasim network
+links in the background. Basin verification plots use basin areas to calculate
+loads in `kg/ha/year`.
+
+## From prepared data to DELWAQ results
+
+The stages run in this order:
+
+| Step | Script | What it does |
+|:-----|:-------|:-------------|
+| 1 | [`00_copy_lhm_run.py`](./00_copy_lhm_run.py) | Copies the coupled LHM run to a working directory, replacing any earlier copy. |
+| 2 | [`ANIMO_to_delwaq/get_basin_polygons.py`](./ANIMO_to_delwaq/get_basin_polygons.py) | Prepares the basin polygon shapefile consumed by the ANIMO conversion. |
+| 3 | [`01_prepare_and_verify_inputs.py`](./01_prepare_and_verify_inputs.py) | Converts as needed, prepares, verifies, and combines source data. Optionally creates verification plots. |
+| 4 | [`02_build_delwaq_model.py`](./02_build_delwaq_model.py) | Assigns combined ANIMO/ER loads to `model.basin.mass_load` and combined IM/Z-info concentrations to `model.flow_boundary.concentration`; writes the updated model TOML. |
+| 5 | [`03_generate_delwaq.py`](./03_generate_delwaq.py) | Generates DELWAQ input files in the model's `delwaq_all_sources` directory. |
+| 6 | [`04_run_delwaq.py`](./04_run_delwaq.py) | Runs DELWAQ and parses its output. |
+
+The scripts communicate through prepared Parquet files in
+`data/Rijkswaterstaat/runs/lhm_coupled_delwaq/delwaq_input/`.
+
+`04_run_delwaq.py` runs DELWAQ with `run_delwaq` and parses the results with
+`parse`, which assigns DELWAQ segment concentrations to Ribasim basin nodes.
+With `to_input=True`, parsed results are also written per basin node. The
+`plot_fraction` helper can plot concentrations for a selected basin node.
+Nutrients available only from DELWAQ are added to the core results in
+`results/concentration.nc`; the core tracers remain the tracers from Ribasim.
+The related library functions are `ribasim_nl.delwaq.generate_delwaq`,
+`ribasim_nl.delwaq.run_and_parse_delwaq`, and
+`ribasim_nl.delwaq.add_delwaq_substances`. The
+`ribasim_nl.delwaq.compute_delwaq` function performs generation and execution
+together.
+
+The DELWAQ simulation period is set in the generated input. The workflow's
+`05_visualise_delwaq_results.py` is not part of the DVC stage; it is a template
+for post-processing an existing DELWAQ run.
+
+## Configuration and prerequisites
+
+[`config.toml`](./config.toml) sets:
+
+- `run_toml_path`: the coupled Ribasim model run to copy.
+- `toml_path`: the copied model that the workflow modifies and adds results to.
+
+The copy step replaces an earlier copy. The preparation, build, run, and source
+conversion scripts use the model configured by `toml_path`. If you change the
+configured model, rerun the basin-polygon step so the ANIMO conversion uses
+polygons for that model. Make a fresh copy before rerunning
+`02_build_delwaq_model.py`, because it adds concentrations to the model.
+
+The workflow requires a Ribasim model with results. Get the coupled run with:
+
+```powershell
+pixi run dvc pull run_lhm_coupled
 ```
-pixi run dvc repro --pull --single-item delwaq
-```
 
-Get its results without running Delwaq with `pixi run dvc pull delwaq`.
+If results are not already included in the downloaded model, run the Ribasim
+CLI:
 
-The stage reads and writes:
-
-| Path | Content | In DVC |
-|:-----|:--------|:-------|
-| `data/Rijkswaterstaat/runs/lhm_coupled` | The run of the coupled model | Output of `run_lhm_coupled` |
-| `data/Basisgegevens/Delwaq/<source>/aangeleverd` | The delivered data per emission source, of which only the files that the scripts read are in DVC | Input, `.dvc` files |
-| `data/Basisgegevens/Delwaq/ANIMO/interim/LHM_fluxen/LHM_433` | The drainage fluxes of LHM 4.3.3 per decade, made by `Process_LHM_hydrology.py` outside the pipeline | Input, `.dvc` file |
-| `data/Basisgegevens/Delwaq/<source>/output` | The loads and concentrations per source | Output, not cached |
-| `data/Basisgegevens/Delwaq/ANIMO/aangeleverd/shapes/lhm_coupled_delwaq` | The basin polygons of the model | Output, not cached |
-| `data/Rijkswaterstaat/runs/lhm_coupled_delwaq` | The copy of the run, with the emissions, the DELWAQ input, and the nutrients of DELWAQ added to the concentrations of the core in `results/concentration.nc` | Output |
-| `data/Basisgegevens/Delwaq/<source>/figures`, `data/Basisgegevens/Delwaq/<source>/interim` | Figures and other intermediate files | No |
-
-To add or replace an input file, add it with `pixi run dvc add <file>`, list it
-in the `deps` of the stage in `dvc.yaml`, and push it with `pixi run dvc push`.
-
-The stage takes about 20 minutes for a run of two years on a Linux workstation,
-where it took nearly two hours on a Windows laptop. Its output is 8 GB:
-
-| Step | Time |
-|:-----|:-----|
-| `00_copy_lhm_run.py` | seconds |
-| `get_basin_polygons.py` | 2 minutes |
-| `01_prepare_and_verify_inputs.py` | 5 minutes |
-| `02_build_delwaq_model.py` | 1 minute |
-| `03_generate_delwaq.py` | 3 minutes |
-| `04_run_delwaq.py` | 10 minutes: 9 for DELWAQ and 1 for `parse` |
-
-## Configuration
-
-`config.toml` has the run of the coupled model, `run_toml_path`, and the copy
-of it that the workflow changes and adds its results to, `toml_path`.
-`00_copy_lhm_run.py` makes that copy, replacing an earlier one. The
-preparation, build, run, and source conversion scripts all read the model
-directory and TOML filename from `toml_path`. The basin polygon script must be
-rerun when changing the configured model so that its output is available to the
-ANIMO conversion script.
-
-`02_build_delwaq_model.py` adds the concentrations to those that are in the
-model, so make a new copy before running it again.
-
-### 5. Visualise existing DELWAQ results
-
-`05_visualise_delwaq_results.py` only reads an existing DELWAQ run. By
-default, it uses the configured model's `delwaq_all_sources` directory. Set
-`OUTPUT_PATH_OVERRIDE` in the script to a copied model's result directory when
-analysing results outside the repository.
-
-The scripts communicate through prepared Parquet files in:
-
-```
-data/Rijkswaterstaat/runs/lhm_coupled_delwaq/delwaq_input/
-```
-
-### 1. Prepare and verify inputs
-
-`01_prepare_and_verify_inputs.py`:
-
-- Reads the ER, ANIMO, IM, and Zinfo input data.
-- Optionally runs the source-data conversion scripts.
-- Verifies ER and ANIMO mass loads against basin polygons.
-- Processes IM and Zinfo independently:
-  - removes invalid concentration and node values;
-  - interpolates concentrations and flow rates to the daily time grid;
-  - calculates daily boundary mass loads;
-  - verifies each source against boundary nodes and links.
-- Combines IM and Zinfo only after their separate processing and verification.
-- Combines ANIMO and ER after their separate verification.
-- Writes the prepared load and concentration data for the next script.
-
-The boundary verification plots show boundary-node loads with the Ribasim
-network links in the background. The basin verification plots use basin areas
-to calculate loads in `kg/ha/year`.
-
-### 2. Build the DELWAQ model
-
-`02_build_delwaq_model.py` reads the prepared Parquet files, assigns:
-
-- combined ANIMO/ER loads to `model.basin.mass_load`;
-- combined IM/Zinfo concentrations to `model.flow_boundary.concentration`.
-
-It then writes the updated Ribasim model TOML file.
-
-### 3. Generate the DELWAQ input
-
-`03_generate_delwaq.py` writes the DELWAQ input files with `generate`, in the
-model's `delwaq_all_sources` directory, see
-`ribasim_nl.delwaq.generate_delwaq`.
-
-### 4. Run DELWAQ
-
-`04_run_delwaq.py` runs DELWAQ with `run_delwaq` on the input in
-`delwaq_all_sources`, and parses the results with `parse`, see
-`ribasim_nl.delwaq.run_and_parse_delwaq`. `ribasim_nl.delwaq.compute_delwaq`
-does steps 3 and 4 in one go.
-
-The output is written to the same directory. The
-substances that only DELWAQ has, the nutrients, are added to the concentrations
-of the core in `results/concentration.nc`, so the tracers stay those of the
-core, see `ribasim_nl.delwaq.add_delwaq_substances`.
-
-### Ribasim model (hydrology)
-
-The workflow requires a Ribasim model with results: the copy that `00_copy_lhm_run.py` makes of the run of the coupled model. Get that run with `pixi run dvc pull run_lhm_coupled`.
-
-Results may already be included in a downloaded Ribasim model, otherwise, in a CLI:
-```
+```text
 <path_to_ribasim.exe> <path_to_lhm.toml>
 ```
 
-The simulation period can be adjusted in the model's `.toml` file
+DELWAQ requires a Delft3D installation. Set `D3D_HOME` in the repository's
+`.env` file to the installation root, the directory containing `bin`. The
+[DELWAQ version used by reproductions](https://ribasim.nl/dev/index.html#sec-delwaq-version)
+documentation describes where to obtain it. Ribasim calls
+`bin/run_delwaq.bat` on Windows and `bin/run_delwaq.sh` on Linux.
 
-For each step a detailed description is provided below.
+## Running with DVC
 
-## Couple emission data to Ribasim model
+The `delwaq` stage in `dvc.yaml` runs the six steps above. Pipeline
+reproductions run this stage because the model viewer uses its concentrations
+through `export_webmap`.
 
-The following four emission data sources are coupled to the LHM:
+Run only the DELWAQ stage (pulling its run and input data as needed):
 
-- Z-info: Measured concentration in WWTP effluent (assigned to water flux)
-- IM: Measured concentration in transboundary inflows into the water system (assigned to water flux)
-- ANIMO: Diffuse emission estimates from agriculture (dry waste load)
-- EmissieRegistratie (ER): Diffuse emission estimates of other origins (dry waste load)
+```powershell
+pixi run dvc repro --pull --single-item delwaq
+```
 
-For each data source, a separate folder containing raw data and a coupling script was created. Each conversion script creates a dataframe that follows the Ribasim data
-structure (`node_id`, `time`, `substance`, and `load` or `concentration`).
-The preparation script reads these Parquet files, verifies each source, and
-writes the combined prepared inputs used by the model-building script.
+To get the stage results without running DELWAQ:
 
-**For each data source, a detailed description of the raw data, the conversion scripts, and the decisions/assumptions is provided in a separate tab**
-**Each script should contain a config section with variables that can also be defined through combined_testing.py**
-**An unresolved issue is how we combine loads and concentrations from two sources with (possibly) different temporal resolutions to the same ribasim nodes**
+```powershell
+pixi run dvc pull delwaq
+```
 
-## Set up DELWAQ simulation automatically using `generate`
+The DVC stage reads and writes:
 
-The `generate` function takes the written Ribasim model and creates all input
-files necessary to run a DELWAQ simulation. It can take around 30 minutes.
+| Path | Content | DVC status |
+|:-----|:--------|:-----------|
+| `data/Rijkswaterstaat/runs/lhm_coupled` | Coupled model run | Output of `run_lhm_coupled` |
+| `data/Basisgegevens/Delwaq/<source>/aangeleverd` | Delivered source data; only files read by the scripts are tracked | Inputs, `.dvc` files |
+| `data/Basisgegevens/Delwaq/ANIMO/interim/LHM_fluxen/LHM_433` | LHM 4.3.3 drainage fluxes, prepared outside the pipeline | Input, `.dvc` file |
+| `data/Basisgegevens/Delwaq/<source>/output` | Loads and concentrations per source | Output, not cached |
+| `data/Basisgegevens/Delwaq/ANIMO/aangeleverd/shapes/lhm_coupled_delwaq` | Basin polygons | Output, not cached |
+| `data/Rijkswaterstaat/runs/lhm_coupled_delwaq` | Model copy, emissions, DELWAQ input, and DELWAQ nutrients added to `results/concentration.nc` | Output |
+| `data/Basisgegevens/Delwaq/<source>/figures` and `interim` | Figures and other intermediate files | Not tracked as stage outputs |
 
-## Run DELWAQ simulation
+To add or replace an input file, add it with `pixi run dvc add <file>`, list it
+in the stage's `deps` in `dvc.yaml`, and push it with `pixi run dvc push`.
 
-The DELWAQ simulation is run with `run_delwaq` from Ribasim, on the input
-files created by `generate`. It calls `bin/run_delwaq.bat` on Windows and
-`bin/run_delwaq.sh` on Linux.
+A two-year run has historically taken about 20 minutes on a Linux workstation
+and nearly two hours on a Windows laptop. The output is about 8 GB. Approximate
+step timings from a Linux run:
 
-### D3D_HOME Environment Variable
+| Step | Time |
+|:-----|:-----|
+| Copy coupled run | Seconds |
+| Prepare basin polygons | 2 minutes |
+| Prepare and verify inputs | 5 minutes |
+| Build DELWAQ model | 1 minute |
+| Generate DELWAQ input | 3 minutes |
+| Run DELWAQ and parse | 10 minutes (about 9 for DELWAQ, 1 for parsing) |
 
-To run DELWAQ, set `D3D_HOME` in `.env` to the root of the Delft3D
-installation, the directory that holds `bin`. The
-[Delwaq version](https://ribasim.nl/dev/index.html#sec-delwaq-version) that the
-reproductions use says where to get it.
+Actual timings depend on the machine and run period.
 
-### Change the DELWAQ input
+## Running scripts manually and inspecting results
 
-To try a change to the generated input, such as `delwaq.inp` or the files in
-`include`, run `03_generate_delwaq.py`, change the files in
-`delwaq_all_sources`, and then run `04_run_delwaq.py`. The next
-`03_generate_delwaq.py` overwrites all generated files, and the DVC stage runs
-the input as generated, so a change that should stay goes in the code that
-generates the input.
+Run the scripts in the order shown in
+[From prepared data to DELWAQ results](#from-prepared-data-to-delwaq-results),
+using the active Pixi environment. The basin polygon step must be rerun when
+the configured model changes. `05_visualise_delwaq_results.py` only reads an
+existing DELWAQ run; by default it uses the configured model's
+`delwaq_all_sources` directory. Set `OUTPUT_PATH_OVERRIDE` in that script to a
+copied model's result directory when inspecting results outside the repository.
 
-The DELWAQ simulation is run for the period configured in the generated
-input.
+To test a change to generated DELWAQ input, such as `delwaq.inp` or files in
+`include`, run `03_generate_delwaq.py`, edit files in `delwaq_all_sources`, and
+then run `04_run_delwaq.py`. The next generation overwrites generated files,
+and the DVC stage always runs the generated input. Put any change that should
+persist in the code that generates the input.
 
-## Parse results and save simulation results
+## Related documentation
 
-The ``parse`` function takes the delwaq output, the concentration of each substance over time per delwaq segment, in netCDF format and assigns it to ribasim basin nodes. By specifying `to_input=True`, the results are also written per basin node.
-
-Using ``plot_fraction``, the concentration for a specific basin node is plotted.
-
-
-# Documentation of each emission source
-
-## ER
-
-### Data Sources
-
-The input files are in DVC, under `data/Basisgegevens/Delwaq/Emissieregistratie/aangeleverd`.
-
-The conversion script `ER_data_conversion_delwaq.py` is an adaptation of:
-`p:/krw-verkenner/01_landsdekkende_schematisatie/LKM25 schematisatie/OverigeEmissies/KRW_Tussenevaluatie_2024/Convert_ER_Emissions_To_KRW_input_tusseneval.py`
-
-- Modified to use spatial coupling with new LHM schematisation, called via function from Python script `ER_GAF_fractions_func.py`
-- GAF polygons sourced from `P:/11210327-lwkm2/01_data/Emissieregistratie/gaf_90.shp`
-
-### settings
-
-- frac_bergend: fraction of emissions in a basin that is assigned to its **bergende node**, where the remainder (1 - frac_bergend) is assigned to the **doorgaande node**.
-
-- make_plots: tells the script whether to create plots (currently not saved)
+- [DVC pipeline](../../dvc.yaml) — stage dependencies, commands, and outputs.
