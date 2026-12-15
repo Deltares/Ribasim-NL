@@ -692,7 +692,7 @@ for row in basin_poly_gdf.itertuples():
 # of the inflows of the basin if those are larger, see https://github.com/Deltares/Ribasim-NL/issues/803
 OPEN_BOUNDARY_CAPACITY = {
     "Nieuwe Waterweg": 6000.0,  # at most 2884 m3/s in 2017-2019
-    "Westerschelde": 300.0,  # at most 145 m3/s in 2017-2019
+    "Westerschelde": 1500.0,  # at most 712 m3/s in 2017-2019, with the Schelde and the Kanaal van Gent naar Terneuzen
     # the inflow is Gemaal Kreekrak (40 m3/s); the Ossendrechtse Kil drains to Bath, see `forced_coupling` in koppelen
     "Schelde - Rijnkanaal|Kreekrak": 40.0,
 }
