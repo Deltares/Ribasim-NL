@@ -22,6 +22,7 @@ from ribasim_nl.dm_emulation import (
     decade_of,
     desired_flows,
     evaluate,
+    fixed_fractions,
     flow_priority,
     flow_tiers,
     fractions,
@@ -259,6 +260,17 @@ def test_share_curves_divide_by_fractions_and_fill_up_by_flow():
     assert curves[0].tolist() == pytest.approx(np.array([[0.0, 0.0], [10.0, 0.0], [10.0, 89.0]]))
 
 
+def test_fixed_fractions_hold_all_year():
+    assert fixed_fractions(rule("t", [(19760101.0, [0.6, 0.4])]), 2, DATES).tolist() == [0.6, 0.4]
+    # also when they do not add up to one, or a rule by date repeats them
+    repeated = rule("t", [(19760101.0, [0.3, 0.1]), (19760401.0, [0.3, 0.1])])
+    assert fixed_fractions(repeated, 2, DATES).tolist() == pytest.approx([0.75, 0.25])
+    assert fixed_fractions(rule("", []), 2, DATES).tolist() == [0.5, 0.5]
+    assert fixed_fractions(rule("t", [(19760101.0, [0.6, 0.4]), (19760401.0, [0.5, 0.5])]), 2, DATES) is None
+    assert fixed_fractions(rule("r", [(9999.0, [0.6, 0.4])]), 2, DATES) is None
+    assert fixed_fractions(rule("q", [(9999.0, [0.6, 0.4])]), 2, DATES) is None
+
+
 def test_river_limits_share_what_the_extraction_of_the_node_leaves():
     by_river = rule("r", [(9999.0, [0.5, 0.25])])
     limits = river_limits(by_river, 2, DATES, np.array([100.0, 100.0, 4.0]), np.array([0.0, 15.0, 15.0]))
@@ -390,10 +402,11 @@ UEX gid "3" gn "DIW" nid "3" tb "19000101" te "20980101" uc "Fabriek" pri 5 ty "
 """
 
 
-def test_build_model_with_allocation(tmp_path: Path):
-    for name, content in (("nds", NODES), ("lnks", LINKS), ("dwkeys", DISTRICTS), ("fixed", EXCHANGES)):
-        (tmp_path / f"{name}.txt").write_text(content, encoding="latin-1")
-    of_network = read_schematization(tmp_path)
+def model_with_allocation(directory: Path, nodes_text: str = NODES) -> ribasim.Model:
+    """The model with allocation of the small network of `nodes_text` and `LINKS`."""
+    for name, content in (("nds", nodes_text), ("lnks", LINKS), ("dwkeys", DISTRICTS), ("fixed", EXCHANGES)):
+        (directory / f"{name}.txt").write_text(content, encoding="latin-1")
+    of_network = read_schematization(directory)
     dates = pd.DatetimeIndex(["2017-01-01", "2017-01-11"])
     nodes = of_network.nodes.index
     results = {NODE_EXCHANGES[0]: pd.DataFrame(0.0, index=dates, columns=nodes)}
@@ -411,9 +424,13 @@ def test_build_model_with_allocation(tmp_path: Path):
             "allocated": [1.0, 2.0],
         }
     )
-    model = build_model(
+    return build_model(
         of_network, results, river_discharges, points, dates, pd.Timestamp("2017-01-21"), district_exchanges
     )
+
+
+def test_build_model_with_allocation(tmp_path: Path):
+    model = model_with_allocation(tmp_path)
     node = model.node.df
     assert node["meta_key"].is_unique
     types = node.set_index("meta_key")["node_type"]
@@ -475,6 +492,29 @@ def test_build_model_with_allocation(tmp_path: Path):
     of_pool = model.level_demand.time.df
     assert sorted(set(of_pool["demand_priority"])) == [level_priority(1), level_priority(11)]
     assert of_pool["min_level"].tolist() == [9.0, 9.0, 10.0, 10.0]
+
+    model.write(tmp_path / "model" / "dm_emulation.toml")
+    assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
+
+
+def test_build_model_with_allocation_divides_by_fixed_fractions(tmp_path: Path):
+    fixed = NODES.replace('crit "r" tbl TBLE\n9999. v 0.75 0.25 <', 'crit "t" tbl TBLE\n19760101 v 0.75 0.25 <')
+    assert fixed != NODES
+    model = model_with_allocation(tmp_path, fixed)
+    node, link = model.node.df, model.link.df
+    key = node["meta_key"]
+    types = node.set_index("meta_key")["node_type"]
+
+    # a Junction divides the discharge of node 2 by the fractions of its key, without rating curves
+    assert types["node:2:divided"] == "Junction"
+    assert "link:11:share" not in types.index and "link:12:share" not in types.index
+    static = model.junction.static.df
+    assert key[static["to_node_id"]].tolist() == ["dm:3:discharge", "dm:4:discharge"]
+    assert static["fraction"].tolist() == [0.75, 0.25]
+    # its links out are the links of DM, and these are supply routes as well
+    out = link[link["from_node_id"] == node.index[key == "node:2:divided"][0]]
+    assert out["meta_dm_link"].tolist() == [11, 12] and out["meta_dm_sign"].tolist() == [1, 1]
+    assert {"link:11:supply:down", "link:12:supply:down"} <= set(types.index)
 
     model.write(tmp_path / "model" / "dm_emulation.toml")
     assert isinstance(ribasim.Model.read(tmp_path / "model" / "dm_emulation.toml"), ribasim.Model)
