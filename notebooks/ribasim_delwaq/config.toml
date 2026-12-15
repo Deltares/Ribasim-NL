@@ -6,3 +6,6 @@ toml_path = "data/Rijkswaterstaat/runs/lhm_coupled_delwaq/lhm_coupled.toml"
 
 [paths]
 delwaq_data = "data/Basisgegevens/Delwaq"
+
+[parameters]
+wq_processes = true
