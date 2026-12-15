@@ -13,13 +13,14 @@ ControlLayout = tuple[dict[int, int], dict[int, int], set[tuple[str, str]]]
 SINGLE_BASIN_LOGIC = (("F", "aanvoer"), ("T", "afvoer"))
 # The truth states of a flow_control node are those of three conditions: the level upstream is above its target level,
 # the level upstream is high, and the level downstream is below its target level. A high level upstream is drained
-# whatever the level downstream. Condition 1 is true above condition 2 with the default band, but its band follows
-# the bounds of the target level in the seasons, see `ribasim_nl.seasonal_levels`, which can reach above condition 2.
+# whatever the level downstream. With the default band condition 2 is only true with condition 1. In the seasons the
+# band of condition 1 follows the bounds of the target level, see `ribasim_nl.seasonal_levels`, which can reach above
+# condition 2. A level within these bounds is not drained, else the node switches with the band of condition 2.
 FLOW_CONTROL_LOGIC = (
     ("FFF", "aanvoer"),
     ("FFT", "aanvoer"),
-    ("FTF", "afvoer"),
-    ("FTT", "afvoer"),
+    ("FTF", "aanvoer"),
+    ("FTT", "aanvoer"),
     ("TFF", "afvoer"),
     ("TFT", "aanvoer"),
     ("TTF", "afvoer"),
@@ -126,7 +127,11 @@ def control_condition_thresholds(
         if compound_variable_id == 2:
             if variable_name != "level" or weight != -1.0:
                 raise ValueError("Doorlaat compound_variable_id=2 moet level met weight=-1 zijn volgens control.py.")
-            return [-float(level_value)]
+            # A low level downstream is below the target level, the `max_downstream_level` of `aanvoer`, below which
+            # its ramp lets the flow decrease. Supply holds the level below it, and the drains of the Basin above it.
+            # So the band of the low level lies wholly below the target level, to turn false in a wet spell
+            low_level = float(level_value) - DEFAULT_LEVEL_THRESHOLD_RANGE / 2
+            return [-low_level]
 
     if layout_key in {"inlaat", "uitlaat"} and compound_variable_id == 1:
         if variable_name != "level" or weight != 1.0:

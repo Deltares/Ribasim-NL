@@ -597,13 +597,8 @@ def control_states(model: Model, control_id: int, levels: dict[int, list[float]]
     return states
 
 
-def test_flow_control_returns_to_supply():
-    """Basin 1 at 1.0 m -> flow_control Outlet 2 -> Basin 3 at 0.5 m, see #1187.
-
-    After a wet spell the drains of Basin 1 hold it within the ramp of the `min_upstream_level` of `afvoer`, from its
-    target level to 2 cm above it, where Outlet 2 lets no water through in `afvoer`. When Basin 3 runs dry, Outlet 2
-    supplies it again.
-    """
+def flow_control_model() -> tuple[Model, int]:
+    """Basin 1 at 1.0 m -> flow_control Outlet 2 -> Basin 3 at 0.5 m, with the ID of its DiscreteControl."""
     model = Model(starttime="2020-01-01", endtime="2021-01-01", crs="EPSG:28992")
     for node_id, x, target_level in ((1, 0, 1.0), (3, 2000, 0.5)):
         model.basin.add(
@@ -619,6 +614,16 @@ def test_flow_control_returns_to_supply():
     model.link.add(model.outlet[2], model.basin[3])
     add_controllers_to_flow_control_nodes(model, get_node_table_with_from_to_node_ids(model, [2]))
     (control_id,) = model.link.df.loc[model.link.df.link_type == "control", "from_node_id"]
+    return model, int(control_id)
+
+
+def test_flow_control_returns_to_supply():
+    """After a wet spell the drains of Basin 1 hold it within the ramp of the `min_upstream_level` of `afvoer`.
+
+    The ramp lets the flow increase from the target level to 2 cm above it, where Outlet 2 lets no water through in
+    `afvoer`. When Basin 3 runs dry, Outlet 2 supplies it again, see #1187.
+    """
+    model, control_id = flow_control_model()
 
     # the band of the high level upstream lies above the ramp
     condition = model.discrete_control.condition.df.set_index("condition_id")
@@ -628,6 +633,36 @@ def test_flow_control_returns_to_supply():
 
     # at the target levels, a wet spell, Basin 1 drained back into the ramp, then Basin 3 runs dry
     upstream = [1.0, 1.1, 1.015, 1.015]
+    downstream = [0.5, 0.5, 0.5, 0.3]
+    states = control_states(model, control_id, {1: upstream, 3: downstream})
+    assert states == ["aanvoer", "afvoer", "afvoer", "aanvoer"]
+
+
+def test_flow_control_drains_into_wet_basin():
+    """Basin 3 resting on its drains, just above its target level, is not low, so Outlet 2 drains Basin 1 into it."""
+    model, control_id = flow_control_model()
+
+    # the band of the low level downstream lies below the target level, the `max_downstream_level` of `aanvoer`
+    condition = model.discrete_control.condition.df.set_index("condition_id")
+    assert condition.at[3, "threshold_low"] == pytest.approx(-0.5)
+
+    # Basin 3 runs dry, a wet spell in which Basin 3 rests on its drains, Basin 1 drained back into the ramp
+    upstream = [1.0, 1.0, 1.1, 1.015]
+    downstream = [0.5, 0.4, 0.5005, 0.5005]
+    states = control_states(model, control_id, {1: upstream, 3: downstream})
+    assert states == ["aanvoer", "aanvoer", "afvoer", "afvoer"]
+
+
+def test_flow_control_within_seasonal_bounds():
+    """A level upstream within the bounds of its target level is not drained, also above the high level."""
+    model, control_id = flow_control_model()
+    condition = model.discrete_control.condition.df
+    first = condition.condition_id == 1
+    condition.loc[first, ["threshold_low", "threshold_high"]] = [0.9, 1.1]
+    assert condition.loc[condition.condition_id == 2, "threshold_high"].item() < 1.1
+
+    # above the high level within the bounds, above the bounds, back within the ramp, then Basin 3 runs dry
+    upstream = [1.08, 1.12, 1.015, 1.015]
     downstream = [0.5, 0.5, 0.5, 0.3]
     states = control_states(model, control_id, {1: upstream, 3: downstream})
     assert states == ["aanvoer", "afvoer", "afvoer", "aanvoer"]

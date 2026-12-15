@@ -288,8 +288,8 @@ def seasonal_thresholds(
     """The thresholds over the year of conditions on the level of one Basin each, with the same transitions.
 
     The thresholds move with the target level of their Basin. Thresholds with the default band around the target
-    level get its bounds instead. A band around another level, such as the high level upstream of a flow_control
-    node, see `ribasim_nl.control_layout.control_condition_thresholds`, keeps its width.
+    level get its bounds instead. A band around another level, such as the high level upstream and the low level
+    downstream of a flow_control node, see `ribasim_nl.control_layout.control_condition_thresholds`, keeps its width.
 
     :param conditions: the conditions, with the `basin` and the `weight` of their variable, which is 1 or -1
     :param differences: see `seasonal_differences`
