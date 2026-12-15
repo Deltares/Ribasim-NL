@@ -168,6 +168,14 @@ mask = model.outlet.static.df.node_id.isin(flow_updates.keys()) & (model.outlet.
 
 model.outlet.static.df.loc[mask, "max_flow_rate"] = model.outlet.static.df.loc[mask, "node_id"].map(flow_updates)
 
+# Zegenwerp pumps into the Dommel, which is a meter above the target level of the Basin it pumps into. It stops above
+# 4.7 m, so that in wet periods it holds back water until the Dommel has fallen again, see #1188
+assert model.pump.static.df is not None
+mask = (model.pump.static.df.node_id == n("Zegenwerp-gm1")) & (model.pump.static.df.control_state == "afvoer")
+assert mask.sum() == 1
+model.pump.static.df.loc[mask, "max_downstream_level"] = 4.7
+mark_level_update_protected(model.pump.static.df, mask, model=model)
+
 # %%
 
 # write the dry and wet steady state scenarios and the full control model

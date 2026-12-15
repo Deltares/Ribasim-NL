@@ -41,7 +41,6 @@ supply_nodes = [
     n("AF96440002"),
     n("AF54670001"),
     n("AF54440002"),
-    n("LV80320076___1"),
     n("DR80220104"),
     n("DR84460109"),
     n("AF84250001"),
@@ -88,7 +87,7 @@ outlet_max_flow_rate_by_node_id = {
     n("GM66550061"): 10.3,  # Capaciteit volgens DM rapportage
     n("GM74730001"): 5.2,  # Capaciteit volgens DM rapportage
     n("GM54990016"): 1.0,  # Capaciteit volgens DM rapportage
-    n("LV80320076___1"): 0.05,  # Verdeelwerk Koppelleiding
+    n("LV80320076___1"): 2.5,  # Verdeelwerk Koppelleiding, culvert Dottenkrö 2 of 0.8 m to the Ratumse beek, see #1188
 }
 # Capacities in afvoer [m3/s] of Outlets that `set_drain_design_capacities` cannot give from the area they drain
 outlet_max_flow_rate_afvoer_by_node_id: dict[int, float] = {
@@ -215,6 +214,12 @@ model.outlet.static.df.loc[mask, "flow_rate"] = 0.2
 # Noodoverloop Twentekanaal pas bij onvoldoende door sifon (ST96410003)
 mask = model.outlet.static.df.node_id == n("ST96410001")
 model.outlet.static.df.loc[mask, "min_upstream_level"] += 0.1
+mark_level_update_protected(model.outlet.static.df, mask, model=model)
+
+# Verdeelwerk Koppelleiding: the culvert of Dottenkrö 2 (LV80320076___1) passes the Ratumse beek, the Koppelleiding
+# (ST80380125) what rises above its regelpeil in RegelmiddelZpWp.csv, see #1188
+mask = model.outlet.static.df.node_id == n("ST80380125")
+model.outlet.static.df.loc[mask, "min_upstream_level"] = 32.71
 mark_level_update_protected(model.outlet.static.df, mask, model=model)
 
 # doorlaten

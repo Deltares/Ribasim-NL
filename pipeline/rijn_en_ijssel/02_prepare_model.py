@@ -2,7 +2,7 @@
 import geopandas as gpd
 import pandas as pd
 from ribasim_nl.assign_authorities import AssignAuthorities
-from ribasim_nl.link_geometries import fix_link_geometries
+from ribasim_nl.link_geometries import fix_link_geometries, get_network_node
 from ribasim_nl.link_profiles import add_link_profile_ids
 from ribasim_nl.parametrization.damo_profiles import DAMOProfiles
 from ribasim_nl.parametrization.static_data_xlsx import StaticData
@@ -35,6 +35,7 @@ DIE_WILD_LEVEL_DOWNSTREAM = 11.2  # downstream of the Hoher Absturz [m NAP]
 model = Model.read(ribasim_toml)
 # nodes and links are referred to by their key, see docs/dev/node-keys.qmd
 n = model.node_id
+lk = model.link_id
 ribasim_toml = ribasim_dir.with_name(f"{authority}_prepare_model") / ribasim_toml.name
 
 static_data = StaticData(model=model, xlsx_path=static_data_xlsx)
@@ -56,6 +57,15 @@ damo_profiles = DAMOProfiles(
 profiles_df = damo_profiles.process_profiles()
 profiles_df.to_file(profiles_gpkg)
 fix_link_geometries(model, network)
+# The Ratumse beek reaches Dottenkrö 1 over its meanders, in the direction of its hydroobjects. The shortest route goes
+# over its former course instead, and the last stretch below the weir upstream, see #1188.
+link_id = lk("up:ST80320087", "ST80320087")
+ratumse_beek = network.get_line(
+    get_network_node(network, model.node.df.at[n("up:ST80320087"), "geometry"]),
+    get_network_node(network, model.node.df.at[n("ST80320087"), "geometry"]),
+    directed=True,
+)
+model.link.df.loc[[link_id], "geometry"] = gpd.GeoSeries([ratumse_beek], index=[link_id], crs=model.crs)
 add_link_profile_ids(model, profiles=damo_profiles)
 model.link.df.reset_index().to_file(link_geometries_gpkg)
 profiles_df = profiles_df.set_index("profiel_id")

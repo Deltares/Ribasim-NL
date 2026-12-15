@@ -80,7 +80,8 @@ class SplitBasins:
 
         The node is at the centroid of the face, with links from the one basin and to the other. Faces longer than the
         `geometry_tolerance` count, also where the two boundaries have different vertices, and pairs that overlap by
-        more than its square are skipped. Each face gets its own node, so that the flow between open waters stays
+        more than its square are skipped. Two parts without a face that touch in a point that no other part touches are
+        connected there. Each face gets its own node, so that the flow between open waters stays
         recognizable. They get the width of the BGT water along their links once these are routed, see
         `use_water_profiles`.
         """
@@ -109,9 +110,21 @@ class SplitBasins:
 
             # boundaries that coincide can have different vertices, which leaves only points of their exact intersection
             shared_boundary = to_basin_geometry.boundary.intersection(from_basin_geometry.buffer(_COINCIDENT_DISTANCE))
-            touching_faces = [
-                face for face in self._touching_faces(shared_boundary) if face.length > self.geometry_tolerance
-            ]
+            contacts = self._touching_faces(shared_boundary)
+            touching_faces = [face for face in contacts if face.length > self.geometry_tolerance]
+            if not touching_faces:
+                # Where a culvert crosses under the water, the polygon of the area it connects can cut across the
+                # water, so that two parts touch in a point only. The water goes on there, see #1157. A point that a
+                # third part touches as well is a corner.
+                touching_faces = [
+                    contact
+                    for contact in contacts
+                    if not any(
+                        basin_geometry[basin_id].distance(contact) <= _COINCIDENT_DISTANCE
+                        for basin_id in newly_created_basins
+                        if basin_id not in (from_basin_id, to_basin_id)
+                    )
+                ]
             for touching_face in touching_faces:
                 manning_node = self.model.manning_resistance.add(
                     Node(geometry=touching_face.centroid),
