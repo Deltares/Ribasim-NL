@@ -67,6 +67,7 @@ bin/
 !scripts/load-env.bat
 *.pdf
 *.svg
+!notebooks/ribasim_delwaq/delwaq_workflow.svg
 *.tif
 *.csv
 !src/ribasim_nl/ribasim_nl/data/*.csv

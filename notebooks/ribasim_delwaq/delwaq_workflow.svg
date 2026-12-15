@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="650" viewBox="0 0 1040 650" role="img" aria-labelledby="title desc">
+  <title id="title">LWKM surface-water DELWAQ schematic</title>
+  <desc id="desc">Ribasim hydrology and four emission sources feed DELWAQ, which produces nutrient concentrations.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 4 L 0 8 z" fill="#111"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #111; }
+      .box { stroke: #111; stroke-width: 2; }
+      .label { font-size: 20px; text-anchor: middle; dominant-baseline: middle; }
+      .connector { fill: none; stroke: #111; stroke-width: 2.5; stroke-linecap: square; stroke-linejoin: miter; }
+    </style>
+  </defs>
+
+  <rect width="1040" height="650" fill="#fff"/>
+  <rect x="14" y="14" width="1012" height="622" fill="none" stroke="#173e53" stroke-width="3" stroke-dasharray="12 8"/>
+  <text x="60" y="76" font-size="34">LWKM - Surface water</text>
+
+  <rect class="box" x="42" y="315" width="190" height="90" fill="#d9d9d9"/>
+  <text class="label" x="137" y="360" font-weight="700">
+    <tspan x="137" dy="-12">Hydrology</tspan>
+    <tspan x="137" dy="26">(Ribasim)</tspan>
+  </text>
+
+  <rect class="box" x="390" y="315" width="190" height="90" fill="#c6d9a5"/>
+  <text class="label" x="485" y="360" font-weight="700">DELWAQ</text>
+  <path class="connector" d="M 232 360 H 390" marker-end="url(#arrow)"/>
+
+  <rect x="690" y="155" width="320" height="435" fill="none" stroke="#111" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="711" y="184" font-size="19" font-weight="700">Emissions</text>
+
+  <rect class="box" x="755" y="205" width="215" height="72" fill="#fff"/>
+  <text class="label" x="862.5" y="241">
+    <tspan x="862.5" dy="-12">WWTP</tspan>
+    <tspan x="862.5" dy="26">(Z-info)</tspan>
+  </text>
+
+  <rect class="box" x="755" y="300" width="215" height="72" fill="#fff"/>
+  <text class="label" x="862.5" y="336">
+    <tspan x="862.5" dy="-12">Cross-border inflow</tspan>
+    <tspan x="862.5" dy="26">(WKP)</tspan>
+  </text>
+
+  <rect class="box" x="755" y="395" width="215" height="72" fill="#fff"/>
+  <text class="label" x="862.5" y="431">
+    <tspan x="862.5" dy="-12">Agriculture</tspan>
+    <tspan x="862.5" dy="26">(ANIMO)</tspan>
+  </text>
+
+  <rect class="box" x="755" y="490" width="215" height="72" fill="#fff"/>
+  <text class="label" x="862.5" y="526">
+    <tspan x="862.5" dy="-12">Other emissions</tspan>
+    <tspan x="862.5" dy="26">(ER)</tspan>
+  </text>
+
+  <path class="connector" d="M 755 241 H 645 M 755 336 H 645 M 755 431 H 645 M 755 526 H 645 M 645 241 V 526 M 645 360 H 580" marker-end="url(#arrow)"/>
+
+  <path class="connector" d="M 485 405 V 482" marker-end="url(#arrow)"/>
+  <rect class="box" x="375" y="482" width="220" height="92" fill="#fff"/>
+  <text class="label" x="485" y="528">
+    <tspan x="485" dy="-12">Nutrient (N and P)</tspan>
+    <tspan x="485" dy="26">concentrations</tspan>
+  </text>
+</svg>
