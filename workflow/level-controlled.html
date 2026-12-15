@@ -410,7 +410,7 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="the-regional-model">The regional model</h2>
 <p>The DVC pipeline then builds the model of each water board with three stages:</p>
 <ul>
-<li><code>feedback_&lt;water board&gt;</code> runs <code>pipeline/&lt;water board&gt;/01_feedback.py</code>, which applies the feedback form of the water board with <code>RibasimFeedbackProcessor</code>, followed by edits by hand. In 5 water boards it finally <a href="../workflow/split-basins.html">splits large Basins</a>.</li>
+<li><code>feedback_&lt;water board&gt;</code> runs <code>pipeline/&lt;water board&gt;/01_feedback.py</code>, which applies the feedback form of the water board with <code>RibasimFeedbackProcessor</code>, followed by edits by hand. In 5 water boards it finally <a href="../workflow/split-basins.html">splits large Basins</a>. In Rivierenland, whose aggregation areas overlap each other and peilgebieden with a Basin of their own, the smaller Basin keeps each overlap, see <code>ribasim_nl.geometry.without_overlaps</code>.</li>
 <li><code>profiles_&lt;water board&gt;</code> runs <code>pipeline/prep_cross_sections.py</code> and <code>pipeline/&lt;water board&gt;/02_profiles.py</code>, the <a href="../workflow/profile-generation.html">profile generation</a>, which gives each Basin a profile and adds its <a href="../workflow/storage-basins.html">storage basin</a>.</li>
 <li><code>forcing_&lt;water board&gt;</code> runs <code>pipeline/&lt;water board&gt;/03_forcing.py</code>, with the steps below.</li>
 </ul>

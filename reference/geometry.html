@@ -196,6 +196,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#ribasim_nl.geometry.split_basin" id="toc-ribasim_nl.geometry.split_basin" class="nav-link" data-scroll-target="#ribasim_nl.geometry.split_basin">split_basin</a></li>
   <li><a href="#ribasim_nl.geometry.split_line" id="toc-ribasim_nl.geometry.split_line" class="nav-link" data-scroll-target="#ribasim_nl.geometry.split_line">split_line</a></li>
   <li><a href="#ribasim_nl.geometry.union_polygons" id="toc-ribasim_nl.geometry.union_polygons" class="nav-link" data-scroll-target="#ribasim_nl.geometry.union_polygons">union_polygons</a></li>
+  <li><a href="#ribasim_nl.geometry.without_overlaps" id="toc-ribasim_nl.geometry.without_overlaps" class="nav-link" data-scroll-target="#ribasim_nl.geometry.without_overlaps">without_overlaps</a></li>
   <li><a href="#ribasim_nl.geometry.without_slivers" id="toc-ribasim_nl.geometry.without_slivers" class="nav-link" data-scroll-target="#ribasim_nl.geometry.without_slivers">without_slivers</a></li>
   </ul></li>
   </ul></li>
@@ -275,6 +276,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>The union of polygons, as <code>shapely.union_all</code>, but checked.</td>
 </tr>
 <tr class="even">
+<td><a href="#ribasim_nl.geometry.without_overlaps">without_overlaps</a></td>
+<td>The polygons without their overlaps: of two overlapping polygons the smaller keeps the overlap.</td>
+</tr>
+<tr class="odd">
 <td><a href="#ribasim_nl.geometry.without_slivers">without_slivers</a></td>
 <td>The geometry made valid, as a MultiPolygon without the parts and holes that are slivers, see <code>is_sliver</code>.</td>
 </tr>
@@ -445,9 +450,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The union of polygons, as <code>shapely.union_all</code>, but checked.</p>
 <p>GEOS can lose or add whole parts in a union with slivers. A union is wrong if it exceeds the area of the polygons together by more than <code>tolerance</code> times their perimeter, or is further than <code>tolerance</code> from a point inside a polygon that is not a sliver, on average wider than 100 times <code>tolerance</code>. Then the union is taken again with a fixed precision of <code>tolerance</code>, or if that fails, without slivers.</p>
 </section>
+<section id="ribasim_nl.geometry.without_overlaps" class="level3">
+<h3 class="anchored" data-anchor-id="ribasim_nl.geometry.without_overlaps">without_overlaps</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>geometry.without_overlaps(polygons, tolerance<span class="op">=</span>SLIVER_WIDTH)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The polygons without their overlaps: of two overlapping polygons the smaller keeps the overlap.</p>
+<p>Of polygons with the same area, the first keeps it. Overlaps that are slivers, on average at most <code>tolerance</code> wide, are kept by both, see <code>is_sliver</code>. A polygon that loses an overlap becomes a MultiPolygon without slivers.</p>
+</section>
 <section id="ribasim_nl.geometry.without_slivers" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.geometry.without_slivers">without_slivers</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>geometry.without_slivers(geometry, tolerance<span class="op">=</span>SLIVER_WIDTH)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>geometry.without_slivers(geometry, tolerance<span class="op">=</span>SLIVER_WIDTH)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The geometry made valid, as a MultiPolygon without the parts and holes that are slivers, see <code>is_sliver</code>.</p>
 <p>Removing a sliver hole fills it.</p>
 

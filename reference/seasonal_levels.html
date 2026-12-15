@@ -215,7 +215,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state, with the levels of that season. A condition on the season switches between them.</li>
 <li>The initial level of a Basin follows its target level at the start of the model.</li>
 </ol>
-<p>The levels change at once, at the begin of the transitions between summer and winter. A gradual transition needs Ribasim to support parameters of control states that change over time. The DiscreteControl nodes that change over the year get cyclic timeseries, over the year of the start of the model.</p>
+<p>The levels change at once, at the begin of the transitions between summer and winter. A gradual transition needs Ribasim to support parameters of control states that change over time. The DiscreteControl nodes that change over the year get cyclic timeseries, over the year of the start of the model. Their other conditions that already change over the year, such as the flow rate below the seasonal demand of a flushing node, keep their own times.</p>
 <p>The regional models get the seasons in <code>ribasim_nl.regional_model.finish_regional_model</code>. <code>koppelen</code> removes them with <code>remove_seasonal_levels</code>, since the coupling works with the fixed levels, and applies them again to the coupled model. The fixed levels and thresholds are kept in the <code>meta_fixed_</code> columns for this.</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
