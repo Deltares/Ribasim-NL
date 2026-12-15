@@ -1,0 +1,7 @@
+outs:
+- md5: d5bd63b6589a7c01477099ce709fd850
+  size: 884736
+  hash: md5
+  path: Doorspoeling.gpkg
+  desc: The flushing of the supply areas of Rivierenland, delivered by the water authority, with per area (UniekID) a
+    yearly volume in mm (doorsp_mmj).

@@ -9,6 +9,7 @@ from ribasim_nl.geometry import (
     line_between,
     polygon_parts,
     union_polygons,
+    without_overlaps,
     without_slivers,
 )
 from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Point, Polygon, box
@@ -51,6 +52,20 @@ def test_union_polygons():
     path = Path(__file__).parent / "data" / "union_with_sliver.wkt"
     polygon, sliver = shapely.from_wkt(path.read_text().splitlines())
     assert union_polygons(np.array([polygon, sliver])).area == pytest.approx(polygon.area + sliver.area)
+
+
+def test_without_overlaps():
+    # the small square keeps its overlap with the large one, the third only touches the large one, and the fourth
+    # overlaps the third by a sliver
+    large, small, touching = box(0, 0, 10, 10), box(8, 8, 12, 12), box(10, 0, 20, 5)
+    sliver = box(20 - 1e-6, 0, 30, 5)
+    result = without_overlaps(np.array([large, small, touching, sliver]))
+    assert result[0].equals(MultiPolygon([large.difference(small)]))
+    assert list(result[1:]) == [small, touching, sliver]
+    # of polygons with the same area, the first keeps the overlap
+    result = without_overlaps(np.array([box(0, 0, 2, 2), box(1, 0, 3, 2)]))
+    assert result[0] == box(0, 0, 2, 2)
+    assert result[1].equals(MultiPolygon([box(2, 0, 3, 2)]))
 
 
 def test_line_between():

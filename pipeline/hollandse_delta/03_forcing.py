@@ -1,7 +1,10 @@
 """Parameterisation of water board: Hollandse Delta."""
 
+import geopandas as gpd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim_nl.control import (
+    add_flushing_demands,
+    area_flushing_demands,
     set_node_functions,
 )
 from ribasim_nl.design_capacities import set_design_capacities
@@ -29,6 +32,7 @@ cloud = CloudStorage()
 
 paths = WaterBoardPaths(cloud, waterschap, base_model_versie)
 aanvoer_path = cloud.joinpath(waterschap, "aangeleverd/Na_levering/Wateraanvoer/aanvoergebieden_v2.shp")
+doorspoeling_path = cloud.joinpath(waterschap, "aangeleverd/Na_levering/DoorspoelingWSHD.gpkg")
 
 
 # recreate the feedback form for set_aanvoer_flags
@@ -198,5 +202,16 @@ set_design_capacities(ribasim_model, from_to_node_function_table)
 
 assert ribasim_model.pump.static.df is not None
 ribasim_model.pump.static.df.max_flow_rate *= 1.25  # safety factor
+
+# the flushing of the bemalingsgebieden, see #1151
+flushing = area_flushing_demands(
+    ribasim_model,
+    gpd.read_file(doorspoeling_path),
+    id_column="CODE_BEMAL",
+    volume_column="doorsp_mmj",
+    category="4.2",
+    source=doorspoeling_path.name,
+)
+add_flushing_demands(ribasim_model, flushing)
 
 write_and_run_forcing_model(ribasim_model, paths)

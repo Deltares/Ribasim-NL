@@ -1,7 +1,10 @@
 """Parameterisation of water board: Rivierenland."""
 
+import geopandas as gpd
 import ribasim_nl.ribasim_parametrization as ribasim_param
 from ribasim_nl.control import (
+    add_flushing_demands,
+    area_flushing_demands,
     set_flow_rate,
     set_node_functions,
 )
@@ -32,6 +35,7 @@ paths = WaterBoardPaths(
     cloud, waterschap, base_model_versie, extra_waterways=(cloud.joinpath("Basisgegevens/GSK3E/gsk3e.gpkg"),)
 )
 aanvoer_path = cloud.joinpath(waterschap, "aangeleverd/Na_levering/Wateraanvoer/Aanvoergebieden_detail.shp")
+doorspoeling_path = cloud.joinpath(waterschap, "aangeleverd/Na_levering/Doorspoeling.gpkg")
 
 
 # recreate the feedback form for set_aanvoer_flags
@@ -183,6 +187,17 @@ ribasim_model.pump.static.df.loc[ribasim_model.pump.static.df["node_id"] == n("o
 set_design_capacities(ribasim_model, from_to_node_function_table)
 
 set_flow_rate(ribasim_model.pump.static.df, [n("ow:WTG_145108")], 8.0)  # average flow rate in the winter
+
+# the flushing of the supply areas, see #1151
+flushing = area_flushing_demands(
+    ribasim_model,
+    gpd.read_file(doorspoeling_path),
+    id_column="UniekID",
+    volume_column="doorsp_mmj",
+    category="4.2",
+    source=doorspoeling_path.name,
+)
+add_flushing_demands(ribasim_model, flushing)
 
 # the outlets near Groesbeek drain via Germany into the Ooijpolder, so its links are routed through there, see #995
 write_and_run_forcing_model(
