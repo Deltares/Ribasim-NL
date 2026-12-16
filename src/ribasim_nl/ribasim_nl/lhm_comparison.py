@@ -56,12 +56,16 @@ DISTRICT_NAME = "DWNAAM_ID"
 # The water bodies of the nodes of DM, which are not part of a district; the file has no coordinate reference system
 DM_WATER_BODIES = LHM_DIR / "coupling/DMnetwerk_V8_201602.shp"
 LHM_CRS = "EPSG:28992"
-# The flows of a district [m3/s] that both a model run and Mozart have, and those that only Mozart has
-DISTRICT_FLOWS = ["supply", "net_discharge", "drainage", "infiltration", "evaporation", "precipitation"]
-MOZART_FLOWS = ["sprinkling", "flushing", "shortage"]
+# The flows of a district [m3/s] that both a model run and Mozart have, that only the run has, and that only Mozart
+# has. Mozart adds the rain on its urban area as urban runoff; the run gets that water from the RWZIs.
+DISTRICT_FLOWS = ["supply", "net_discharge", "exchange", "evaporation", "precipitation"]
+RUN_FLOWS = ["rwzi"]
+MOZART_FLOWS = ["urban_runoff", "sprinkling", "flushing", "shortage"]
 # The node types that connect Basins, and the function of those that supply water
 CONNECTOR_TYPES = ["LinearResistance", "ManningResistance", "Outlet", "Pump", "TabulatedRatingCurve"]
 SUPPLY_FUNCTION = "supply"
+# The category of the FlowBoundaries of the RWZIs
+RWZI_CATEGORY = "RWZI"
 # Districts are listed if their supply or net discharge changed by this much [m3/s]
 MIN_DISTRICT_CHANGE = 0.01
 
@@ -255,14 +259,20 @@ def basin_districts(basins: gpd.GeoDataFrame, districts: gpd.GeoDataFrame, water
     return number[~number.index.isin(in_water_body)].sort_index().rename("district")
 
 
-def supply_links(nodes: pd.DataFrame, flow: pd.DataFrame, district: pd.Series) -> pd.Series:
+def junction_basins(nodes: pd.DataFrame, flow: pd.DataFrame) -> dict[int, int | None]:
+    """The Basin of the tree of Junctions of each Junction, or None if it has none, by node_id."""
+    routes = Routes.from_tables(flow.reset_index(drop=True), nodes["node_type"])
+    return {node_id: routes.tree_basin(node_id) for node_id in routes.plain}
+
+
+def supply_links(
+    nodes: pd.DataFrame, flow: pd.DataFrame, district: pd.Series, junction_basin: dict[int, int | None]
+) -> pd.Series:
     """The district that each link into a supply node supplies from outside that district, by link_id.
 
     These are the links into the connector nodes with `SUPPLY_FUNCTION` between a Basin in the district and a node
-    that is not in it, through Junctions.
+    that is not in it, through Junctions, see `junction_basins`.
     """
-    routes = Routes.from_tables(flow.reset_index(drop=True), nodes["node_type"])
-    junction_basin = {node_id: routes.tree_basin(node_id) for node_id in routes.plain}
     supplies = nodes["node_type"].isin(CONNECTOR_TYPES) & (nodes["meta_function"] == SUPPLY_FUNCTION)
     supply_nodes = nodes.index[supplies]
     districts = []
@@ -278,23 +288,45 @@ def supply_links(nodes: pd.DataFrame, flow: pd.DataFrame, district: pd.Series) -
     return pd.Series(downstream[supplied].astype(int).to_numpy(), index=into[supplied.to_numpy()], name="district")
 
 
+def rwzi_links(
+    nodes: pd.DataFrame, flow: pd.DataFrame, district: pd.Series, junction_basin: dict[int, int | None]
+) -> pd.Series:
+    """The district that each link out of an RWZI flows into, by link_id.
+
+    That is the district of the Basin at the end of the link, through Junctions, see `junction_basins`. Links into
+    a Basin that is in no district are left out.
+    """
+    rwzis = nodes.index[(nodes["node_type"] == "FlowBoundary") & (nodes["meta_categorie"] == RWZI_CATEGORY)]
+    links = flow[flow["from_node_id"].isin(rwzis)]
+    end = links["to_node_id"].map(lambda node_id: junction_basin.get(node_id) or node_id)
+    return end.map(district).dropna().astype(int).rename("district")
+
+
 def district_flows(database: Path, results_dir: Path, district: pd.Series) -> pd.DataFrame:
     """The flows of a model run [m3/s] per decade and district, with the Basins of `basin_districts`.
 
-    The supply is the flow that the `supply_links` bring into the district, and the net discharge the flow out of
-    the Basins of the district minus the flow into them, over all their links. Drainage includes the surface runoff.
+    The supply is the flow that the `supply_links` bring into the district, and `rwzi` that of the `rwzi_links`.
+    The net discharge is the flow out of the Basins of the district minus the flow into them, over all their links,
+    with the RWZIs as a source within the district, like the urban runoff of Mozart. The exchange with the
+    groundwater is the drainage and the surface runoff minus the infiltration.
     """
     nodes = pd.DataFrame(read_features(database, "Node", "node_id").set_index("node_id").drop(columns="geometry"))
-    assert "meta_function" in nodes.columns, f"The nodes of {database} have no function"
+    for column in ("meta_function", "meta_categorie"):
+        assert column in nodes.columns, f"The nodes of {database} have no {column}"
     flows = {}
     with xr.open_dataset(results_dir / FLOW_RESULTS.name) as ds:
         nodes_of_links = {column: ds[column].to_numpy() for column in ("from_node_id", "to_node_id")}
         flow = pd.DataFrame(nodes_of_links, index=ds["link_id"].to_numpy().astype("int64"))
-        supplied = supply_links(nodes, flow, district)
+        junction_basin = junction_basins(nodes, flow)
         time = pd.DatetimeIndex(ds["time"].to_numpy())
-        position = flow.index.get_indexer(supplied.index)
-        flow_rate = pd.DataFrame(ds["flow_rate"].isel(link_id=position).to_numpy(), index=time)
-        flows["supply"] = flow_rate.clip(lower=0).T.groupby(supplied.to_numpy()).sum().T
+
+        def total_flow(links: pd.Series) -> pd.DataFrame:
+            position = flow.index.get_indexer(links.index)
+            flow_rate = pd.DataFrame(ds["flow_rate"].isel(link_id=position).to_numpy(), index=time)
+            return flow_rate.clip(lower=0).T.groupby(links.to_numpy()).sum().T
+
+        flows["supply"] = total_flow(supply_links(nodes, flow, district, junction_basin))
+        flows["rwzi"] = total_flow(rwzi_links(nodes, flow, district, junction_basin))
     with xr.open_dataset(results_dir / BASIN_RESULTS.name) as ds:
         position = pd.Index(ds["node_id"].to_numpy()).get_indexer(district.index)
         assert (position >= 0).all(), "The Basins of the districts have results"
@@ -304,22 +336,25 @@ def district_flows(database: Path, results_dir: Path, district: pd.Series) -> pd
             return values.T.groupby(district.to_numpy()).sum().T
 
         flows["net_discharge"] = total("outflow_rate") - total("inflow_rate")
-        flows["drainage"] = total("drainage") + total("surface_runoff")
-        for variable in ("infiltration", "evaporation", "precipitation"):
+        flows["exchange"] = total("drainage") + total("surface_runoff") - total("infiltration")
+        for variable in ("evaporation", "precipitation"):
             flows[variable] = total(variable)
     decades = {name: table.groupby(decade_of(time)).mean().stack() for name, table in flows.items()}
     table = pd.DataFrame(decades).rename_axis(["time", "district"])
-    # a district without supply nodes has no supply
-    table["supply"] = table["supply"].fillna(0.0)
-    return table[DISTRICT_FLOWS]
+    # a district without supply nodes has no supply, and one without RWZIs no RWZI inflow
+    table[["supply", "rwzi"]] = table[["supply", "rwzi"]].fillna(0.0)
+    table["net_discharge"] += table["rwzi"]
+    return table[[*DISTRICT_FLOWS, *RUN_FLOWS]]
 
 
 def mozart_district_flows(balance: pd.DataFrame) -> pd.DataFrame:
     """The flows of Mozart [m3/s] per decade and district, from the sum of the water balance of its LSWs.
 
     They are the `DISTRICT_FLOWS` of `district_flows`, with the supply from and the discharge to the district water,
-    and the `MOZART_FLOWS`: the water that is allocated to sprinkling from the surface water and to flushing, and
-    the shortage, which is the demand for these two and for level management that is not met.
+    and the `MOZART_FLOWS`: the urban runoff, which is the rain on the urban area, the water that is allocated to
+    sprinkling from the surface water and to flushing, and the shortage, which is the demand for these two and for
+    level management that is not met. The exchange with the groundwater leaves out the urban runoff, which is not
+    part of the groundwater model.
     """
     exchange = balance[["to_dw", "from_dw", "todownstream", "upstream"]].sum(axis=1)
     shortage = (
@@ -330,10 +365,10 @@ def mozart_district_flows(balance: pd.DataFrame) -> pd.DataFrame:
     flows = {
         "supply": balance["from_dw"],
         "net_discharge": -exchange,
-        "drainage": balance[["drainage_sh", "drainage_dp", "urban_runoff"]].sum(axis=1),
-        "infiltration": -balance[["infiltr_sh", "infiltr_dp"]].sum(axis=1),
+        "exchange": balance[["drainage_sh", "drainage_dp", "infiltr_sh", "infiltr_dp"]].sum(axis=1),
         "evaporation": -balance["evaporation"],
         "precipitation": balance["precip"],
+        "urban_runoff": balance["urban_runoff"],
         "sprinkling": -balance["alloc_agric"],
         "flushing": -balance["alloc_flush"],
         "shortage": shortage,
@@ -464,8 +499,8 @@ def report(head: pd.DataFrame, base: pd.DataFrame | None, labels: tuple[str, str
 def district_report(head: pd.DataFrame, base: pd.DataFrame | None, labels: tuple[str, str]) -> str:
     """Describe `compare_districts` of a run as Markdown, and how it differs from that of a base run if there is one."""
     base_label, head_label = labels
-    shown = ["supply", "supply_lhm", "net_discharge", "net_discharge_lhm", "drainage", "drainage_lhm"]
-    shown += ["infiltration", "infiltration_lhm", *(f"{flow}_lhm" for flow in MOZART_FLOWS)]
+    shown = ["supply", "supply_lhm", "net_discharge", "net_discharge_lhm", "exchange", "exchange_lhm", *RUN_FLOWS]
+    shown += [f"{flow}_lhm" for flow in MOZART_FLOWS]
     both = head.dropna(subset=["supply", "supply_lhm"])
     by_authority = both.groupby("authority")[shown].sum()
     by_authority.insert(0, "districts", both.groupby("authority").size())
@@ -480,9 +515,11 @@ def district_report(head: pd.DataFrame, base: pd.DataFrame | None, labels: tuple
         f"## Districts of Mozart, LHM {LHM_VERSION}",
         "",
         "Mean flows in m3/s over the summer half years, of the Basins in each district and of Mozart (`_lhm`).",
-        "Supply comes in through the supply nodes on the border of a district, net discharge is what leaves it",
-        "minus what enters it, and drainage and infiltration are the exchange with the groundwater.",
-        "Sprinkling and flushing are what Mozart allocates to them, and shortage is the demand that it does not meet.",
+        "Supply comes in through the supply nodes on the border of a district, and net discharge is what leaves it",
+        "minus what enters it. Exchange is the drainage and runoff from the groundwater minus the infiltration into it.",
+        "Mozart adds the rain on its urban area as urban runoff, the run gets that water from the RWZIs (`rwzi`); both",
+        "are a source of the net discharge. Sprinkling and flushing are what Mozart allocates to them, and shortage is",
+        "the demand that it does not meet.",
         "",
         "### By authority",
         "",
