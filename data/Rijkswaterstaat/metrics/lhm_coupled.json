@@ -1,15 +1,15 @@
 {
   "solver": {
-    "computation_time": 1.8,
+    "computation_time": 1.6,
     "rhs_calls": 1358000.0,
     "mean_dt": 219.0,
     "dt_p05": 137.0,
     "rejected_fraction": 0.08379
   },
   "observations": {
-    "compared": 610.0,
-    "median_nse": 0.1137,
-    "median_kge": 0.1726
+    "compared": 611.0,
+    "median_nse": 0.1164,
+    "median_kge": 0.1727
   },
   "discharge_kge": {
     "Lobith": 1.0,
