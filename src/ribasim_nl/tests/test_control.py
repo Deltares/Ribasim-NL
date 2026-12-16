@@ -642,15 +642,27 @@ def test_flow_control_drains_into_wet_basin():
     """Basin 3 resting on its drains, just above its target level, is not low, so Outlet 2 drains Basin 1 into it."""
     model, control_id = flow_control_model()
 
-    # the band of the low level downstream lies below the target level, the `max_downstream_level` of `aanvoer`
+    # the band of the low level downstream is the ramp of the `max_downstream_level` of `aanvoer`, below the target level
     condition = model.discrete_control.condition.df.set_index("condition_id")
     assert condition.at[3, "threshold_low"] == pytest.approx(-0.5)
+    assert condition.at[3, "threshold_high"] == pytest.approx(-0.5 + model.solver.level_difference_threshold)
 
     # Basin 3 runs dry, a wet spell in which Basin 3 rests on its drains, Basin 1 drained back into the ramp
     upstream = [1.0, 1.0, 1.1, 1.015]
     downstream = [0.5, 0.4, 0.5005, 0.5005]
     states = control_states(model, control_id, {1: upstream, 3: downstream})
     assert states == ["aanvoer", "aanvoer", "afvoer", "afvoer"]
+
+
+def test_flow_control_supplies_basin_drawn_down_onward():
+    """Basin 3, drawn down by the supply onward to its `min_upstream_level` 4 cm below its target level, is low."""
+    model, control_id = flow_control_model()
+
+    # a wet spell, Basin 1 drained back into the ramp, then the supply onward draws Basin 3 down
+    upstream = [1.1, 1.015, 1.015]
+    downstream = [0.5005, 0.5005, 0.4605]
+    states = control_states(model, control_id, {1: upstream, 3: downstream})
+    assert states == ["afvoer", "afvoer", "aanvoer"]
 
 
 def test_flow_control_within_seasonal_bounds():

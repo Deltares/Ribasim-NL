@@ -89,6 +89,15 @@ def control_logic(layout_key: str) -> tuple[tuple[str, str], ...]:
     return ()
 
 
+def flow_control_threshold_ranges(level_difference_threshold: float) -> list[float]:
+    """Return the band of each condition of a flow_control node, in the order of `control_condition_thresholds`.
+
+    The band of the low level downstream is the ramp of `max_downstream_level`, the others have the default band.
+    """
+    assert 0 < level_difference_threshold < DEFAULT_LEVEL_THRESHOLD_RANGE
+    return [DEFAULT_LEVEL_THRESHOLD_RANGE, DEFAULT_LEVEL_THRESHOLD_RANGE, float(level_difference_threshold)]
+
+
 def control_layouts() -> dict[str, ControlLayout]:
     """Return expected variable, condition and logic counts per control.py layout."""
     single_basin_logic = set(SINGLE_BASIN_LOGIC)
@@ -127,10 +136,12 @@ def control_condition_thresholds(
         if compound_variable_id == 2:
             if variable_name != "level" or weight != -1.0:
                 raise ValueError("Doorlaat compound_variable_id=2 moet level met weight=-1 zijn volgens control.py.")
-            # A low level downstream is below the target level, the `max_downstream_level` of `aanvoer`, below which
-            # its ramp lets the flow decrease. Supply holds the level below it, and the drains of the Basin above it.
-            # So the band of the low level lies wholly below the target level, to turn false in a wet spell
-            low_level = float(level_value) - DEFAULT_LEVEL_THRESHOLD_RANGE / 2
+            # A low level downstream is below the ramp of the `max_downstream_level` of `aanvoer`, which lets the flow
+            # decrease from `level_difference_threshold` below the target level to none at it. Supply holds the level
+            # within this ramp, and the drains of the Basin above it, so the band of the low level is this ramp, see
+            # `flow_control_threshold_ranges`. It turns false in a wet spell, and true where the supply onward, which
+            # stops 4 cm below the target level, draws the level down, see #1187
+            low_level = float(level_value) - float(level_difference_threshold) / 2
             return [-low_level]
 
     if layout_key in {"inlaat", "uitlaat"} and compound_variable_id == 1:
