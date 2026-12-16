@@ -359,5 +359,11 @@ for outlet_id in (n("ow:WTG_096609"), n("ow:WTG_096614|dummy_globalid_peilgebied
         geometry=LineString([outlet_node.geometry, Point(193612, 426427), ooijpolder.geometry]),
     )
 
+# The aggregation areas of HKV, drawn by hand from the supply areas, overlap peilgebieden with a Basin of their own and
+# each other. The smaller Basin keeps the overlap, such as peilgebied 859 that of Teerse Sluis, see #1163.
+area_df = ribasim_model.basin.area.df
+assert area_df is not None
+area_df["geometry"] = geometry.without_overlaps(area_df.geometry.to_numpy())
+
 ribasim_param.clean_tables(ribasim_model, waterschap)
 ribasim_model.write(paths.model_dir("feedback") / "ribasim.toml")

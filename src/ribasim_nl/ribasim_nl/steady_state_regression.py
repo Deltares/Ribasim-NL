@@ -19,7 +19,6 @@ ALLOWED_NON_STEADY_STATE_KEYS = {
         scenario: {"RIJNLANDSBOEZEM_dummy_id_281/285", "bergend:RIJNLANDSBOEZEM_dummy_id_281/285"}
         for scenario in ("dry", "wet")
     },
-    "RijnenIJssel": {"wet": {"up:LV80320076___1"}},
     # This Basin of about 4000 m2 receives about 0.35 m3/s from RWZI Arnhem, with one Pump as its only way out. If its
     # off state is chosen, the level rises up to 2 m until DiscreteControl is next evaluated 6 hours later. It also has
     # short dips of 2 cm or more, which fail this check if they land on the second-to-last day

@@ -1,0 +1,7 @@
+outs:
+- md5: 611a5012263c52e1a54e60e352e5224b
+  size: 872448
+  hash: md5
+  path: DoorspoelingWSHD.gpkg
+  desc: The flushing of the bemalingsgebieden of Hollandse Delta, delivered by the water authority, with per area
+    (CODE_BEMAL) a yearly volume in mm (doorsp_mmj).

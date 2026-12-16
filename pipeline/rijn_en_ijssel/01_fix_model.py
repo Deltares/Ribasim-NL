@@ -314,9 +314,12 @@ model.remove_node(
 for node_id in [n("Af54960001"), n("AF54960002"), n("ST54960004")]:
     model.remove_node(node_id=node_id, remove_links=True)
 
-# Verdeelwerk Koppelleiding:
+# Verdeelwerk Koppelleiding: the Ratumse beek flows over Dottenkrö 1 (ST80320087) into the Basin of its former course,
+# from which the Koppelleiding (ST80380125) and the culvert of Dottenkrö 2 (LV80320076___1) take it, see #1188
 model.move_node(node_id=n("LV80320076___1"), geometry=Point(248797.688, 445732.748))
 model.update_node(node_id=n("LV80320076___1"), node_type="Outlet")
+model.redirect_link(link_id=lk("ST80320087", "up:ST80340067"), to_node_id=n("up:LV80320076___1"))
+model.redirect_link(link_id=lk("up:ST80340067", "ST80380125"), from_node_id=n("up:LV80320076___1"))
 sanitize_node_table(
     model,
     meta_columns=["meta_code_waterbeheerder", "meta_categorie", "meta_gestuwd"],

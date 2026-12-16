@@ -51,6 +51,33 @@ ribasim_model.basin.area.df.loc[polder, "geometry"] = gpd.GeoSeries(
     [MultiPolygon(polygon_parts(polder_area))], index=polder, crs=ribasim_model.crs
 )
 
+# The KRW water body NL40_18_3 lies in two peilgebieden, which meet at stuw 05728ST, and is open water with both. Each
+# part goes back to its peilgebied, so Gemaal Trouw drains P-V01.010, see #1163.
+praktijk = gpd.read_file(
+    cloud.joinpath(waterschap, "aangeleverd/Na_levering/Peilgebieden_HD_nalevering/Praktijkpeilgebieden.shp")
+)
+north_peilgebied = praktijk.loc[praktijk["CODE"] == "P-V01.022", "geometry"]
+area_df = ribasim_model.basin.area.df
+krw_row = area_df.index[area_df["node_id"] == n("NL40_18_3")]
+assert len(north_peilgebied) == 1 and len(krw_row) == 1
+krw_area = area_df.geometry[krw_row[0]]
+north = krw_area.intersection(north_peilgebied.iloc[0])
+for key, part in [("P-V01.022", north), ("P-V01.010", krw_area.difference(north))]:
+    row = area_df.index[area_df["node_id"] == n(key)]
+    assert len(row) == 1
+    area_df.loc[row, "geometry"] = gpd.GeoSeries(
+        [MultiPolygon(polygon_parts(union_polygons(np.array([area_df.geometry[row[0]], part]))))],
+        index=row,
+        crs=area_df.crs,
+    )
+ribasim_model.basin.area.df = area_df.drop(index=krw_row)
+# the Manning resistances between NL40_18_3 and P-V01.022 lie within P-V01.022
+ribasim_model.remove_node(n("28540ST"), remove_links=True)
+ribasim_model.remove_node(n("11635ST"), remove_links=True)
+ribasim_model.merge_basins(node_id=n("NL40_18_3"), to_node_id=n("P-V01.010"))
+# stuw 08423ST now lets P-V01.096 out to the lower P-V01.010
+ribasim_model.reverse_direction_at_node(n("08423ST"))
+
 # model specific tweaks
 # merge small basins into larger basins for numerical stability
 ribasim_model.merge_basins(node_id=n("P-Y11.015"), to_node_id=n("P-Y11.001"))

@@ -192,6 +192,26 @@ def union_polygons(polygons: np.ndarray, tolerance: float = 0.001) -> BaseGeomet
     return union
 
 
+def without_overlaps(polygons: np.ndarray, tolerance: float = SLIVER_WIDTH) -> np.ndarray:
+    """The polygons without their overlaps: of two overlapping polygons the smaller keeps the overlap.
+
+    Of polygons with the same area, the first keeps it. Overlaps that are slivers, on average at most `tolerance` wide,
+    are kept by both, see `is_sliver`. A polygon that loses an overlap becomes a MultiPolygon without slivers.
+    """
+    area = shapely.area(polygons)
+    rank = np.lexsort((np.arange(len(polygons)), area)).argsort()
+    left, right = shapely.STRtree(polygons).query(polygons, predicate="intersects")
+    result = polygons.copy()
+    for i in np.unique(left):
+        smaller = right[(left == i) & (rank[right] < rank[i])]
+        overlapping = [p for p in polygons[smaller] if polygon_parts(shapely.intersection(polygons[i], p), tolerance)]
+        if overlapping:
+            parts = polygon_parts(shapely.difference(polygons[i], union_polygons(np.array(overlapping))), tolerance)
+            assert parts, f"polygon {i} lies within smaller polygons"
+            result[i] = MultiPolygon(parts)
+    return result
+
+
 def connected_parts(
     geometry: Polygon | MultiPolygon, point: Point, tolerance: float = 0.001
 ) -> tuple[Polygon | MultiPolygon, list[Polygon]]:
