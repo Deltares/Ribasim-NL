@@ -887,14 +887,14 @@ loads_df["node_id"] = loads_df["node_id"].astype(int)
 
 loads_df["NO3"] = loads_df["cNO3N"]
 loads_df["NH4"] = loads_df["cNH4N"]
-loads_df["OON"] = loads_df["cNorg"]
+loads_df["PON1"] = loads_df["cNorg"]
 loads_df["PO4"] = loads_df["cPort"]
 loads_df["AAP"] = 0.0
-loads_df["OOP"] = loads_df["cPorg"]
+loads_df["POP1"] = loads_df["cPorg"]
 
 loads_df = loads_df.melt(
     id_vars=["node_id", "time"],
-    value_vars=["NO3", "NH4", "OON", "PO4", "AAP", "OOP"],
+    value_vars=["NO3", "NH4", "PON1", "PO4", "AAP", "POP1"],
     var_name="substance",
     value_name="load",
 )

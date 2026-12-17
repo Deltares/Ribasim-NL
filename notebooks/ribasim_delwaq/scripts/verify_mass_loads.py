@@ -210,8 +210,8 @@ def verify_mass_loads(
     # ==============================================================
 
     nutrient_substances = {
-        "N": ["NO3", "NH4", "OON"],
-        "P": ["PO4", "AAP", "OOP"],
+        "N": ["NO3", "NH4", "PON1"],
+        "P": ["PO4", "AAP", "POP1"],
     }
 
     period_node_loads = weighted_means(start_date, end_date).rename("load").reset_index()
@@ -360,8 +360,8 @@ def verify_mass_loads(
         # ----------------------------------------------------------
 
         substance_groups = (
-            ("OON, NH4, NO3", ["OON", "NH4", "NO3"]),
-            ("OOP, AAP, PO4", ["OOP", "AAP", "PO4"]),
+            ("PON1, NH4, NO3", ["PON1", "NH4", "NO3"]),
+            ("POP1, AAP, PO4", ["POP1", "AAP", "PO4"]),
         )
         for ax, (title, substances) in zip(axes[0], substance_groups, strict=True):
             for substance in substances:

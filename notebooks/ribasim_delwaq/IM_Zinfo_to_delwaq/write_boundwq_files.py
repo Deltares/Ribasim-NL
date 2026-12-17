@@ -61,17 +61,25 @@ interpolate_data = False
 
 NO3_Ntot_fractie = 0.8
 NH4_Ntot_fractie = 0.1
-OON_Ntot_fractie = 0.1
+PON1_Ntot_fractie = 0.1
 
 NH4_Nkj_fractie = 0.8
-OON_Nkj_fractie = 0.2
+PON1_Nkj_fractie = 0.2
 
 PO4_Ptot_fractie = 0.5
 AAP_Ptot_fractie = 0.4
-OOP_Ptot_fractie = 0.1
+POP1_Ptot_fractie = 0.1
 
 AAP_notPO4_fractie = 0.75
-OOP_notPO4_fractie = 0.25
+POP1_notPO4_fractie = 0.25
+
+# The substances that only the processes use; without them they would only be carried along with the water
+if delwaq_config.parameters["wq_processes"]:
+    CONSTANT_CONCENTRATIONS_IM = {"POC1": 4.0, "Green": 0.1, "OXY": 6.0}
+    CONSTANT_CONCENTRATIONS_ZINFO = {"POC1": 20.0, "Green": 0.0, "OXY": 6.0}
+else:
+    CONSTANT_CONCENTRATIONS_IM = {}
+    CONSTANT_CONCENTRATIONS_ZINFO = {}
 
 parameters_IM = ["NKj", "NO3", "NOx", "sNO3NO2", "Ntot", "PO4", "Ptot"]
 parameters_Zinfo = ["NKj", "NO3", "NOx", "sNO3NO2", "Ntot", "PO4", "Ptot"]
@@ -83,14 +91,16 @@ hardcoded_settings = {
     "Interpolate/extrapolate the input data": interpolate_data,
     "NO3_Ntot_fractie": NO3_Ntot_fractie,
     "NH4_Ntot_fractie": NH4_Ntot_fractie,
-    "OON_Ntot_fractie": OON_Ntot_fractie,
+    "PON1_Ntot_fractie": PON1_Ntot_fractie,
     "NH4_Nkj_fractie": NH4_Nkj_fractie,
-    "OON_Nkj_fractie": OON_Nkj_fractie,
+    "PON1_Nkj_fractie": PON1_Nkj_fractie,
     "PO4_Ptot_fractie": PO4_Ptot_fractie,
     "AAP_Ptot_fractie": AAP_Ptot_fractie,
-    "OOP_Ptot_fractie": OOP_Ptot_fractie,
+    "POP1_Ptot_fractie": POP1_Ptot_fractie,
     "AAP_notPO4_fractie": AAP_notPO4_fractie,
-    "OOP_notPO4_fractie": OOP_notPO4_fractie,
+    "POP1_notPO4_fractie": POP1_notPO4_fractie,
+    "Constant concentrations buitenlandse aanvoer": CONSTANT_CONCENTRATIONS_IM,
+    "Constant concentrations RWZIs": CONSTANT_CONCENTRATIONS_ZINFO,
     "Included parameters buitenlandse aanvoer": parameters_IM,
     "Included parameters RWZIs": parameters_Zinfo,
 }
@@ -371,7 +381,10 @@ logger.info(
 
 # %% Converteer de meetdata naar gewenste Delwaq parameters
 def process_measurement_data(
-    combined_df: pd.DataFrame, locations: list[str], parameters: list[str]
+    combined_df: pd.DataFrame,
+    locations: list[str],
+    parameters: list[str],
+    constant_concentrations: dict[str, float],
 ) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
     """
     Process measurement data and derive desired parameters for each location.
@@ -387,6 +400,7 @@ def process_measurement_data(
             'Meetobject.code', 'Begindatum', 'Begintijd', 'Parameter.code', 'Numeriekewaarde'.
         locations (list[str]): List of unique measurement locations to process.
         parameters (list[str]): List of parameters to consider (used for validation).
+        constant_concentrations (dict[str, float]): Concentrations to assign to each location.
 
     Returns
     -------
@@ -415,16 +429,16 @@ def process_measurement_data(
         df_pivot["NH4_1"] = (NH4_Nkj_fractie * df_pivot["NKj"]) if "NKj" in df_pivot else -999
         df_pivot["NH4_2"] = (NH4_Ntot_fractie * df_pivot["Ntot"]) if "Ntot" in df_pivot else -999
 
-        df_pivot["OON_0"] = (
+        df_pivot["PON1_0"] = (
             (df_pivot["NKj"] - df_pivot["NH4"]) if all(col in df_pivot for col in ["NKj", "NH4"]) else -999
         )
-        df_pivot["OON_1"] = (OON_Nkj_fractie * df_pivot["NKj"]) if "NKj" in df_pivot else -999
-        df_pivot["OON_2"] = (OON_Ntot_fractie * df_pivot["Ntot"]) if "Ntot" in df_pivot else -999
+        df_pivot["PON1_1"] = (PON1_Nkj_fractie * df_pivot["NKj"]) if "NKj" in df_pivot else -999
+        df_pivot["PON1_2"] = (PON1_Ntot_fractie * df_pivot["Ntot"]) if "Ntot" in df_pivot else -999
 
         # Include only if we decide to include Ntot after all
         # df_pivot['Ntot_0'] = df_pivot['Ntot'] if 'Ntot' in df_pivot else -999
         # Now this part works only if NO3 is directly measured, do we want to include computed N03 values as well?
-        # df_pivot['Ntot_1'] = (df_pivot['NO3'] + df_pivot['NH4'] + df_pivot['OON']) if all(col in df_pivot for col in ['NO3', 'NH4', 'OON']) else -999
+        # df_pivot['Ntot_1'] = (df_pivot['NO3'] + df_pivot['NH4'] + df_pivot['PON1']) if all(col in df_pivot for col in ['NO3', 'NH4', 'PON1']) else -999
 
         df_pivot["PO4_0"] = df_pivot.get("PO4", -999)
         df_pivot["PO4_1"] = (PO4_Ptot_fractie * df_pivot["Ptot"]) if all(col in df_pivot for col in ["Ptot"]) else -999
@@ -437,18 +451,20 @@ def process_measurement_data(
 
         df_pivot["AAP_1"] = (AAP_Ptot_fractie * df_pivot["Ptot"]) if all(col in df_pivot for col in ["Ptot"]) else -999
 
-        df_pivot["OOP_0"] = (
-            OOP_notPO4_fractie * (df_pivot["Ptot"] - df_pivot["PO4"])
+        df_pivot["POP1_0"] = (
+            POP1_notPO4_fractie * (df_pivot["Ptot"] - df_pivot["PO4"])
             if all(col in df_pivot for col in ["Ptot", "PO4"])
             else -999
         )
 
-        df_pivot["OOP_1"] = (OOP_Ptot_fractie * df_pivot["Ptot"]) if all(col in df_pivot for col in ["Ptot"]) else -999
+        df_pivot["POP1_1"] = (
+            (POP1_Ptot_fractie * df_pivot["Ptot"]) if all(col in df_pivot for col in ["Ptot"]) else -999
+        )
 
         # Include only if we decide to include Ptpt after all
-        # TO DO: ONLY DO THIS IF AAP AND OOP ARE NOT -999
+        # TO DO: ONLY DO THIS IF AAP AND POP1 ARE NOT -999
         # df_pivot['Ptot_0'] = df_pivot['Ptot'] if 'Ptot' in df_pivot else -999
-        # df_pivot['Ptot_1'] = (df_pivot['PO4'] + df_pivot['AAP'] + df_pivot['OOP']) if all(col in df_pivot for col in ['PO4', 'AAP', 'OOP']) else -999
+        # df_pivot['Ptot_1'] = (df_pivot['PO4'] + df_pivot['AAP'] + df_pivot['POP1']) if all(col in df_pivot for col in ['PO4', 'AAP', 'POP1']) else -999
 
         df_pivot_binary = df_pivot.copy()
         df_pivot_binary = df_pivot_binary.map(lambda x: 0 if x == -999 else 1)
@@ -480,13 +496,13 @@ def process_measurement_data(
             ),
         )
 
-        df_delwaq_input["OON"] = np.where(
-            df_pivot["OON_0"] != -999,
-            df_pivot["OON_0"],
+        df_delwaq_input["PON1"] = np.where(
+            df_pivot["PON1_0"] != -999,
+            df_pivot["PON1_0"],
             np.where(
-                df_pivot["OON_1"] != -999,
-                df_pivot["OON_1"],
-                np.where(df_pivot["OON_2"] != -999, df_pivot["OON_2"], -999),
+                df_pivot["PON1_1"] != -999,
+                df_pivot["PON1_1"],
+                np.where(df_pivot["PON1_2"] != -999, df_pivot["PON1_2"], -999),
             ),
         )
 
@@ -502,10 +518,10 @@ def process_measurement_data(
             np.where(df_pivot["AAP_1"] != -999, df_pivot["AAP_1"], -999),
         )
 
-        df_delwaq_input["OOP"] = np.where(
-            df_pivot["OOP_0"] != -999,
-            df_pivot["OOP_0"],
-            np.where(df_pivot["OOP_1"] != -999, df_pivot["OOP_1"], -999),
+        df_delwaq_input["POP1"] = np.where(
+            df_pivot["POP1_0"] != -999,
+            df_pivot["POP1_0"],
+            np.where(df_pivot["POP1_1"] != -999, df_pivot["POP1_1"], -999),
         )
 
         # Only include if we decided to include Ntot and Ptot and CHLFa
@@ -515,16 +531,21 @@ def process_measurement_data(
         #                         np.where(df_pivot['Ptot_1'] != -999, df_pivot['Ptot_1'], -999))
         # df_delwaq_input['CHLFa'] = df_pivot['CHLFa'] if 'CHLFa' in df_pivot else -999
 
+        for substance, concentration in constant_concentrations.items():
+            df_delwaq_input[substance] = concentration
+
         dict_delwaq_input[loc] = df_delwaq_input
     return dict_choosen_method, dict_delwaq_input
 
 
 # Converteer de IM-data voor buitenlandse aanvoeren
-dict_choosen_method_IM, dict_delwaq_input_IM_v0 = process_measurement_data(df_IM_metingen, locations_IM, parameters_IM)
+dict_choosen_method_IM, dict_delwaq_input_IM_v0 = process_measurement_data(
+    df_IM_metingen, locations_IM, parameters_IM, CONSTANT_CONCENTRATIONS_IM
+)
 
 # Converteer de Z-info data voor RWZIs
 dict_choosen_method_Zinfo, dict_delwaq_input_Zinfo_v0 = process_measurement_data(
-    df_Zinfo, locations_zinfo, parameters_Zinfo
+    df_Zinfo, locations_zinfo, parameters_Zinfo, CONSTANT_CONCENTRATIONS_ZINFO
 )
 
 # Log the parameters
@@ -695,23 +716,23 @@ if make_plots:
             ["NH4_0", "NH4_1", "NH4_2"],
             ["NH4", f"{NH4_Nkj_fractie}*NKj", f"{NH4_Ntot_fractie}*Ntot", "-999"],
         ),
-        "OON": (
-            ["OON_0", "OON_1", "OON_2"],
-            ["NKj-NH4", f"{OON_Nkj_fractie}*NKj", f"{OON_Ntot_fractie}*Ntot", "-999"],
+        "PON1": (
+            ["PON1_0", "PON1_1", "PON1_2"],
+            ["NKj-NH4", f"{PON1_Nkj_fractie}*NKj", f"{PON1_Ntot_fractie}*Ntot", "-999"],
         ),
         "PO4": (["PO4_0", "PO4_1"], ["PO4", f"{PO4_Ptot_fractie}*Ptot", "-999"]),
         "AAP": (
             ["AAP_0", "AAP_1"],
             [f"{AAP_notPO4_fractie}*(Ptot-PO4)", f"{AAP_Ptot_fractie}*Ptot", "-999"],
         ),
-        "OOP": (
-            ["OOP_0", "OOP_1"],
-            [f"{OOP_notPO4_fractie}*(Ptot-PO4)", f"{OOP_Ptot_fractie}*Ptot", "-999"],
+        "POP1": (
+            ["POP1_0", "POP1_1"],
+            [f"{POP1_notPO4_fractie}*(Ptot-PO4)", f"{POP1_Ptot_fractie}*Ptot", "-999"],
         ),
     }
 
     for group, parameter_keys in zip(
-        ["N Parameters", "P Parameters"], [["NO3", "NH4", "OON"], ["PO4", "AAP", "OOP"]], strict=True
+        ["N Parameters", "P Parameters"], [["NO3", "NH4", "PON1"], ["PO4", "AAP", "POP1"]], strict=True
     ):
         fig, axes = plt.subplots(len(parameter_keys), 1, figsize=(20, 10), dpi=1000)
         print()
@@ -802,7 +823,7 @@ if make_plots:
 
     # Example for 4 subplots:
     for _group, parameter_keys in zip(
-        ["N Parameters", "P Parameters"], [["NO3", "NH4", "OON"], ["PO4", "AAP", "OOP"]], strict=True
+        ["N Parameters", "P Parameters"], [["NO3", "NH4", "PON1"], ["PO4", "AAP", "POP1"]], strict=True
     ):
         for parameter_key in parameter_keys:
             parsset, parslab = parameters[parameter_key]
