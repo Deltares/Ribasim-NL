@@ -650,17 +650,17 @@ ER_df_wide = (
 
 ER_df_wide["NO3"] = ER_df_wide["N"] * 0.8
 ER_df_wide["NH4"] = ER_df_wide["N"] * 0.1
-ER_df_wide["OON"] = ER_df_wide["N"] * 0.1
+ER_df_wide["PON1"] = ER_df_wide["N"] * 0.1
 ER_df_wide["PO4"] = ER_df_wide["P"] * 0.5
 ER_df_wide["AAP"] = ER_df_wide["P"] * 0.4
-ER_df_wide["OOP"] = ER_df_wide["P"] * 0.1
+ER_df_wide["POP1"] = ER_df_wide["P"] * 0.1
 
 ER_df_wide["time"] = pd.to_datetime(ER_df_wide.Year.astype(str), format="%Y")
 ER_df_wide = ER_df_wide.rename(columns={"NodeId": "node_id"})
 
 loads_df = ER_df_wide.melt(
     id_vars=["node_id", "time"],
-    value_vars=["NO3", "NH4", "OON", "PO4", "AAP", "OOP"],
+    value_vars=["NO3", "NH4", "PON1", "PO4", "AAP", "POP1"],
     var_name="substance",
     value_name="load",
 )

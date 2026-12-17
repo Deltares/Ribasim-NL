@@ -11,6 +11,7 @@ class DelwaqConfig:
 
     model_toml: Path
     delwaq_data: Path
+    parameters: dict
 
     @property
     def model_path(self) -> Path:
@@ -51,8 +52,14 @@ def load_delwaq_config(config_path: Path) -> DelwaqConfig:
     root = config_path.resolve().parents[2]
     model_toml = root / config["model"]["toml_path"]
     delwaq_data = root / config["paths"]["delwaq_data"]
+    parameters = config["parameters"]
+
     if not model_toml.is_file():
         raise FileNotFoundError(f"Configured model TOML does not exist: {model_toml}")
     if not delwaq_data.is_dir():
         raise FileNotFoundError(f"Configured DELWAQ data directory does not exist: {delwaq_data}")
-    return DelwaqConfig(model_toml=model_toml, delwaq_data=delwaq_data)
+    if "wq_processes" not in parameters:
+        raise ValueError("Missing required parameter 'wq_processes' in config.toml")
+    if not isinstance(parameters["wq_processes"], bool):
+        raise TypeError("Parameter 'wq_processes' must be a Boolean")
+    return DelwaqConfig(model_toml=model_toml, delwaq_data=delwaq_data, parameters=parameters)
