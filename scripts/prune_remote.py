@@ -7,12 +7,13 @@ This keeps the DVC data of:
 - every version of the source data: the `.dvc` files of all commits of main, since these cannot be reproduced;
 - all commits of open pull requests;
 - the tips of GitHub branches that are not merged, whose tip is not the head of a merged pull request;
+- the commits of the tags on GitHub, such as releases;
 - the `dvc.lock` of git worktrees of this repository that changed in the last `--grace-days` days, such as a run
   that is pushed but not committed yet;
 - everything uploaded in the last `--grace-days` days.
 
 Of the model viewer previews below `doc-image/webmap/`, see `ribasim_nl.webmap_publish`, it keeps those of the kept
-runs, of the latest published main, those published in the last `--grace-days` days, and the previews of open pull
+commits, of the latest published main, those published in the last `--grace-days` days, and the previews of open pull
 requests and of the last `--keep-prs` pull requests, with the previews they are compared with. It also keeps the
 first model with keys, with which `scripts/node_key.py` matches the nodes of older models. The records of pull
 requests and differences that show a deleted preview are deleted with it, and so are the files that no kept preview
@@ -181,6 +182,8 @@ class Kept:
     """The commits of each open pull request that are not on main."""
     branch_tips: dict[str, str]
     """The tips of GitHub branches that are not merged."""
+    tags: dict[str, str]
+    """The commit of each tag on GitHub."""
     main_commits: list[str]
     """All commits of main, whose source data is kept."""
 
@@ -188,7 +191,23 @@ class Kept:
     def full(self) -> set[str]:
         """The commits all of whose DVC data is kept."""
         pr_commits = {commit for commits in self.open_prs.values() for commit in commits}
-        return {self.main, *self.runs} | pr_commits | set(self.branch_tips.values())
+        return {self.main, *self.runs} | pr_commits | set(self.branch_tips.values()) | set(self.tags.values())
+
+
+def tag_commits(ls_remote: str) -> dict[str, str]:
+    """The commit of each tag in the output of `git ls-remote --tags`, peeled for annotated tags."""
+    commits: dict[str, str] = {}
+    peeled: dict[str, str] = {}
+    for line in ls_remote.splitlines():
+        sha, ref = line.split("\t")
+        assert ref.startswith("refs/tags/"), f"Not a tag: {ref}"
+        name = ref.removeprefix("refs/tags/")
+        if name.endswith("^{}"):
+            peeled[name.removesuffix("^{}")] = sha
+        else:
+            commits[name] = sha
+    assert peeled.keys() <= commits.keys(), f"Peeled tags without a tag: {peeled.keys() - commits.keys()}"
+    return commits | peeled
 
 
 def fetch_kept(keep_main: int) -> Kept:
@@ -202,7 +221,9 @@ def fetch_kept(keep_main: int) -> Kept:
     )
     open_prs = {int(pr["number"]): pr["headRefOid"] for pr in prs if pr["state"] == "OPEN"}
     merged = {pr["headRefOid"] for pr in prs if pr["state"] == "MERGED"}
-    git("fetch", "--quiet", "origin")
+    tags = tag_commits(git("ls-remote", "--tags", "origin"))
+    # Also the tags of commits that no branch has
+    git("fetch", "--quiet", "--tags", "origin")
     if open_prs:
         git("fetch", "--quiet", "--no-write-fetch-head", "origin", *(f"refs/pull/{n}/head" for n in open_prs))
     main = heads[MAIN]
@@ -210,7 +231,7 @@ def fetch_kept(keep_main: int) -> Kept:
     assert runs, f"No commit of {MAIN} changed dvc.lock"
     pr_commits = {n: git("rev-list", head, f"^{main}").split() for n, head in open_prs.items()}
     tips = {branch: sha for branch, sha in heads.items() if branch != MAIN and sha not in merged}
-    return Kept(main, runs, pr_commits, tips, git("rev-list", main).split())
+    return Kept(main, runs, pr_commits, tips, tags, git("rev-list", main).split())
 
 
 def recent_worktree_locks(cutoff: datetime) -> list[Path]:
@@ -406,7 +427,8 @@ def main() -> int:
     print(
         f"Keeping the data of the last {len(kept.runs)} runs of main, back to {oldest}, of "
         f"{sum(map(len, kept.open_prs.values()))} commits of {len(kept.open_prs)} open pull requests, of "
-        f"{len(kept.branch_tips)} unmerged branches, and the source data of {len(kept.main_commits)} commits of main"
+        f"{len(kept.branch_tips)} unmerged branches, of {len(kept.tags)} tags, and the source data of "
+        f"{len(kept.main_commits)} commits of main"
     )
     hashes, exports = kept_hashes(kept)
     for lock in recent_worktree_locks(cutoff):

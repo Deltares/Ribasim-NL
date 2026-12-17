@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from prune_remote import (
     DELETE_ORDER,
     Deletion,
+    Kept,
     Object,
     dvc_md5,
     export_md5,
@@ -18,6 +19,7 @@ from prune_remote import (
     md5s,
     plan_dvc,
     plan_webmap,
+    tag_commits,
     with_dir_contents,
 )
 
@@ -64,6 +66,18 @@ def test_export_md5():
 def test_paths():
     assert is_lock("dvc.lock") and is_lock("sub/dvc.lock") and not is_lock("dvc.lock.bak")
     assert is_dvc_file("data/a.gpkg.dvc") and not is_dvc_file(".dvcignore") and not is_dvc_file("dvc.lock")
+
+
+def test_tag_commits():
+    # An annotated tag is listed twice: the tag object, and peeled with `^{}` the commit it points to
+    ls_remote = f"{'a' * 40}\trefs/tags/v2026.1.0\n{'b' * 40}\trefs/tags/v2026.1.0^{{}}\n{'c' * 40}\trefs/tags/light\n"
+    tags = tag_commits(ls_remote)
+    assert tags == {"v2026.1.0": "b" * 40, "light": "c" * 40}
+    assert tag_commits("") == {}
+    kept = Kept("main", ["run"], {1: ["pr"]}, {"branch": "tip"}, tags, ["main", "run"])
+    assert kept.full == {"main", "run", "pr", "tip", "b" * 40, "c" * 40}
+    with pytest.raises(AssertionError, match="Not a tag"):
+        tag_commits(f"{'a' * 40}\trefs/heads/main\n")
 
 
 def test_dvc_md5():
