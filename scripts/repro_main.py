@@ -32,7 +32,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-LOCKED = ["dvc.lock", "data/Rijkswaterstaat/metrics/lhm_coupled.json"]
+METRICS = "data/Rijkswaterstaat/metrics/lhm_coupled.json"
+LOCKED = ["dvc.lock", METRICS]
 TITLE = "Reproduce the pipeline on top of main"
 # Catch-up branches are named by the time of the run, and are the only branches this pushes to
 BRANCH_PATTERN = re.compile(r"repro-main-\d{8}-\d{4}")
@@ -180,16 +181,65 @@ def repro_command(full: bool) -> list[str]:
     return ["pixi", "run", "repro-local", *([] if full else ["--incremental"]), "--push", "--no-publish"]
 
 
+def merged_pull_request(root: Path, commit: str) -> int | None:
+    """The pull request that was squash merged as `commit`, or None if it was pushed to `main` directly."""
+    jq = f'.[] | select(.merge_commit_sha == "{commit}") | .number'
+    numbers = run("gh", "api", f"repos/{{owner}}/{{repo}}/commits/{commit}/pulls", "--jq", jq, cwd=root).split()
+    assert len(numbers) <= 1, f"Several pull requests were merged as {commit}: {numbers}"
+    return int(numbers[0]) if numbers else None
+
+
+def previous_run(root: Path, base: str) -> tuple[str, str]:
+    """The commit on `main` that recorded the coupled results at `base`, and the commit that made the run.
+
+    The last commit that changed the metrics recorded them, since the last one that changed `dvc.lock` can be a run that
+    stopped after `koppelen`. A squash merged pull request ran on its own branch, at the last commit there that changed the
+    metrics, which can lack pull requests merged on `main` before it. If that run is not found, this logs why, and
+    assumes that it ran at the recorded commit, which a failure should not keep from opening the pull request.
+    """
+    recorded = git("log", "-1", "--format=%H", base, "--", METRICS, cwd=root)
+    assert recorded, f"No commit up to {base} changed {METRICS}"
+    try:
+        number = merged_pull_request(root, recorded)
+        if number is None:
+            return recorded, recorded
+        git("fetch", "--quiet", "origin", f"refs/pull/{number}/head", cwd=root)
+        ran = git("log", "-1", "--first-parent", "--format=%H", "FETCH_HEAD", "--", METRICS, cwd=root)
+        assert ran, f"No commit of #{number} changed {METRICS}"
+        same = git("rev-parse", f"{ran}:{METRICS}", cwd=root) == git("rev-parse", f"{recorded}:{METRICS}", cwd=root)
+        assert same, f"The metrics of {recorded} differ from those of its run {ran} in #{number}"
+    except (subprocess.SubprocessError, AssertionError) as e:
+        log(f"Finding the run recorded in {recorded} failed, assuming that it ran there: {e!r}")
+        return recorded, recorded
+    return recorded, ran
+
+
+def added_commits(root: Path, base: str, recorded: str, ran: str) -> list[str]:
+    """The commits on `main` up to `base` that the run at `ran`, recorded on `main` in `recorded`, lacks.
+
+    Leaves out `recorded` itself, and the catch-up runs, which only change the locked files.
+    """
+    commits = git("rev-list", "--first-parent", base, f"^{ran}", cwd=root).split()
+    return [
+        commit
+        for commit in commits
+        if commit != recorded
+        and not set(git("diff-tree", "--no-commit-id", "--name-only", "-r", commit, cwd=root).split()) <= set(LOCKED)
+    ]
+
+
 def context(root: Path, base: str, branch: str, command: str) -> str:
     """The inputs for the description of the run: the pull requests it adds, and the metrics diff."""
-    previous = git("log", "-1", "--format=%H", base, "--", "dvc.lock", cwd=root)
-    added = git("log", "--format=- %s", f"{previous}..{base}", cwd=root) or "(none)"
+    recorded, ran = previous_run(root, base)
+    commits = added_commits(root, base, recorded, ran)
+    added = git("log", "--no-walk=unsorted", "--format=- %s", *commits, cwd=root) if commits else "(none)"
     metrics = run("pixi", "run", "dvc", "metrics", "diff", "--md", "--all", base, cwd=root)
+    previous = f"commit {recorded}" if ran == recorded else f"commit {recorded}, from a run at commit {ran}"
     return (
         f"# Catch-up run {branch}\n\n"
         f"Branch `{branch}` reproduces `main` at commit {base} with `{command}`.\n"
-        f"The previous run on `main` was recorded in commit {previous}.\n\n"
-        f"## Commits on `main` since the previous run\n\n{added}\n\n"
+        f"The previous run on `main` was recorded in {previous}.\n\n"
+        f"## Commits on `main` that the previous run lacks\n\n{added}\n\n"
         f"## Metrics compared with the previous run\n\n"
         f"Output of `pixi run dvc metrics diff --md --all {base}`:\n\n{metrics}\n"
     )
