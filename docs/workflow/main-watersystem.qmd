@@ -63,7 +63,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 
 | What | Source |
 |:-----|:-------|
-| Discharges of the Rhine at Lobith and the Meuse at Monsin | Daily means, `aangeleverd/Matroos_debieten_2017_2022_Lobith_Monsin.xlsx` |
+| Discharges of the Rhine at Lobith, the Meuse at Monsin, the Kanaal van Gent naar Terneuzen and the Schelde | The [foreign inflows](forcing.qmd#sec-inflows) of Waterinfo and Waterinfo Vlaanderen |
 | Levels at Kornwerderzand and Den Oever | The levels over the year of the IJsselmeer sheet of `verwerkt/kunstwerken/IJsselmeer-Markermeer.xlsx`, −0.4 to −0.1 m, which `5_model_netwerk.py` gives them |
 | Level at IJmuiden | Constant −0.4 m |
 | Level of the Antwerp canal pool, the Schelde-Rijnkanaal at the Belgian border | Constant 1.8 m, its target level |
