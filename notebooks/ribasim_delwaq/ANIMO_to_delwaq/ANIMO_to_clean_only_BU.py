@@ -33,10 +33,10 @@ df["node_id"] = df["node_id"].astype(int)
 
 df["NO3"] = df["cNO3N"]
 df["NH4"] = df["cNH4N"]
-df["OON"] = df["cNorg"]
+df["PON1"] = df["cNorg"]
 df["PO4"] = df["cPort"]
 df["AAP"] = df["cPtot"] * 0  # no remaining anorganic fraction
-df["OOP"] = df["cPorg"]
+df["POP1"] = df["cPorg"]
 
 # -----------------------------------------------------------------------------
 # Reshape wide -> long
@@ -44,7 +44,7 @@ df["OOP"] = df["cPorg"]
 
 loads_df = df.melt(
     id_vars=["node_id", "time"],
-    value_vars=["NO3", "NH4", "OON", "PO4", "AAP", "OOP"],
+    value_vars=["NO3", "NH4", "PON1", "PO4", "AAP", "POP1"],
     var_name="substance",
     value_name="load",
 )  # kg d-1, based on input filename (which is equal to the variable name in the script that converts WEnR ANIMO data)

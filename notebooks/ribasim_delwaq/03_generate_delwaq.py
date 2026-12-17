@@ -219,7 +219,7 @@ def write_depth(depth_file):
     #     locations1 = range(da.sizes[location_dim])
     #     locations2 = range(water_depth.sizes[location_dim])
 
-    segno = get_segno(delwaq_config.model_path / "network.csv")
+    segno = get_segno(delwaq_config.delwaq_path / "network.csv")
 
     # Check for duplicate node IDs
     if segno["ribasim_node_id"].duplicated().any():
@@ -292,7 +292,7 @@ delwaq_config = load_delwaq_config(Path(__file__).resolve().parent / "config.tom
 wq_proc = delwaq_config.parameters["wq_processes"]
 
 # %% Write the DELWAQ input. This overwrites all files of an earlier generate, including changes made to them.
-generate_delwaq(delwaq_config.model_toml, output_path=delwaq_config.model_path)
+generate_delwaq(delwaq_config.model_toml, output_path=delwaq_config.delwaq_path)
 
 # %% Write the DELWAQ input for processes computation.
 if wq_proc is False:
@@ -301,9 +301,9 @@ if wq_proc is False:
 elif wq_proc is True:
     print("DELWAQ computation including processes will be prepared.")
 
-    edit_includes(delwaq_config.delwaq_data / "ProcessInput", delwaq_config.model_path / "include")
+    edit_includes(delwaq_config.delwaq_data / "ProcessInput", delwaq_config.delwaq_path / "include")
 
-    write_depth(delwaq_config.model_path / "include/B7_parameters.inc")
+    write_depth(delwaq_config.delwaq_path / "include/B7_parameters.inc")
 
 
 # %%
