@@ -11,6 +11,30 @@ if TYPE_CHECKING:
 # Basins whose level is allowed to vary at the end of a scenario, by their key, see `ribasim_nl.keys`
 ALLOWED_NON_STEADY_STATE_KEYS = {
     "DeDommel": {"wet": {"up:DO85-gm1"}},
+    # On 1 October gemaal 30111GM lowers its polder P-H03.001 to the winter level, into P-H03.010S up to its maalstop.
+    # This lifts P-H03.010S and P-H02.020S above the upper bound of their target level, so in the dry scenario their
+    # inlets stop supplying until evaporation lowers them to the lower bound, 10 cm below the target level. That is
+    # around the end of the year, and the Basins supplied through them follow. This check fails if the supply returns
+    # on the last day
+    "HollandseDelta": {
+        "dry": {"P-H03.012S"}
+        | {
+            f"{prefix}{key}"
+            for key in (
+                "P-H02.020S",
+                "P-H03.001",
+                "P-H03.009S",
+                "P-H03.010S",
+                "P-H03.013S",
+                "P-H03.014S",
+                "P-H03.021S",
+                "P-H03.026S",
+                "P-H03.027S",
+                "P-H03.030S",
+            )
+            for prefix in ("", "bergend:")
+        }
+    },
     # Boezemgemaal Halfweg pumps from the Basin next to it on the level of the Basin in the middle of the boezem. In
     # the wet scenario it pulls that Basin and its storing Basin about 3 cm below the rest of the boezem every other day
     # or so, also with fixed levels. In the dry scenario Inlaatgemaal AGC supplies the boezem up to 0.5 cm above the

@@ -44,7 +44,8 @@ Limburg, Rijn en IJssel, Schieland en de Krimpenerwaard and Vallei en Veluwe hav
 2. Basins that are joined by ManningResistance or LinearResistance nodes are one water in the model, since the flow between them follows their difference in level.
    So they all get the level management of the largest area of them, also when that is a fixed level, relative to their own target level.
 3. The thresholds of the DiscreteControl conditions on the level of the Basin follow its target level.
-   Thresholds with the default band of 5 cm around a level get the bounds of the target level instead.
+   Thresholds with the default band of 5 cm around the target level get its bounds instead.
+   A band around another level, such as the high level upstream and the low level downstream of a `flow_control` node, keeps its width, see [Control](control.qmd#levels-and-thresholds).
 4. The Outlets and Pumps that a DiscreteControl node controls get a winter and a summer variant of each control state, such as `afvoer winter` and `afvoer zomer`, with the `min_upstream_level` and `max_downstream_level` of that season.
    An extra condition on the season, on a variable with weight 0, switches between them.
    It follows the transitions of a Basin around the controlled nodes of which the level changes, preferably one that the DiscreteControl node listens to.
