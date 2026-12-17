@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -211,7 +211,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The models are built with one target level per Basin, <code>meta_streefpeil</code> in the <code>Basin / area</code> table, from which the levels of their control are derived: the thresholds of the DiscreteControl conditions on its level, and the <code>min_upstream_level</code> and <code>max_downstream_level</code> of the Outlets and Pumps around it. <code>apply_seasonal_levels</code> varies these over the year with the level management of the peilgebieden of <code>ribasim_nl.peilbeheer</code>, see https://github.com/Deltares/Ribasim-NL/issues/893:</p>
 <ol type="1">
 <li><code>assign_peilbeheer</code> gives a Basin the level management of the peilgebied that covers most of its area, or of the weir near it with the closest target level. Its target level stays the same in the season of which the target level of the peilgebied is closest to it, since the target levels of the models are checked with the water boards. The peilgebied gives the difference with the other season, and the bounds of the target level. A peilgebied of which both target levels are far from that of the Basin does not describe its water, and is not assigned. <code>join_peilbeheer</code> gives the Basins that are joined by resistance nodes, and so are one water in the model, the level management of the largest area of them, also none, as that of a Basin of the main water system, which has no target level.</li>
-<li>The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with the default band of <code>DEFAULT_LEVEL_THRESHOLD_RANGE</code> around a level get the bounds of the target level instead.</li>
+<li>The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with the default band of <code>DEFAULT_LEVEL_THRESHOLD_RANGE</code> around the target level get its bounds instead.</li>
 <li>The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state, with the levels of that season. A condition on the season switches between them.</li>
 <li>The initial level of a Basin follows its target level at the start of the model.</li>
 </ol>
@@ -721,16 +721,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="ribasim_nl.seasonal_levels.seasonal_thresholds" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.seasonal_levels.seasonal_thresholds">seasonal_thresholds</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>seasonal_levels.seasonal_thresholds(conditions, differences, season)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>seasonal_levels.seasonal_thresholds(</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    conditions,</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    differences,</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    season,</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    target_levels,</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The thresholds over the year of conditions on the level of one Basin each, with the same transitions.</p>
-<p>The thresholds move with the target level of their Basin. Thresholds with the default band around a level get the bounds of the target level around that level instead.</p>
+<p>The thresholds move with the target level of their Basin. Thresholds with the default band around the target level get its bounds instead. A band around another level, such as the high level upstream and the low level downstream of a flow_control node, see <code>ribasim_nl.control_layout.control_condition_thresholds</code>, keeps its width.</p>
 <section id="parameters-6" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-6">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 10%">
 <col style="width: 11%">
-<col style="width: 69%">
+<col style="width: 10%">
+<col style="width: 67%">
 <col style="width: 9%">
 </colgroup>
 <thead>
@@ -758,6 +763,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>season</td>
 <td>pd.Series</td>
 <td>the <code>season_switch</code> of the Basins</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>target_levels</td>
+<td>pd.Series</td>
+<td>the fixed target level, <code>meta_streefpeil</code>, per Basin node_id</td>
 <td><em>required</em></td>
 </tr>
 </tbody>

@@ -49,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -351,7 +351,7 @@ ul.task-list li input[type="checkbox"] {
 <ol type="1">
 <li>A Basin gets the peilgebied of its water board that covers most of it, at least half, or else the weir within 100 m of it with the closest target level. Its target level stays the same in the season of which the target level of the peilgebied is closest to it, since the target levels of the model are checked with the water boards. The peilgebied gives the difference with the other season, and the bounds. If both target levels of the peilgebied are more than 0.5 m from that of the Basin, the peilgebied does not describe its water, and the Basin keeps its fixed level.</li>
 <li>Basins that are joined by ManningResistance or LinearResistance nodes are one water in the model, since the flow between them follows their difference in level. So they all get the level management of the largest area of them, also when that is a fixed level, relative to their own target level.</li>
-<li>The thresholds of the DiscreteControl conditions on the level of the Basin follow its target level. Thresholds with the default band of 5 cm around a level get the bounds of the target level instead.</li>
+<li>The thresholds of the DiscreteControl conditions on the level of the Basin follow its target level. Thresholds with the default band of 5 cm around the target level get its bounds instead. A band around another level, such as the high level upstream and the low level downstream of a <code>flow_control</code> node, keeps its width, see <a href="../workflow/control.html#levels-and-thresholds">Control</a>.</li>
 <li>The Outlets and Pumps that a DiscreteControl node controls get a winter and a summer variant of each control state, such as <code>afvoer winter</code> and <code>afvoer zomer</code>, with the <code>min_upstream_level</code> and <code>max_downstream_level</code> of that season. An extra condition on the season, on a variable with weight 0, switches between them. It follows the transitions of a Basin around the controlled nodes of which the level changes, preferably one that the DiscreteControl node listens to.</li>
 <li>The initial level of the Basin follows its target level at the start of the model.</li>
 </ol>

@@ -49,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -417,6 +417,7 @@ ul.task-list li input[type="checkbox"] {
 <p>The target level of a Basin is its <code>meta_streefpeil</code> in <code>Basin / area</code>. From it follow the thresholds of the DiscreteControl nodes and the level limits of the nodes:</p>
 <ul>
 <li>The thresholds have a band of 5 cm in total around the level (<code>DEFAULT_LEVEL_THRESHOLD_RANGE</code>), so a node does not keep switching. Flushing nodes have their own band, see <a href="#flushing">Flushing</a>.</li>
+<li>A <code>flow_control</code> node supplies when the level upstream is below its target level, or at it while the level downstream is below its target level, and drains otherwise. It drains a high level upstream whatever the level downstream. The band of that high level lies wholly above the ramp in which the <code>min_upstream_level</code> of the drain state lets the flow increase, from the target level to 2 cm above it (<code>level_difference_threshold</code>). The drains of the upstream Basin hold its level within this ramp, so the node turns back to supply when the Basin downstream runs dry, see <a href="https://github.com/Deltares/Ribasim-NL/issues/1187">#1187</a>. The band of the low level downstream is the ramp in which the <code>max_downstream_level</code> of the supply state lets the flow decrease, from 2 cm below the target level to none at it. Supply holds the Basin downstream within this ramp and its drains above it, so in a wet spell the node drains again, and it supplies a Basin that the supply onward draws down. A high level only counts above the target level: in the seasons that is above the bounds of the target level, see <a href="../workflow/seasonal-levels.html">Seasonal levels</a>.</li>
 <li><code>min_upstream_level</code> is the target level upstream, and in the supply state 4 cm below it, except for drain nodes, which keep the target level in both states.</li>
 <li><code>max_downstream_level</code> in the supply state is the target level downstream.</li>
 <li>In the drain state, Pumps stop pumping into a Basin 20 cm above its target level (<code>MAALSTOP_LEVEL_OFFSET</code>). Outlets are limited by gravity, so they have no such limit.</li>
