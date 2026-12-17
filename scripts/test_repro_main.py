@@ -88,11 +88,14 @@ def test_previous_run(repo: Path, monkeypatch: pytest.MonkeyPatch, found: bool):
     assert added_commits(repo, base, *previous) == ([base, other] if found else [base])
 
 
-def test_previous_run_not_found(repo: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("ref", [False, True], ids=["fetch-fails", "other-metrics"])
+def test_previous_run_not_found(repo: Path, monkeypatch: pytest.MonkeyPatch, ref: bool):
+    first = git(repo, "rev-parse", "HEAD")
     recorded = commit_files(repo, dict.fromkeys(LOCKED, "run 2\n"))
     base = commit_files(repo, {"c.py": "c = 1\n"})
     git(repo, "remote", "add", "origin", str(repo))
-    # Without refs/pull/8/head the fetch fails
+    if ref:
+        git(repo, "update-ref", "refs/pull/8/head", first)
     monkeypatch.setattr(repro_main, "merged_pull_request", lambda root, commit: 8)
     assert previous_run(repo, base) == (recorded, recorded)
 

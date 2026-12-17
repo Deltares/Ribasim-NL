@@ -205,11 +205,14 @@ def previous_run(root: Path, base: str) -> tuple[str, str]:
             return recorded, recorded
         git("fetch", "--quiet", "origin", f"refs/pull/{number}/head", cwd=root)
         ran = git("log", "-1", "--first-parent", "--format=%H", "FETCH_HEAD", "--", METRICS, cwd=root)
-        assert ran, f"No commit of #{number} changed {METRICS}"
-        same = git("rev-parse", f"{ran}:{METRICS}", cwd=root) == git("rev-parse", f"{recorded}:{METRICS}", cwd=root)
-        assert same, f"The metrics of {recorded} differ from those of its run {ran} in #{number}"
-    except (subprocess.SubprocessError, AssertionError) as e:
+        same = bool(ran) and git("rev-parse", f"{ran}:{METRICS}", cwd=root) == git(
+            "rev-parse", f"{recorded}:{METRICS}", cwd=root
+        )
+    except subprocess.SubprocessError as e:
         log(f"Finding the run recorded in {recorded} failed, assuming that it ran there: {e!r}")
+        return recorded, recorded
+    if not same:
+        log(f"No commit of #{number} has the metrics of {recorded}, assuming that it ran there")
         return recorded, recorded
     return recorded, ran
 
