@@ -7,7 +7,7 @@ import pyogrio
 import pytest
 import xarray as xr
 from ribasim import Node
-from ribasim.nodes import basin, level_boundary, outlet
+from ribasim.nodes import basin, flow_boundary, level_boundary, outlet
 from ribasim_nl.lhm_comparison import (
     DISTRICT_NAME,
     DISTRICT_NUMBER,
@@ -33,8 +33,9 @@ def district_run(tmp_path: Path) -> tuple[Path, Path]:
     """The database and results directory of a model over April and May 2018 with a main water and two districts.
 
     Basin 1 (main water) -> Outlet 2 (supply) -> Junction 3 -> Basin 4 (district 7) -> Outlet 5 (supply) and
-    Outlet 6 (drain) -> Basin 7 (district 8) -> Outlet 8 (drain) -> LevelBoundary 9. The supply Outlets carry
-    2 and 0.5 m3/s, the first one only in April, and the drain Outlets 0.25 and 1 m3/s.
+    Outlet 6 (drain) -> Basin 7 (district 8) -> Outlet 8 (drain) -> LevelBoundary 9, and RWZI 10 -> Junction 3.
+    The supply Outlets carry 2 and 0.5 m3/s, the first one only in April, the drain Outlets 0.25 and 1 m3/s, and
+    the RWZI 0.1 m3/s.
     """
     time = pd.date_range("2018-04-01", "2018-05-31", name="time")
     model = Model(starttime=time[0], endtime=time[-1], crs="EPSG:28992")
@@ -49,8 +50,9 @@ def district_run(tmp_path: Path) -> tuple[Path, Path]:
     ):
         model.outlet.add(Node(node_id, Point(x, y), meta_function=function), [outlet.Static(flow_rate=[1.0])])
     model.junction.add(Node(3, Point(20, 0)))
+    model.flow_boundary.add(Node(10, Point(20, 5), meta_categorie="RWZI"), [flow_boundary.Static(flow_rate=[0.1])])
     model.level_boundary.add(Node(9, Point(80, 0)), [level_boundary.Static(level=[0.0])])
-    connections = [(1, 2), (2, 3), (3, 4), (4, 5), (5, 7), (4, 6), (6, 7), (7, 8), (8, 9)]
+    connections = [(1, 2), (2, 3), (10, 3), (3, 4), (4, 5), (5, 7), (4, 6), (6, 7), (7, 8), (8, 9)]
     for from_node_id, to_node_id in connections:
         model.link.add(model.get_node(from_node_id), model.get_node(to_node_id))
     model.write(tmp_path / "model.toml")
@@ -59,7 +61,7 @@ def district_run(tmp_path: Path) -> tuple[Path, Path]:
     results_dir.mkdir()
     april = (time.month == 4).astype(float)
     ones = np.ones(len(time))
-    flow_of_outlet = {2: 2 * april, 5: 0.5 * ones, 6: 0.25 * ones, 8: ones}
+    flow_of_outlet = {2: 2 * april, 5: 0.5 * ones, 6: 0.25 * ones, 8: ones, 10: 0.1 * ones}
     link = model.link.df
     xr.Dataset(
         {
@@ -79,7 +81,7 @@ def district_run(tmp_path: Path) -> tuple[Path, Path]:
     ).to_netcdf(results_dir / "flow.nc")
     # per Basin 1, 4 and 7
     rates = {
-        "inflow_rate": [0 * ones, 2 * april, 0.75 * ones],
+        "inflow_rate": [0 * ones, 2 * april + 0.1, 0.75 * ones],
         "outflow_rate": [2 * april, 0.75 * ones, ones],
         "drainage": [0 * ones, 0.5 * ones, 0.25 * ones],
         "surface_runoff": [0 * ones, 0.25 * ones, 0 * ones],
@@ -255,7 +257,8 @@ def test_mozart_district_flows(district_data):
     flows = mozart_district_flows(pd.read_parquet(district_data[2]))
     first = flows.iloc[0]
     assert first["supply"] == 1.5 and first["net_discharge"] == -1.0
-    assert first["drainage"] == 0.75 and first["infiltration"] == 1.0
+    # the exchange with the groundwater leaves out the urban runoff
+    assert first["exchange"] == -0.5 and first["urban_runoff"] == 0.25
     assert first["sprinkling"] == 0.25 and first["flushing"] == 1.0
     # of sprinkling 0.25 and of level management 0.5 is not met
     assert first["shortage"] == 0.75
@@ -268,9 +271,11 @@ def test_compare_districts(district_run, district_data):
     assert seven["name"] == "Zeven" and seven["basins"] == 1
     # the supply of 2 m3/s in April, through a Junction, is half of the two months that the run has
     assert seven["supply"] == pytest.approx(1.0, abs=0.01)
+    # the RWZI, through a Junction, is a source within the district
+    assert seven["rwzi"] == pytest.approx(0.1) and eight["rwzi"] == 0
     assert seven["net_discharge"] == pytest.approx(0.75 - 1.0, abs=0.01)
-    # drainage includes the surface runoff
-    assert seven["drainage"] == pytest.approx(0.75) and seven["infiltration"] == pytest.approx(0.125)
+    # drainage and surface runoff minus infiltration
+    assert seven["exchange"] == pytest.approx(0.625) and eight["exchange"] == pytest.approx(0.25)
     assert seven["evaporation"] == pytest.approx(0.0625) and seven["precipitation"] == 0
     # only the supply Outlet from district 7 supplies district 8, not the drain Outlet
     assert eight["supply"] == pytest.approx(0.5) and eight["net_discharge"] == pytest.approx(0.25)
