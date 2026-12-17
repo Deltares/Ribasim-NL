@@ -71,7 +71,8 @@ def process_zinfo_quantity_data(file_path, starttime, endtime):
     assert first <= starttime and last >= endtime - pd.Timedelta(days=1), (
         f"The Z-info discharges, from {first:%Y-%m-%d} to {last:%Y-%m-%d}, do not cover the simulation period"
     )
-    df = df[(df["time"] >= starttime) & (df["time"] <= endtime)]
+    # the RWZIs without Z-info in the period get the yearly totals of RwziBase, see `process_rws_quantity_data`
+    df = df[(df["time"] >= starttime) & (df["time"] < endtime)]
 
     duplicates = df[df.duplicated(subset=["time", "RWZI_ids"], keep=False)]
     if not duplicates.empty:
