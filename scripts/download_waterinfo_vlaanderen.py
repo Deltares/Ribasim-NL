@@ -29,16 +29,17 @@ SERIES = {
     "Bovenmark 1 Belgie": ("vmm", "70024042"),  # Minderhout/Mark
     "Kanaal Gent-Terneuzen": ("hic", "119039010"),  # Zelzate Grens B-NL calc/Kl Gent-Terneuzen
     "Schelde": ("hic", "83735010"),  # Schelle calc/Zeeschelde
-    # the undivided Meuse at Monsin, upstream of the Albert Canal
-    "Monsin": ("hic", "92926010"),  # Liege Afwaarts Onverdeeld calc/Meuse
+    "Monsin": ("hic", "92926010"),  # Liege Afwaarts Onverdeeld calc/Meuse, upstream of the Albert Canal
 }
 
 
-def download(source: str, ts_id: str) -> pd.Series:
-    """Download the daily mean discharges of a series, from START until END.
+def download(source: str, ts_id: str, start: str = START, end: str = END) -> pd.Series:
+    """Download the daily mean discharges of a series, from the start day until the end day.
 
     :param source: the service, a key of URLS
     :param ts_id: the ID of the series in the service
+    :param start: the first day
+    :param end: the day after the last
     :return: daily mean discharges [m3/s], without the days without a value
     """
     url, datasource = URLS[source]
@@ -49,8 +50,8 @@ def download(source: str, ts_id: str) -> pd.Series:
         "format": "json",
         "datasource": datasource,
         "ts_id": ts_id,
-        "from": START,
-        "to": (pd.Timestamp(END) - pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+        "from": start,
+        "to": (pd.Timestamp(end) - pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
         "returnfields": "Timestamp,Value",
     }
     response = requests.get(url, params=params, timeout=300)
