@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-from ribasim_nl.regional_model import ENDTIME, LHM_DAY_START, STARTTIME, read_lhm_budgets
+from ribasim_nl.regional_model import ENDTIME, LHM_DAY_START, STARTTIME, check_lhm_budgets, read_lhm_budgets
 
 
 def test_read_lhm_budgets(tmp_path):
@@ -35,7 +35,7 @@ def test_read_lhm_budgets_checks_period(tmp_path):
     budgets.to_zarr(tmp_path / "missing.zarr", zarr_format=2)
     missing_day = f"{time[-3]:%Y-%m-%d}"
     with pytest.raises(AssertionError, match=f"without any value on a day.*'bdgqrun_m3d': '{missing_day}'"):
-        read_lhm_budgets(tmp_path / "missing.zarr")
+        check_lhm_budgets(read_lhm_budgets(tmp_path / "missing.zarr"))
 
     budgets[["precipitation_mmd"]].isel(time=slice(None, -1)).to_zarr(tmp_path / "short.zarr", zarr_format=2)
     with pytest.raises(AssertionError, match="No LHM budgets for the last day"):

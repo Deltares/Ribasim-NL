@@ -61,10 +61,8 @@ def read_lhm_budgets(path: Path = LHM_BUDGETS) -> xr.Dataset:
     The day before `STARTTIME` is included, since it lasts until `LHM_DAY_START` on the first day. As Basin forcing
     is constant between its times, the forcing of an LHM day applies over the same period as in the LHM, without
     using rain that falls later. The forcing then changes at `LHM_DAY_START` and the other forcing at midnight,
-    which made the solver of the regional models about 6% slower.
-
-    Every budget needs a value somewhere on every day: a cell without one counts as 0, as where it does not rain, so a
-    budget that is missing on a day, such as the surface runoff of 2022, would count as 0 everywhere.
+    which made the solver of the regional models about 6% slower. See `check_lhm_budgets` for the days without a
+    budget.
     """
     day = datetime.timedelta(days=1)
     budgets = xr.open_zarr(str(path)).sel(time=slice(STARTTIME - day, ENDTIME - day))
@@ -73,11 +71,22 @@ def read_lhm_budgets(path: Path = LHM_BUDGETS) -> xr.Dataset:
     assert time[0] == STARTTIME - day, "No LHM budgets for the day before the start time"
     assert time[-1] == ENDTIME - day, f"No LHM budgets for the last day, {ENDTIME - day:%Y-%m-%d}"
     assert len(time) == (ENDTIME - STARTTIME).days + 1, "Days without LHM budgets"
+    return budgets.assign_coords(time=time + LHM_DAY_START)
+
+
+def check_lhm_budgets(budgets: xr.Dataset) -> None:
+    """Check that each daily budget of `read_lhm_budgets` has a value somewhere on every day.
+
+    A cell without a value counts as 0, as where it does not rain, so a budget that is missing on a day, such as the
+    surface runoff of 2022, would count as 0 everywhere. This reads all budgets of the period, so the main water system
+    model checks them once, for the whole country.
+    """
     daily = [name for name, budget in budgets.data_vars.items() if "time" in budget.dims]
-    present = budgets[daily].notnull().any([dim for dim in budgets[daily].dims if dim != "time"]).to_dataframe()
+    spatial = [dim for dim in budgets[daily].dims if dim != "time"]
+    # a few threads only, since each reads chunks of a year, of 234 MB
+    present = budgets[daily].notnull().any(spatial).compute(num_workers=4).to_dataframe()
     missing = {name: f"{days.index[~days][0]:%Y-%m-%d}" for name, days in present.items() if not days.all()}
     assert not missing, f"LHM budgets without any value on a day, from the first such day: {missing}"
-    return budgets.assign_coords(time=time + LHM_DAY_START)
 
 
 def check_basin_meta_categorie(model: Model) -> None:
