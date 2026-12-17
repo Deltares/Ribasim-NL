@@ -203,9 +203,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="ribasim_nl.transboundary_inflow" class="level1">
 <h1>transboundary_inflow</h1>
 <p><code>transboundary_inflow</code></p>
-<p>Foreign inflows (buitenlandse aanvoer) on the FlowBoundaries of the regional models.</p>
-<p><code>data/buitenlandse_aanvoer.csv</code> lists each foreign inflow once: its water authority, the name of its FlowBoundary, its location and hydro-object, an optional measured timeseries, and three constant flow rates [m3/s]. For inflows with measurements, the constants are the medians over all measurements, over the summer (April to September) and over the winter (October to March), see <code>pipeline/_preprocess_buitenlandse_aanvoer.py</code>.</p>
-<p>The inflows are matched to the FlowBoundaries of the <code>meta_categorie</code> “buitenlandse aanvoer” by name, and checked against their location. The hydro-objects are recorded to later match the inflows independently of the schematization.</p>
+<p>Foreign inflows (buitenlandse aanvoer) on the FlowBoundaries of the regional models and the main water system.</p>
+<p><code>data/buitenlandse_aanvoer.csv</code> lists each foreign inflow once: its water authority, the name of its FlowBoundary, its location and hydro-object, an optional measured timeseries, and three constant flow rates [m3/s]. For inflows with measurements, the constants are the medians over all measurements, over the summer (April to September) and over the winter (October to March), see <code>pipeline/_preprocess_buitenlandse_aanvoer.py</code>. The measurements are deliveries, or downloads of Waterinfo and Waterinfo Vlaanderen, see <code>scripts/download_waterinfo.py</code> and <code>scripts/download_waterinfo_vlaanderen.py</code>.</p>
+<p>The inflows are matched to the FlowBoundaries of the <code>meta_categorie</code> “buitenlandse aanvoer”, “Rijn” or “Maas” by name, and checked against their location. The hydro-objects are recorded to later match the inflows independently of the schematization.</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
 <table class="caption-top table">
@@ -222,7 +222,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="#ribasim_nl.transboundary_inflow.match_flow_boundaries">match_flow_boundaries</a></td>
-<td>Match the inflows to the FlowBoundaries of the <code>meta_categorie</code> “buitenlandse aanvoer”, by name.</td>
+<td>Match the inflows to the FlowBoundaries of a <code>meta_categorie</code> of <code>CATEGORIES</code>, by name.</td>
 </tr>
 <tr class="odd">
 <td><a href="#ribasim_nl.transboundary_inflow.median_flow_rates">median_flow_rates</a></td>
@@ -295,7 +295,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="ribasim_nl.transboundary_inflow.match_flow_boundaries" class="level3">
 <h3 class="anchored" data-anchor-id="ribasim_nl.transboundary_inflow.match_flow_boundaries">match_flow_boundaries</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>transboundary_inflow.match_flow_boundaries(model, inflows)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Match the inflows to the FlowBoundaries of the <code>meta_categorie</code> “buitenlandse aanvoer”, by name.</p>
+<p>Match the inflows to the FlowBoundaries of a <code>meta_categorie</code> of <code>CATEGORIES</code>, by name.</p>
 <p>Each such FlowBoundary must be matched by exactly one inflow, within <code>MAX_DISTANCE</code> of its location.</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h4>

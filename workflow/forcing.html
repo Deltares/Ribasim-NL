@@ -306,7 +306,7 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#precipitation-and-evaporation" id="toc-precipitation-and-evaporation" class="nav-link active" data-scroll-target="#precipitation-and-evaporation">Precipitation and evaporation</a></li>
   <li><a href="#sec-budgets" id="toc-sec-budgets" class="nav-link" data-scroll-target="#sec-budgets">Drainage, infiltration and runoff</a></li>
-  <li><a href="#foreign-inflows" id="toc-foreign-inflows" class="nav-link" data-scroll-target="#foreign-inflows">Foreign inflows</a></li>
+  <li><a href="#sec-inflows" id="toc-sec-inflows" class="nav-link" data-scroll-target="#sec-inflows">Foreign inflows</a></li>
   <li><a href="#sec-rwzi" id="toc-sec-rwzi" class="nav-link" data-scroll-target="#sec-rwzi">Wastewater</a></li>
   <li><a href="#fractions" id="toc-fractions" class="nav-link" data-scroll-target="#fractions">Fractions</a></li>
   </ul>
@@ -402,9 +402,9 @@ ul.task-list li input[type="checkbox"] {
 </table>
 <p>The script writes the budgets to <code>mfms_budgets.arrow</code>, and a check of the assignment to <code>results/assign_validation.png</code> in the model folder.</p>
 </section>
-<section id="foreign-inflows" class="level2">
-<h2 class="anchored" data-anchor-id="foreign-inflows">Foreign inflows</h2>
-<p>Streams from Germany and Belgium enter as FlowBoundaries with <code>meta_categorie</code> “buitenlandse aanvoer”. <code>src/ribasim_nl/ribasim_nl/data/buitenlandse_aanvoer.csv</code> lists the 54 inflows, all in Brabantse Delta, De Dommel, Limburg, Rijn en IJssel and Vechtstromen. <code>ribasim_nl.transboundary_inflow</code> matches them to the boundaries by name and location, and sets measured daily values from <code>Basisgegevens/BuitenlandseAanvoer</code>, with gaps interpolated. Outside the measurements, or without any, the inflow is the constant in that table.</p>
+<section id="sec-inflows" class="level2">
+<h2 class="anchored" data-anchor-id="sec-inflows">Foreign inflows</h2>
+<p>Streams from Germany and Belgium enter as FlowBoundaries with <code>meta_categorie</code> “buitenlandse aanvoer”, or <code>Rijn</code> and <code>Maas</code> for the rivers. <code>src/ribasim_nl/ribasim_nl/data/buitenlandse_aanvoer.csv</code> lists the 58 inflows, in Brabantse Delta, De Dommel, Limburg, Rijn en IJssel, Vechtstromen and the main water system. <code>ribasim_nl.transboundary_inflow</code> matches them to the boundaries by name and location, and sets measured daily values from <code>Basisgegevens</code>, with gaps interpolated. Outside the measurements, or without any, the inflow is the constant in that table. The measurements are deliveries, the gauges at the border in <code>resultaatvergelijking</code>, or downloads of <a href="https://waterinfo.rws.nl">Waterinfo</a> and <a href="https://waterinfo.vlaanderen.be">Waterinfo Vlaanderen</a> by <code>scripts/download_waterinfo.py</code> and <code>scripts/download_waterinfo_vlaanderen.py</code>.</p>
 </section>
 <section id="sec-rwzi" class="level2">
 <h2 class="anchored" data-anchor-id="sec-rwzi">Wastewater</h2>
