@@ -59,7 +59,7 @@ This stage is frozen, so it is not run again in a reproduction, since the source
 
 ## Boundaries and forcing
 
-`8b_update_bc.py` makes the model that goes into the coupling, `modellen/hws_transient`, for 2017 up to 2020:
+`8b_update_bc.py` makes the model that goes into the coupling, `modellen/hws_transient`, for the simulation period of `ribasim_nl.regional_model`:
 
 | What | Source |
 |:-----|:-------|

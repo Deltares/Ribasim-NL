@@ -2,8 +2,9 @@
 title: "Forcing"
 ---
 
-The regional models and the main water system share their forcing, in `ribasim_nl.regional_model`, for 2017 up to 2020.
-The run of the coupled model covers the first 2 of these 3 years.
+The regional models and the main water system share their forcing, in `ribasim_nl.regional_model`, for 2017 and 2018.
+That simulation period, `STARTTIME` and `ENDTIME` there, is the only one to change: all models and the run of the coupled model follow it, and the LHM budgets and the RWZI discharges check that they cover it.
+See [issue #1210](https://github.com/Deltares/Ribasim-NL/issues/1210) for the time range of each dataset.
 
 ```{mermaid}
 flowchart LR

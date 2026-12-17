@@ -18,6 +18,7 @@ from ribasim.nodes import (
 )
 from ribasim_nl.case_conversions import pascal_to_snake_case
 from ribasim_nl.keys import KEY_COLUMN, named_keys
+from ribasim_nl.regional_model import ENDTIME, STARTTIME
 from ribasim_nl.rws_kunstwerken import (
     PARALLEL_KWK,
     open_storm_surge_barriers,
@@ -244,7 +245,7 @@ basin_poly_gdf["outlet_data"] = None
 
 
 # %% init model
-model = Model(starttime="2017-01-01", endtime="2020-01-01", crs="EPSG:28992")
+model = Model(starttime=STARTTIME, endtime=ENDTIME, crs="EPSG:28992")
 
 
 # %% boundaries bouwen

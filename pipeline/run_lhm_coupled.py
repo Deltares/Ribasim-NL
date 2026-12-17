@@ -24,8 +24,6 @@ SOLVER_OVERRIDES = {"reltol": 1e-3}
 # Deflate the NetCDF results, which are pushed to DVC for every run. This makes them about
 # 40% smaller, at the cost of about a minute of writing at the end of the run.
 RESULTS_OVERRIDES = {"compression": True}
-# Run the first 2 of the 3 years of the model, to save time on every run
-RUN_YEARS = 2
 
 
 def git(*args: str) -> str:
@@ -50,9 +48,6 @@ assert not (model_dir / results_dir).exists(), f"The model already has results i
 
 config["solver"] = config.get("solver", {}) | SOLVER_OVERRIDES
 config["results"] = config.get("results", {}) | RESULTS_OVERRIDES
-endtime = config["starttime"].replace(year=config["starttime"].year + RUN_YEARS)
-assert endtime <= config["endtime"], f"The run ends at {endtime}, after the model ends at {config['endtime']}"
-config["endtime"] = endtime
 config["results_dir"] = results_dir
 
 # During a reproduction `dvc.lock` and the metrics are updated before they are committed, so they do not count as a change

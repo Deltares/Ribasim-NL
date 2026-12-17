@@ -13,6 +13,7 @@ import pandas as pd
 from ribasim import Node
 from ribasim.nodes import flow_boundary
 from ribasim_nl.keys import KEY_COLUMN
+from ribasim_nl.regional_model import ENDTIME, STARTTIME
 from shapely.geometry import Point
 
 from ribasim_nl import CloudStorage, Model
@@ -36,8 +37,7 @@ db_belasting = root_path_local / "aangeleverd/RwziBase/Belasting.xlsx"
 rwzi_ligging_path = root_path_local / "aangeleverd/locaties/RWZI_coordinates.geojson"
 
 # %% create empty model
-starttime = "2017-01-01"
-endtime = "2020-01-01"
+starttime, endtime = pd.Timestamp(STARTTIME), pd.Timestamp(ENDTIME)
 time_range = pd.date_range(start=starttime, end=endtime, freq="D")
 logger.info(f"Setting up Ribasim-RWZI model between {starttime} and {endtime} in {model_dir}.")
 
@@ -66,8 +66,12 @@ def process_zinfo_quantity_data(file_path, starttime, endtime):
     """
     df = pd.read_csv(file_path, sep=",")
     df = df.drop(columns=["org", "ehd"]).rename(columns={"ist": "RWZI_ids", "d": "time", "debiet": "debiet_m3d"})
-    df = df[(df["time"] >= starttime) & (df["time"] <= endtime)]
     df["time"] = pd.to_datetime(df["time"])
+    first, last = df["time"].min(), df["time"].max()
+    assert first <= starttime and last >= endtime - pd.Timedelta(days=1), (
+        f"The Z-info discharges, from {first:%Y-%m-%d} to {last:%Y-%m-%d}, do not cover the simulation period"
+    )
+    df = df[(df["time"] >= starttime) & (df["time"] <= endtime)]
 
     duplicates = df[df.duplicated(subset=["time", "RWZI_ids"], keep=False)]
     if not duplicates.empty:
@@ -203,6 +207,9 @@ def process_rws_quantity_data(db_belasting, gdf_excluded):
 
     # Filter for parameter code '085' (corresponding with RWZI discharge)
     df_afvoeren = df_belasting[df_belasting["ParameterCode"] == 85]
+    years = set(range(starttime.year, (endtime - pd.Timedelta(days=1)).year + 1))
+    missing_years = sorted(years.difference(df_afvoeren["Jaar"]))
+    assert not missing_years, f"No yearly RWZI discharges of RwziBase in {missing_years}"
     df_afvoeren["RwziCode"] = df_afvoeren["RwziCode"].astype(int)
     df_afvoeren_excluded = df_afvoeren[df_afvoeren["RwziCode"].isin(rwzi_codes_excl)]
 

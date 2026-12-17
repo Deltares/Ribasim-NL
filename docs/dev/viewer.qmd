@@ -103,7 +103,7 @@ The simulated flow rate of a Junction of a Basin tree is the net flow of its lin
 ## Updating the published data
 
 1. Run the model with the `run_lhm_coupled` DVC stage.
-    It copies the model of `modellen/lhm_coupled` to `runs/lhm_coupled`, and writes the results of the first 2 of its 3 years next to it.
+    It copies the model of `modellen/lhm_coupled` to `runs/lhm_coupled`, and writes its results next to it.
     It also writes the commit of the code to `runinfo.json`, which the viewer shows next to the scale bar, with the time the run finished from `results/ribasim.log`.
     For now this runs with a looser solver tolerance, see `pipeline/run_lhm_coupled.py`.
     The NetCDF results are compressed, to save space in DVC.
