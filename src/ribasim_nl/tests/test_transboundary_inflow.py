@@ -58,8 +58,10 @@ def test_overview():
     """The inflows of the repository, of known water authorities, all with constants."""
     overview = read_overview()
     assert set(overview["authority"]) <= set(waterbeheercode)
-    assert overview["timeseries"].dropna().str.match(r"^(aangeleverd|verwerkt)/[^/]+\.csv$").all()
+    folders = r"BuitenlandseAanvoer/(aangeleverd|verwerkt|download)|resultaatvergelijking/meetreeksen_2026"
+    assert overview["timeseries"].dropna().str.match(rf"^({folders})/[^/]+\.csv$").all()
     assert len(read_overview("BrabantseDelta")) == 7
+    assert read_overview("Rijkswaterstaat")["name"].tolist() == ["Lobith", "Monsin", "Kanaal Gent-Terneuzen", "Schelde"]
 
 
 def test_overview_invalid(overview):
@@ -140,6 +142,17 @@ def test_unmatched_inflows(overview):
     # authority B has an inflow, but its model no FlowBoundary
     with pytest.raises(ValueError, match=r"inflows without FlowBoundary: \['Elsewhere'\]"):
         set_constant_inflow(Model(starttime="2017-01-01", endtime="2017-01-05", crs="EPSG:28992"), "B")
+
+
+def test_rivers(overview):
+    """FlowBoundaries labeled by their river are foreign inflows too."""
+    model = inflow_model()
+    model.node.df.loc[1, "meta_categorie"] = "Rijn"
+    set_constant_inflow(model, "A")
+    assert static_flow_rates(model) == {3: 0.5, 1: 2.0, 2: 0.1}
+    model.node.df.loc[1, "meta_categorie"] = "hoofdwater"
+    with pytest.raises(ValueError, match=r"inflows without FlowBoundary: \['Measured'\]"):
+        set_constant_inflow(model, "A")
 
 
 def test_no_inflows(overview):
