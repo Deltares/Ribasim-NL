@@ -116,5 +116,5 @@ See `ribasim_nl.coupling_levels`.
 ## After coupling
 
 `koppelen` does not run the model.
-`run_lhm_coupled` copies the model to `runs/lhm_coupled` and runs the first 2 of its 3 years, and `validate_lhm_coupled` [checks the results](../dev/testing.qmd#coupled-model-result-checks).
+`run_lhm_coupled` copies the model to `runs/lhm_coupled` and runs it, and `validate_lhm_coupled` [checks the results](../dev/testing.qmd#coupled-model-result-checks).
 The [model viewer](../viewer.qmd) shows them, with the fit to the measurements.

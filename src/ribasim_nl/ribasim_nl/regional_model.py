@@ -35,9 +35,12 @@ from ribasim_nl.set_forcing import SetDynamicForcing
 from ribasim_nl.settings import DATA_DIR
 from ribasim_nl.transboundary_inflow import add_transboundary_inflow
 
-# simulation period and output interval of the regional models
+# The simulation period of all models, and of the run of the coupled model. Change it only here: the forcing checks
+# that it covers the period, see issue #1210 for the time range of each dataset. The models use their final state as
+# initial state, so the period should span whole years.
 STARTTIME = datetime.datetime(2017, 1, 1)
-ENDTIME = datetime.datetime(2020, 1, 1)
+ENDTIME = datetime.datetime(2019, 1, 1)
+# the output interval of the regional models
 SAVEAT = 3600 * 24
 
 LHM_BUDGETS = DATA_DIR / "Basisgegevens/LHM/4.3/results/LHM_433_budgets_update_makkink"
@@ -58,14 +61,32 @@ def read_lhm_budgets(path: Path = LHM_BUDGETS) -> xr.Dataset:
     The day before `STARTTIME` is included, since it lasts until `LHM_DAY_START` on the first day. As Basin forcing
     is constant between its times, the forcing of an LHM day applies over the same period as in the LHM, without
     using rain that falls later. The forcing then changes at `LHM_DAY_START` and the other forcing at midnight,
-    which made the solver of the regional models about 6% slower.
+    which made the solver of the regional models about 6% slower. See `check_lhm_budgets` for the days without a
+    budget.
     """
     day = datetime.timedelta(days=1)
     budgets = xr.open_zarr(str(path)).sel(time=slice(STARTTIME - day, ENDTIME - day))
     time = budgets.indexes["time"]
     assert (time.normalize() == time).all(), "LHM budgets are not dated at midnight"
     assert time[0] == STARTTIME - day, "No LHM budgets for the day before the start time"
+    assert time[-1] == ENDTIME - day, f"No LHM budgets for the last day, {ENDTIME - day:%Y-%m-%d}"
+    assert len(time) == (ENDTIME - STARTTIME).days + 1, "Days without LHM budgets"
     return budgets.assign_coords(time=time + LHM_DAY_START)
+
+
+def check_lhm_budgets(budgets: xr.Dataset) -> None:
+    """Check that each daily budget of `read_lhm_budgets` has a value somewhere on every day.
+
+    A cell without a value counts as 0, as where it does not rain, so a budget that is missing on a day, such as the
+    surface runoff of 2022, would count as 0 everywhere. This reads all budgets of the period, so the main water system
+    model checks them once, for the whole country.
+    """
+    daily = [name for name, budget in budgets.data_vars.items() if "time" in budget.dims]
+    spatial = [dim for dim in budgets[daily].dims if dim != "time"]
+    # a few threads only, since each reads chunks of a year, of 234 MB
+    present = budgets[daily].notnull().any(spatial).compute(num_workers=4).to_dataframe()
+    missing = {name: f"{days.index[~days][0]:%Y-%m-%d}" for name, days in present.items() if not days.all()}
+    assert not missing, f"LHM budgets without any value on a day, from the first such day: {missing}"
 
 
 def check_basin_meta_categorie(model: Model) -> None:

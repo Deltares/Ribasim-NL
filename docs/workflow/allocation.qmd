@@ -34,7 +34,7 @@ Besides the usual results, a run writes `allocation.nc`, with the demand and the
 ## Building and running
 
 These stages are not part of the reproductions.
-Build the model from the pulled coupled model, and run it for 2 years, like the coupled model:
+Build the model from the pulled coupled model, and run it like the coupled model:
 
 ```sh
 pixi run dvc pull koppelen

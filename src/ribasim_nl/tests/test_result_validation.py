@@ -37,6 +37,7 @@ def test_solver_metrics():
     metrics = solver_metrics(stats)
     assert metrics["computation_time"] == 1.5
     assert metrics["rhs_calls"] == 400
+    assert metrics["rhs_calls_per_year"] == pytest.approx(400 * 365.25 / 2)
     assert metrics["mean_dt"] == 2 * 86400 / 40
     assert metrics["rejected_fraction"] == 10 / 50
 

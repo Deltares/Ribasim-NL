@@ -6,7 +6,7 @@ from ribasim_nl.flow_paths import rebuild_rws_junction_trees
 from ribasim_nl.keys import resolve_keys
 from ribasim_nl.layout import tidy_layout
 from ribasim_nl.observations import add_observations, link_observations
-from ribasim_nl.regional_model import ENDTIME, STARTTIME, read_lhm_budgets
+from ribasim_nl.regional_model import ENDTIME, STARTTIME, check_lhm_budgets, read_lhm_budgets
 from ribasim_nl.rws_kunstwerken import ROUTING_AREAS, main_route
 from ribasim_nl.set_forcing import SetDynamicForcing
 from ribasim_nl.transboundary_inflow import add_transboundary_inflow
@@ -41,7 +41,9 @@ add_transboundary_inflow(model, "Rijkswaterstaat", STARTTIME, ENDTIME)
 # The precipitation and open water evaporation of the LHM on the Basins, which are all main water. They get no
 # groundwater budgets, which the LHM computes for the land only.
 model.node.df.loc[model.basin.node.df.index, "meta_categorie"] = "hoofdwater"
-model = SetDynamicForcing(model=model, budgets=read_lhm_budgets(), startdate=STARTTIME, enddate=ENDTIME).add()
+budgets = read_lhm_budgets()
+check_lhm_budgets(budgets)
+model = SetDynamicForcing(model=model, budgets=budgets, startdate=STARTTIME, enddate=ENDTIME).add()
 assert model.basin.time.df is not None
 missing = model.basin.node.df.index.difference(pd.Index(model.basin.time.df["node_id"].unique()))
 assert missing.empty, f"No meteo for Basins {missing.tolist()}"

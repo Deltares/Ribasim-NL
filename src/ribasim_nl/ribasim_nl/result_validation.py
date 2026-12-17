@@ -25,6 +25,7 @@ from ribasim_nl.webmap import model_results_dir, read_config
 Metrics = dict[str, dict[str, float]]
 
 MS_PER_HOUR = 3_600_000
+SECONDS_PER_YEAR = 365.25 * 86400
 
 
 @dataclass(frozen=True)
@@ -89,10 +90,10 @@ KEY_DISCHARGES = {
 }
 
 LIMITS: dict[str, dict[str, Limit]] = {
-    # Around 2.2e6, 173 s, 100 s and 0.07 in October 2026, with DiscreteControl evaluated every 6 hours. The
+    # Around 1.1e6 a year, 173 s, 100 s and 0.07 in October 2026, with DiscreteControl evaluated every 6 hours. The
     # computation time is not checked, since it depends on the machine and its load, while these counts hardly do.
     "solver": {
-        "rhs_calls": Limit(max=2.8e6),
+        "rhs_calls_per_year": Limit(max=1.4e6),
         "mean_dt": Limit(min=135.0),  # s
         "dt_p05": Limit(min=65.0),  # s, the 5th percentile of the mean timestep per day
         "rejected_fraction": Limit(max=0.15),  # of the timesteps
@@ -122,6 +123,7 @@ def solver_metrics(solver_stats: xr.Dataset) -> dict[str, float]:
         # rounded, since it varies between runs, and the metrics file is tracked by git
         "computation_time": round(float(stats["computation_time"].sum() / MS_PER_HOUR), 1),
         "rhs_calls": float(stats["rhs_calls"].sum()),
+        "rhs_calls_per_year": float(stats["rhs_calls"].sum() / (simulated / SECONDS_PER_YEAR)),
         "mean_dt": float(simulated / accepted),
         "dt_p05": float(stats["dt"].quantile(0.05)),
         "rejected_fraction": float(rejected / (accepted + rejected)),
