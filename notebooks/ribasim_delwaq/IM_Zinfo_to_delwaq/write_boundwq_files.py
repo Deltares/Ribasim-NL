@@ -73,8 +73,13 @@ POP1_Ptot_fractie = 0.1
 AAP_notPO4_fractie = 0.75
 POP1_notPO4_fractie = 0.25
 
-CONSTANT_CONCENTRATIONS_IM = {"POC1": 4.0, "Green": 0.1, "OXY": 6.0}
-CONSTANT_CONCENTRATIONS_ZINFO = {"POC1": 20.0, "Green": 0.0, "OXY": 6.0}
+# The substances that only the processes use; without them they would only be carried along with the water
+if delwaq_config.parameters["wq_processes"]:
+    CONSTANT_CONCENTRATIONS_IM = {"POC1": 4.0, "Green": 0.1, "OXY": 6.0}
+    CONSTANT_CONCENTRATIONS_ZINFO = {"POC1": 20.0, "Green": 0.0, "OXY": 6.0}
+else:
+    CONSTANT_CONCENTRATIONS_IM = {}
+    CONSTANT_CONCENTRATIONS_ZINFO = {}
 
 parameters_IM = ["NKj", "NO3", "NOx", "sNO3NO2", "Ntot", "PO4", "Ptot"]
 parameters_Zinfo = ["NKj", "NO3", "NOx", "sNO3NO2", "Ntot", "PO4", "Ptot"]
