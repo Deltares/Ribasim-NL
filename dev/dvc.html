@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-cb61c712ca1a7fe70a83faed8e4da2d7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-eda6d349c1577040fd99b649042f7ccb.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1785,8 +1785,8 @@ Note
     node414--&gt;node20
     node415--&gt;node21
     node416--&gt;node22
-    node418["data/AaenMaas/aangeleverd/Eerste_levering.dvc"]
-    node419["data/AaenMaas/verwerkt/1_ontvangen_data/Na_levering_202404/afwateringseenheden_WAM.dvc"]
+    node418["data/AaenMaas/verwerkt/1_ontvangen_data/Na_levering_202404/afwateringseenheden_WAM.dvc"]
+    node419["data/AaenMaas/aangeleverd/Eerste_levering.dvc"]
 </pre>
 </div>
 </div>
@@ -1851,9 +1851,10 @@ Warning
 <li>the last 30 runs of <code>main</code>, its last commits that changed <code>dvc.lock</code>;</li>
 <li>every version of the source data, the <code>.dvc</code> files of all commits of <code>main</code>;</li>
 <li>all commits of open pull requests, and the tips of branches that are not merged;</li>
+<li>the commits of tags, such as releases;</li>
 <li>everything uploaded in the last 3 days, such as a run that is pushed but not committed yet.</li>
 </ul>
-<p>Previews in the <a href="../dev/viewer.html">model viewer</a> are kept for the runs it keeps, for the last 30 pull requests that have one, and for the first model with keys, with which <a href="../dev/node-keys.html#find-a-node-by-an-old-node-id">older node IDs are looked up</a>. An older commit of <code>main</code> can no longer pull its outputs, but they can be reproduced from its source data. Do not use <code>dvc gc</code>: git worktrees share the cache of the main checkout, which it would also clean, and it has no grace period. See <a href="../dev/pull-requests.html">Reproducing pull requests</a> for how the full runs of pull requests and of <code>main</code> are recorded.</p>
+<p>Previews in the <a href="../dev/viewer.html">model viewer</a> are kept for the commits it keeps, for the last 30 pull requests that have one, and for the first model with keys, with which <a href="../dev/node-keys.html#find-a-node-by-an-old-node-id">older node IDs are looked up</a>. An older commit of <code>main</code> can no longer pull its outputs, but they can be reproduced from its source data. Do not use <code>dvc gc</code>: git worktrees share the cache of the main checkout, which it would also clean, and it has no grace period. See <a href="../dev/pull-requests.html">Reproducing pull requests</a> for how the full runs of pull requests and of <code>main</code> are recorded.</p>
 
 
 </section>
