@@ -229,7 +229,10 @@ supply_nodes = [
     n("duikersifonhevel.22973"), n("duikersifonhevel.24690"), n("duikersifonhevel.25599"), n("duikersifonhevel.17092"), n("duikersifonhevel.25321"), n("KOR-03827"), n("duikersifonhevel.402808"), n("duikersifonhevel.24636"), n("duikersifonhevel.26990"), n("duikersifonhevel.595189"), n("duikersifonhevel.16081"), n("duikersifonhevel.17131"), n("duikersifonhevel.24772"), n("duikersifonhevel.18971"), n("duikersifonhevel.584303"), n("duikersifonhevel.277495"),
     n("duikersifonhevel.275113"), n("duikersifonhevel.213118"), n("gemaal.11411@2"), n("stuw.43416"), n("ow:hydroobject.497881"), n("ow:hydroobject.203309"), n("ow:hydroobject.10384"), n("ow:hydroobject.211426"), n("ow:hydroobject.236366"),
     n("loc:206536,521945"), n("sluis.2281"), n("duikersifonhevel.25276"), n("Galgenrak (KIN)"), n("Westeinde_1"),
-    n("loc:227572,521656"), n("stuw.43145@2"), n("loc:231794,557486"), n("loc:236707,526926")
+    n("loc:227572,521656"), n("stuw.43145@2"), n("loc:231794,557486"), n("loc:236707,526926"),
+    # schuif KOR-03849 in Raalte, uit model_edits.gpkg: laat water van Ankersmit uit de zijtak naar Deventer (5.75 m)
+    # in het Overijssels Kanaal (4.70 m), zie #1199
+    n("KOR-03849"),
 ]
 
 drain_nodes = [

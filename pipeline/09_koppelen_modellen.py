@@ -125,6 +125,10 @@ remove_nodes = [
     K("Vechtstromen", "loc:263698,528136"),  # parallele node Purit Vschtromen
     # inlaat naast ow:hydroobject.353849, dat een ManningResistance wordt, zie `outlet_to_manning_resistance`
     K("DrentsOverijsselseDelta", "loc:195924,515307"),
+    # sifon SY00239 voert het Overijssels Kanaal bij Hancate af naar DOD door duiker DK31554, dat is de duiker met
+    # schuif duikersifonhevel.499162 van DOD, die het overneemt, zie `forced_coupling` en #1199
+    K("Vechtstromen", "SY00239"),
+    K("Vechtstromen", "bnd:12"),
 ]
 
 # Pumps with min_upstream_level below upstream basin bottom; reset to NA
@@ -162,6 +166,8 @@ forced_coupling = {
     K("Rijnland", "loc:113762,453622"): K("StichtseRijnlanden", "bergend:up:H034560___0"),
     # pomp naar benedenstroomse TRC-basin
     K("Rijnland", "loc:113762,453619"): K("StichtseRijnlanden", "up:H034560___0"),
+    # duikersifonhevel.499162 bij Hancate neemt het water van het Overijssels Kanaal onder Sluis 4, zie #1199
+    K("DrentsOverijsselseDelta", "bnd:66"): K("Vechtstromen", "up:SY00239"),
     # Gemaal Orveltersluis (GM00232) pompt uit de DOD-watergang in het Oranjekanaal
     K("Vechtstromen", "bnd:15"): K("DrentsOverijsselseDelta", "up:duikersifonhevel.24641"),
     K("Vechtstromen", "bnd:15@2"): K("DrentsOverijsselseDelta", "bnd:72"),  # LB ligt op exact dezelfde locatie

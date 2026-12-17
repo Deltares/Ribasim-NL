@@ -23,6 +23,7 @@ from ribasim_nl.control_layout import (
     MAALSTOP_LEVEL_OFFSET,
     control_condition_thresholds,
     control_logic,
+    flow_control_threshold_ranges,
     flow_rate_threshold_pair,
     level_threshold_pair,
 )
@@ -1141,6 +1142,9 @@ def add_controllers_to_flow_control_nodes(
 
     solver_threshold = model.solver.level_difference_threshold
     assert us_threshold_offset >= solver_threshold, "incompatible thresholds"
+    # the bands follow the ramps of the levels of the states, see `control_condition_thresholds`
+    assert level_threshold_range == DEFAULT_LEVEL_THRESHOLD_RANGE, "flow_control nodes need the default band"
+    assert us_threshold_offset < -us_target_level_offset_supply, "a low level downstream must lie above the supply"
 
     # validate if drain_nodes_df does not contain reversed flow directions
     validate_nodes_on_reversed_direction(flow_control_nodes_df, node_function="flow_control")
@@ -1255,7 +1259,10 @@ def add_controllers_to_flow_control_nodes(
         ]
         truth_state, logic_control_state = zip(*control_logic("doorlaat"), strict=True)
         threshold_pairs = [
-            level_threshold_pair(threshold, threshold_range=level_threshold_range) for threshold in thresholds
+            level_threshold_pair(threshold, threshold_range=threshold_range)
+            for threshold, threshold_range in zip(
+                thresholds, flow_control_threshold_ranges(float(us_threshold_offset)), strict=True
+            )
         ]
         threshold_low, threshold_high = zip(*threshold_pairs, strict=True)
         tables = [

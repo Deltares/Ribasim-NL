@@ -176,10 +176,10 @@ nmodel = generate(toml_path, output_path)
 
 substances.add("NO3")
 substances.add("NH4")
-substances.add("OON")
+substances.add("PON1")
 substances.add("PO4")
 substances.add("AAP")
-substances.add("OOP")
+substances.add("POP1")
 nmodel = parse(toml_path, graph, substances, output_folder=output_path, to_input=True) """
 
 

@@ -15,7 +15,7 @@ https://github.com/Deltares/Ribasim-NL/issues/893:
    level management of the largest area of them, also none, as that of a Basin of the main water system, which has
    no target level.
 2. The thresholds of the DiscreteControl conditions on the level of a Basin follow its target level. Thresholds with
-   the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around a level get the bounds of the target level instead.
+   the default band of `DEFAULT_LEVEL_THRESHOLD_RANGE` around the target level get its bounds instead.
 3. The Outlets and Pumps controlled by a DiscreteControl node get a winter and a summer variant of each control state,
    with the levels of that season. A condition on the season switches between them.
 4. The initial level of a Basin follows its target level at the start of the model.
@@ -283,19 +283,22 @@ def seasonal_differences(regimes: pd.DataFrame) -> pd.DataFrame:
 
 
 def seasonal_thresholds(
-    conditions: pd.DataFrame, differences: pd.DataFrame, season: pd.Series
+    conditions: pd.DataFrame, differences: pd.DataFrame, season: pd.Series, target_levels: pd.Series
 ) -> tuple[np.ndarray, np.ndarray]:
     """The thresholds over the year of conditions on the level of one Basin each, with the same transitions.
 
-    The thresholds move with the target level of their Basin. Thresholds with the default band around a level get
-    the bounds of the target level around that level instead.
+    The thresholds move with the target level of their Basin. Thresholds with the default band around the target
+    level get its bounds instead. A band around another level, such as the high level upstream and the low level
+    downstream of a flow_control node, see `ribasim_nl.control_layout.control_condition_thresholds`, keeps its width.
 
     :param conditions: the conditions, with the `basin` and the `weight` of their variable, which is 1 or -1
     :param differences: see `seasonal_differences`
     :param season: the `season_switch` of the Basins
+    :param target_levels: the fixed target level, `meta_streefpeil`, per Basin node_id
     :return: `threshold_low` and `threshold_high`, with a row per condition and a column per time of `season`
     """
     basin = differences.loc[conditions["basin"]]
+    target_level = target_levels.loc[conditions["basin"]].to_numpy(dtype=float)[:, None]
 
     def over_year(column: str) -> np.ndarray:
         winter = basin[f"{column}_winter"].to_numpy()[:, None]
@@ -307,8 +310,9 @@ def seasonal_thresholds(
     low = conditions["threshold_low"].to_numpy(dtype=float)[:, None]
     high = conditions["threshold_high"].to_numpy(dtype=float)[:, None]
     # A weight of -1 negates the level, so the bound below the level becomes the threshold above it
+    around_target = np.abs((low + high) / 2 - weight * target_level) < BAND_TOLERANCE
     center = (low + high) / 2 + weight * delta
-    default_band = np.abs(high - low - DEFAULT_LEVEL_THRESHOLD_RANGE) < BAND_TOLERANCE
+    default_band = (np.abs(high - low - DEFAULT_LEVEL_THRESHOLD_RANGE) < BAND_TOLERANCE) & around_target
     threshold_low = np.where(default_band, center - np.where(weight > 0, below, above), low + weight * delta)
     threshold_high = np.where(default_band, center + np.where(weight > 0, above, below), high + weight * delta)
     # Keep the thresholds that do not change exactly as they were
@@ -524,7 +528,7 @@ def apply_seasonal_levels(
     changing_rows = []
     for calendar_id, group in seasonal_conditions.groupby(seasonal_conditions["basin"].map(calendar)):
         season = seasons[as_int(calendar_id)]
-        threshold_low, threshold_high = seasonal_thresholds(group, differences, season)
+        threshold_low, threshold_high = seasonal_thresholds(group, differences, season, regimes["meta_streefpeil"])
         changes = (threshold_low != threshold_low[:, :1]).any(axis=1) | (threshold_high != threshold_high[:, :1]).any(
             axis=1
         )
