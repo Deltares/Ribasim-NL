@@ -1,12 +1,18 @@
 # Ribasim-Delwaq workflow
 
-This guide explains how the DELWAQ workflow turns source data into water-quality
+This guide explains how the DELWAQ workflow translates emission source data into water-quality
 results for the coupled Ribasim LHM model. It covers the data sources, the
 transformations and checks applied to them, how they enter Ribasim and DELWAQ,
 and how to run or inspect the workflow.
 
 The scripts are Python files with `# %%` cells. They use the active Ribasim-NL
-Pixi environment and can also be opened as notebooks in VS Code.
+Pixi environment and can be opened as interactive notebooks in VS Code.
+
+For an introduction to using DELWAQ with Ribasim, see the
+[Ribasim DELWAQ guide and tutorial](https://ribasim.org/guide/delwaq).
+
+The results of the workflow can be viewed interactively in the [Ribasim-NL model viewer](https://ribasim.nl/viewer.html).
+In the bottom menu, under Basins, select `concentration` and under Substance select one of the modelled nutrient species.
 
 ## Workflow at a glance
 
