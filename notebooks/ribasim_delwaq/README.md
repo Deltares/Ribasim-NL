@@ -1,12 +1,18 @@
 # Ribasim-Delwaq workflow
 
-This guide explains how the DELWAQ workflow turns source data into water-quality
+This guide explains how the DELWAQ workflow translates emission source data into water-quality
 results for the coupled Ribasim LHM model. It covers the data sources, the
 transformations and checks applied to them, how they enter Ribasim and DELWAQ,
 and how to run or inspect the workflow.
 
 The scripts are Python files with `# %%` cells. They use the active Ribasim-NL
-Pixi environment and can also be opened as notebooks in VS Code.
+Pixi environment and can be opened as interactive notebooks in VS Code.
+
+For an introduction to using DELWAQ with Ribasim, see the
+[Ribasim DELWAQ guide and tutorial](https://ribasim.org/guide/delwaq).
+
+The results of the workflow can be viewed interactively in the [Ribasim-NL model viewer](https://ribasim.nl/viewer.html).
+In the bottom menu, under Basins, select `concentration` and under Substance select one of the modelled nutrient species.
 
 ## Workflow at a glance
 
@@ -18,12 +24,7 @@ The operational processing order is described in
 
 ## Source data and Ribasim coupling
 
-The delivered data are stored below `data/Basisgegevens/Delwaq/<source>/aangeleverd`.
-Only files read by the pipeline are tracked in DVC. Each source is converted and
-checked separately before compatible sources are combined.
-
-For general guidance on obtaining Ribasim data, see
-[Get data](https://ribasim.nl/dev/#get-data).
+The LWKM uses workflow uses four main data sources to obtain nutrient emissions, which are described in the table below. The sources differ in their spatial and temporal resolution and in how they are coupled to the Ribasim network. Z-info and IM provide concentrations (mg/L), which are assigned to FlowBoundary nodes where the corresponding water discharges are defined. ANIMO and ER provide nutrient mass loads (g/s), which are assigned directly to Basin nodes.
 
 | Source | Description | Unit | Ribasim coupling |
 |:-------|:------------|:-----|:-----------------|
@@ -32,132 +33,166 @@ For general guidance on obtaining Ribasim data, see
 | ANIMO | Agriculture diffuse emissions | g/s | Basin (mass load) |
 | Emission Registry (ER) | Other diffuse emissions | g/s | Basin (mass load) |
 
+The delivered data are stored below `data/Basisgegevens/Delwaq/<source>/aangeleverd`.
+Only files read by the pipeline are tracked in DVC. Each source is converted and
+checked separately before compatible sources are combined.
+For general guidance on obtaining Ribasim data, see
+[Get data](https://ribasim.nl/dev/#get-data).
+
 ### Z-info (WWTP effluent)
 
-#### Description
-
-WWTP effluent concentrations.
+Wastewater treatment plants (WWTPs) treat wastewater before discharging the effluent into surface waters. Although treatment removes a substantial fraction of the incoming nutrients, the effluent still contains nitrogen and phosphorus and therefore represents a direct nutrient input to the surface-water system.
+The hydrological contribution of WWTPs is represented in the LHM/Ribasim model. The DELWAQ workflow adds the corresponding nutrient concentrations to these water flows, allowing nutrient loads to be calculated from the discharge and concentration.
 
 #### Source data
 
-The coupling script reads
-`Zinfo/aangeleverd/zinfo_20160101_20231231_waterkwaliteit.csv`. The export's
-provenance is not documented and remains to be established.
+WWTP effluent quality data are obtained from the Z-info database, which contains measurements from wastewater treatment plants operated by Dutch water authorities. Of the 21 water authorities in the Netherlands, 19 provide data through Z-info. Data from Wetterskip Fryslân and Hunze en Aa's are not available through this database.
+Z-info data can be retrieved using a Python script developed by Hydrologic. The available dataset covers 2016–2023 and contains measured effluent concentrations and discharge rates. The current conversion script reads:
 
-#### Approach
+`Zinfo/aangeleverd/zinfo_20160101_20231231_waterkwaliteit.csv`
 
-The converter matches measurements to the configured model's flow-boundary
-nodes using their WWTP identifiers. The shared Z-info and IM conversion is
-described below.
+#### Coupling approach
+
+The converter uses WWTP identifiers in the Ribasim model to match Z-info measurements to the corresponding FlowBoundary nodes. The measured nutrient concentrations are subsequently converted into DELWAQ input parameters and assigned to these boundaries.
+
+Not all WWTPs in the source dataset are included in the model. During the development of the hydrological schematisation, WWTPs were excluded when they:
+
+- Were not operational during the selected simulation period.
+- Discharged directly into the North Sea or Wadden Sea.
+- Represented sludge-processing facilities rather than relevant wastewater discharges.
+- Could not be connected to a suitable basin in the model schematisation.
+
+For several WWTPs, discharge locations were manually adjusted to connect them to the appropriate watercourse. Other locations require further improvements to the hydrological schematisation before they can be included.
 
 ### IM (cross-border inflow)
 
-#### Description
-
-Measured concentrations in cross-border inflows.
+Cross-border rivers transport nutrients into the Dutch surface-water system. These rivers form part of the hydrological model boundaries, where incoming water discharges are prescribed. To represent the associated nutrient inputs in DELWAQ, measured nitrogen and phosphorus concentrations are assigned to the corresponding FlowBoundary nodes.
+Cross-border inflows are an important source of nutrients in the national water-quality model, particularly through major rivers such as the Rhine and Meuse.
 
 #### Source data
 
-The converter reads `IM/aangeleverd/combined_IM_Metingen_2016_2022.xlsx` and
-uses `IM/aangeleverd/IM_ribasim_mapping_v1.geojson` to map locations. The source
-data and mapping provenance are not documented and remain to be established.
+Water-quality measurements are obtained from the [Waterkwaliteitsportaal](https://www.waterkwaliteitsportaal.nl/meetgegevens-oppervlaktewaterkwaliteit?origin=%2Foppervlaktewaterkwaliteit), which provides monitoring data collected by Dutch water authorities and Rijkswaterstaat.
+The measurements follow the IM Metingen information model of the Aquo standard. The dataset contains observations from more than 10,000 monitoring locations throughout the Netherlands.
+For the LWKM, measurements covering 2016–2022 were obtained from the Waterkwaliteitsportaal. The current converter reads the combined dataset:
 
-#### Approach
+`IM/aangeleverd/combined_IM_Metingen_2016_2022.xlsx`
 
-Measurement locations marked as boundary points are matched to Ribasim
-flow-boundary nodes through the mapping file. The shared Z-info and IM
-conversion is described below.
+#### Coupling approach
+
+Each monitoring location has a unique measurement location identifier (Meetobject Code), which is used to identify and link observations to FlowBoundary nodes of the Ribasim model. Only monitoring locations relevant to cross-border inflows are used to define boundary concentrations. These locations are identified spatially and manually linked to the XY location of corresponding FlowBoundary nodes. The current conversion uses the mapping file:
+
+`IM/aangeleverd/IM_ribasim_mapping_v1.geojson`
+
+Using the geographical location rather than specific node identifiers ensures that the couping of relevant monitoring locations does not rely on the node identifiers used in a particular model schematisation. As a result, the coupling can be updated when the hydrological schematisation changes or when additional cross-border watercourses are included.
+
+Monitoring locations that are not used as model boundaries may also be used for the validation of modelled nutrient concentrations.
 
 ### ANIMO (agriculture)
 
-#### Description
-
-Diffuse agricultural emissions.
+ANIMO provides nutrient emissions from agricultural and natural areas resulting from the transport of nitrogen and phosphorus through surface runoff and subsurface drainage. These diffuse emissions depend on land use, soil properties, hydrological conditions, and nutrient availability. Unlike WWTP effluent and cross-border inflows, ANIMO emissions are not associated with individual incoming water flows in the Ribasim network. Instead, the calculated nutrient loads are assigned directly to model basins as mass loads.
 
 #### Source data
 
-The delivered ANIMO files are under
-`data/Basisgegevens/Delwaq/ANIMO/aangeleverd`. Their provenance is not
-documented and remains to be established.
+The ANIMO model provides nitrogen and phosphorus emissions from agricultural and natural areas. The calculations are based on hydrological response units (HRUs), which represent combinations of land use, soil characteristics, and hydrological conditions. The delivered ANIMO data are stored under:
 
-The conversion also uses LHM 4.3.3 drainage fluxes in
-`data/Basisgegevens/Delwaq/ANIMO/interim/LHM_fluxen/LHM_433`. These are
-produced by `Process_LHM_hydrology.py` outside the DVC pipeline and are a DVC
-input.
+`ANIMO/aangeleverd`
 
-#### Approach
+The conversion also uses LHM 4.3.3 drainage fluxes stored in:
 
-The coupling uses LHM hydrology, land-use, and other spatial data to calculate
-loads for model basins. `get_basin_polygons.py` creates the basin shapefile
-read by [`ANIMO_coupling_delwaq.py`](./ANIMO_to_delwaq/ANIMO_coupling_delwaq.py).
-The conversion results are written under the ANIMO `output` directory in g/s.
+`data/Basisgegevens/Delwaq/ANIMO/interim/LHM_fluxen/LHM_433`
+
+These fluxes are generated by Process_LHM_hydrology.py outside the DVC pipeline and are included as a DVC input. Additional spatial information, including land use and basin geometries, is used to translate the ANIMO results into nutrient loads for the Ribasim schematisation.
+
+#### Coupling approach
+
+The ANIMO results are aggregated into representative nutrient concentrations for combinations of discharge class and land-use type. These concentrations are combined with the corresponding LHM drainage fluxes to calculate nutrient loads. The loads are subsequently aggregated to the spatial units of the surface-water model, resulting in nitrogen and phosphorus loads (g/s) for Ribasim Basin nodes.
+
+In the current workflow, get_basin_polygons.py extracts the basin shapefile required by ANIMO_coupling_delwaq.py from the Ribasim schematisation.
 
 ### Emission Registry (other emissions)
 
-#### Description
+The Emission Registry (Emissieregistratie, ER) provides information on emissions of pollutants from various activities and sectors in the Netherlands, including industry, energy production, agriculture, transport, and urban activities. For the LWKM, the Emission Registry is used to represent nitrogen and phosphorus emissions that are not already included through the other three data sources. The selected emission categories include:
 
-Diffuse emissions from other origins.
+- Atmospheric deposition directly onto surface water.
+- Greenhouse horticulture.
+- Runoff from paved surfaces.
+- Stormwater sewer discharges.
+- Direct fertliser deposition into ditches.
+- Other emissions, including industry, traffic, and shipping.
+
+Emissions already represented through ANIMO, Z-info, or IM are excluded to prevent double counting.
 
 #### Source data
 
-The export is obtained from emissieregistratie.nl. The documented example is
-`ER_DataExport-2026-09-16-103931.xlsx`; it spatially distributes emissions over
-GAF-90 polygons. This is an approximation that could eventually be replaced
-by distribution over LHM basins.
+Emission data are obtained from [Emissieregistratie](https://www.emissieregistratie.nl). The database contains annual emission loads for a wide range of pollutants and emission activities. For the DELWAQ workflow, the relevant nitrogen and phosphorus emissions to surface water are selected. The documented export used by the current workflow is:
 
-Since 2019, the export gives annual average loads; before 2019 it gives values
-at five-year intervals (2015, 2010, 2005, and so on back to 1990). An annual
-average is not a realistic assumption for every emission source.
+`Emissieregistratie/aangeleverd/ER_DataExport-2026-09-16-103931.xlsx`
 
-Supplementary files used by the conversion include:
+Since 2019, the export provides annual emission loads. For earlier periods, data are available at five-year intervals, including 2015, 2010, and 2005. Missing annual values therefore require additional processing.
 
-- `Emissies_per_jaar_buiten_ER.csv` was used in an earlier LWKM to fill in
-  missing years, using known-year distributions. Its exact origin could not be
-  established. This was done for some emission subcategories; other
-  subcategories were linearly interpolated per location.
-- `OverigeEmissies_bedrijven_2024_01_24.csv` came from a separate request to ER
-  for emissions from industry.
+Two supplementary datasets are used:
 
-The reported origin of the GAF polygon data is
-`P:/11210327-lwkm2/01_data/Emissieregistratie/gaf_90.shp`.
+- `Emissies_per_jaar_buiten_ER.csv`, containing annual emission estimates used in an earlier LWKM implementation to supplement years without reported data - Obtained through internal inquiry, exact origins unclear.
+- `OverigeEmissies_bedrijven_2024_01_24.csv`, containing additional industrial emission data - Obtained through a separate request to the Emission Registry.
 
-#### Approach
 
-The conversion is adapted from an earlier LWKM script and is implemented in
-[`ER_coupling_delwaq.py`](./ER_to_delwaq/ER_coupling_delwaq.py). It spatially
-couples GAF polygons to basin geometries in the configured model's
-`input/database.gpkg`; it does not use the shapefile generated by
-`get_basin_polygons.py`. The GAF overlap calculation is in
-[`ER_GAF_fractions_func.py`](./ER_to_delwaq/ER_GAF_fractions_func.py).
+#### Coupling approach
 
-The `frac_bergend` setting controls the share assigned to a basin's storage
-node; the remainder goes to its through-flow node. The conversion writes basin
-loads in g/s. Plot generation is disabled with `make_plots = False`. The
-earlier LWKM conversion script was located under
-`p:/krw-verkenner/01_landsdekkende_schematisatie/LKM25 schematisatie/OverigeEmissies/KRW_Tussenevaluatie_2024/Convert_ER_Emissions_To_KRW_input_tusseneval.py`.
+The reported annual emission loads are converted into daily mass loads that are constant throughout the year. Where annual data are missing, the supplementary datasets and/or interpolation procedures are used to estimate the intermediate years. The resulting temporal distribution is an approximation, since not all emission categories can realistically be assumed to have constant emissions throughout the year. All emissions are provided at the aggregation level of GAF90 polygons:
 
-### Shared concentration processing for Z-info and IM
+`Emissieregistratie/aangeleverd/gaf_90.shp`
 
-The Z-info and IM conversion is in
-[`write_boundwq_files.py`](./IM_Zinfo_to_delwaq/write_boundwq_files.py). It
-converts measured water-quality values to DELWAQ parameters and writes
-boundary-concentration Parquet files under each source's `output` directory.
-The source data can optionally be interpolated or extrapolated; the current
-`interpolate_data` setting is `False`.
+The GAF90 polygons are spatially intersected with the basin geometries of the configured Ribasim model. The overlap calculation is implemented in ER_GAF_fractions_func.py. Emission loads are distributed over the intersecting basins according to their proportional area overlap. This assumes that emissions are distributed uniformly within each GAF90 area, which introduces uncertainty for spatially concentrated emission sources. This results in nitrogen and phosphorus loads (g/s) for Ribasim Basin nodes.
 
-The included Z-info and IM parameters are currently `NKj`, `NO3`, `NOx`,
-`sNO3NO2`, `Ntot`, `PO4`, and `Ptot`.
+The frac_bergend setting determines the proportion of the emissions assigned to the storage node of a basin. The remaining fraction is assigned to its through-flow node, which occupies the same space. Currently, frac_bergend is set to 0.5.
 
-The original workflow notes flagged as unresolved how sources with different
-temporal resolutions should be combined at the same Ribasim nodes. The current
-preparation aligns Z-info and IM measurements to a daily grid before combining
-them; this describes the implementation, not a confirmed modeling decision.
 
 ### Fraction conversions
 
-> Placeholder: summarize the fraction conversions applied across all data
-> sources here, including the source, input and derived substances, fractions,
-> and relevant assumptions.
+The four water-quality data sources do not all provide the parameters DELWAQ
+needs directly. For each input parameter, the workflow uses the highest-priority
+available measurement or estimate below (#1 is preferred). Estimates based on
+fractions of total nitrogen or phosphorus are the least precise; these fractions
+are based on expert knowledge.
+
+| Priority | Nitrate (NO3) | Ammonium (NH4) | Organic nitrogen (OON) | Orthophosphate (PO4) | Adsorbed phosphate (AAP) | Organic phosphorus (OOP) |
+|:---------|:--------------|:---------------|:-----------------------|:---------------------|:-------------------------|:-------------------------|
+| 1 | NO3 | NH4 | NKj - NH4 | PO4 | 0.75 * (Ptot - PO4) | 0.25 * (Ptot - PO4) |
+| 2 | sNO3NO2 | 0.8 * NKj | 0.2 * NKj | 0.5 * Ptot | 0.4 * Ptot | 0.1 * Ptot |
+| 3 | NOx | 0.1 * Ntot | 0.1 * Ntot | — | — | — |
+| 4 | 0.8 * Ntot | — | — | — | — | — |
+
+The source datasets provide these species:
+
+- **Z-info/IM:** `NKj`, `NO3`, `NOx`, `sNO3NO2`, `Ntot`, `PO4`, and `Ptot`.
+- **ANIMO:** `NO3`, `NH4`, `Norg`, `PO4`, and `Porg` (OOP); no adsorbed
+  phosphate emissions are provided.
+- **ER:** `Ntot` and `Ptot`.
+
+### DELWAQ process definition
+
+Notebook [`03_generate_delwaq.py`](./03_generate_delwaq.py) can prepare DELWAQ
+with process definitions in addition to the standard fraction calculations.
+Set `wq_processes = true` in the `[parameters]` section of `config.toml` to
+enable this option. The notebook copies the process input files from
+`data/Basisgegevens/Delwaq/ProcessInput` into the generated DELWAQ `include`
+directory and adds the average water depth per DELWAQ segment to
+`B7_parameters.inc`. It calculates depth from Ribasim's basin water levels and
+the minimum profile levels, then averages it over time. With the current
+`wq_processes = false` setting, these process inputs are not included.
+
+The process definition includes:
+
+- Nitrification and denitrification of nitrogen.
+- Phosphate adsorption to suspended solids.
+- Settling and resuspension of organically bound nitrogen and phosphorus.
+- Mineralization of organic matter in the water and sediment.
+
+Processes for light availability, algal nutrient uptake, and oxygen have also
+been added to support evaluation of a possible primary-production (algal growth)
+extension. They can help assess whether internal fluxes and simulated algae and
+oxygen concentrations remain within realistic ranges. Further detail on the
+substances and process parameterization can be added later.
 
 ## Preparing, checking, and combining source data
 
@@ -176,9 +211,7 @@ source outputs and performs the shared preparation:
   verification.
 - It writes prepared Parquet data for the model-building step.
 
-Boundary verification plots show boundary-node loads with the Ribasim network
-links in the background. Basin verification plots use basin areas to calculate
-loads in `kg/ha/year`.
+Input verification plots show the temporal and spatial variation in the input data after coupling (i.e. what is passed to DELWAQ as emissions). Currently these plots are only available by running the notebooks.
 
 ## From prepared data to DELWAQ results
 
@@ -204,12 +237,10 @@ Nutrients available only from DELWAQ are added to the core results in
 `results/concentration.nc`; the core tracers remain the tracers from Ribasim.
 The related library functions are `ribasim_nl.delwaq.generate_delwaq`,
 `ribasim_nl.delwaq.run_and_parse_delwaq`, and
-`ribasim_nl.delwaq.add_delwaq_substances`. The
-`ribasim_nl.delwaq.compute_delwaq` function performs generation and execution
-together.
+`ribasim_nl.delwaq.add_delwaq_substances`.
 
 The DELWAQ simulation period is set in the generated input. The workflow's
-`05_visualise_delwaq_results.py` is not part of the DVC stage; it is a template
+`05_visualise_delwaq_results.py` is currently not part of the DVC stage; it is a template
 for post-processing an existing DELWAQ run.
 
 ## Configuration and prerequisites
