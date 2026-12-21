@@ -136,7 +136,7 @@ def _get_segment_index(dataset: xr.Dataset, model: Model, node_id: int, segment_
     distance_squared = (dataset["ribasim_node_x"] - node.geometry.x) ** 2 + (
         dataset["ribasim_node_y"] - node.geometry.y
     ) ** 2
-    segment_index = int(distance_squared.argmin().item())
+    segment_index = int(np.argmin(distance_squared.data).item())
     distance = float(distance_squared.isel(ribasim_nNodes=segment_index).item() ** 0.5)
     if distance > 1e-3:
         return None

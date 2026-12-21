@@ -7,6 +7,7 @@ import urllib.request
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import plot_correction_factor_histograms
 import validation_scatterplots
@@ -16,10 +17,21 @@ from quality_filter import filter_observations_by_quality
 from ribasim import Model
 from validation_factors import calculate_summer_validation_factor, calculate_validation_factor
 
-MODEL_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/lwkm_runs/lhm_coupled_full")
-DELWAQ_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/lwkm_runs/delwaq_all_sources_incl_proc")
-HTML_VIEWER_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/html_viewers")
-VALIDATION_PATH = Path(r"p:/11212767-lwkm2/RibasimNL/Validatie/Waterkwaliteit")
+# ============================================================
+# STEP 1: Configure model paths, parameters and processing options
+# ============================================================
+
+ROOT_PATH = Path(r"../lwkm2")
+# ROOT_PATH = Path(r"p:/11212767-lwkm2")
+MODEL_PATH = ROOT_PATH / Path(r"Koppeling_ANIMO_Delwaq/lwkm_runs_v2/lhm_coupled")
+DELWAQ_PATH = ROOT_PATH / Path(r"Koppeling_ANIMO_Delwaq/lwkm_runs_v2/lhm_coupled/delwaq_all_sources")
+HTML_VIEWER_PATH = ROOT_PATH / Path(r"Koppeling_ANIMO_Delwaq/html_viewers_vTEST")
+VALIDATION_PATH = ROOT_PATH / Path(r"RibasimNL/Validatie/Waterkwaliteit")
+
+# MODEL_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/lwkm_runs_v2/lhm_coupled")
+# DELWAQ_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/lwkm_runs_v2/delwaq_all_sources")
+# HTML_VIEWER_PATH = Path(r"p:/11212767-lwkm2/Koppeling_ANIMO_Delwaq/html_viewers_v2")
+# VALIDATION_PATH = Path(r"p:/11212767-lwkm2/RibasimNL/Validatie/Waterkwaliteit")
 PARAMETER_COMPONENTS = {
     # "Ntot": ["NO3", "NH4", "OON"],
     # "Ptot": ["PO4", "AAP", "OOP"],
@@ -46,17 +58,24 @@ def create_waterquality_html_viewer(
     """
     if location_limit is not None and location_limit < 1:
         raise ValueError("location_limit must be at least 1 or None.")
+    delwaq_geom_path = delwaq_path / "ribasim.nc"
     delwaq_map_path = delwaq_path / "delwaq_map.nc"
     toml_path = model_path / "lhm_coupled.toml"
     model_gpkg_path = model_path / "input" / "database.gpkg"
-    mapping_path = validation_path / "output_validate/basins_doorgaand_joined_monlocs.shp"
-    # mapping_path = validation_path / "basins_selected_joined_monlocs.shp"
-    parent_mapping_path = validation_path / "krw_wl_basin_fractions_normalized.csv"
+    # mapping_path = validation_path / "output_validate/basins_doorgaand_joined_monlocs.shp" # old version
+    mapping_path = validation_path / "basins_selected_joined_monlocs.shp"  # written by validate_map_obs2model.py
+    parent_mapping_path = (
+        validation_path / "krw_wl_basin_fractions_normalized.csv"
+    )  # written by KRW_WL_fractions_func.py
     observations_path = validation_path / "KRWMeetwaarden_1990_2025_20260615_1432.parquet"
     quality_labels_path = validation_path / "KRWMeetwaarden_met_kwaliteitslabel_per_locatie.csv"
     locations_path = validation_path / "WKP_KRW-monitoringlocaties-oppervlaktewater_Nederland_2025_20250915090837.csv"
 
+    # ============================================================
+    # STEP 2: Check that all required input files exist
+    # ============================================================
     for path, description in [
+        (delwaq_geom_path, "DELWAQ geometry file"),
         (delwaq_map_path, "DELWAQ map output"),
         (toml_path, "Ribasim model"),
         (model_gpkg_path, "Ribasim model GeoPackage"),
@@ -69,6 +88,9 @@ def create_waterquality_html_viewer(
         if not path.is_file():
             raise FileNotFoundError(f"{description} not found: {path}")
 
+    # ============================================================
+    # STEP 3: Create output directories for HTML, figures and resources
+    # ============================================================
     output_folder = HTML_VIEWER_PATH / delwaq_path.name
     figures_folder = output_folder / "figures"
     parameter_figure_folders = {parameter: figures_folder / parameter for parameter in PARAMETER_COMPONENTS}
@@ -83,6 +105,10 @@ def create_waterquality_html_viewer(
     validation_scatterplot_folder.mkdir(exist_ok=True)
     resources_folder.mkdir(exist_ok=True)
 
+    # ============================================================
+    # STEP 4: Read Ribasim basin geometries and export basin GeoJSON
+    # ============================================================
+
     basin_layers = gpd.list_layers(model_gpkg_path)["name"].tolist()
     basin_layer = next((name for name in basin_layers if "basin" in name.lower() and "area" in name.lower()), None)
     if basin_layer is None:
@@ -94,6 +120,9 @@ def create_waterquality_html_viewer(
     basin_geojson = json.loads(basins[basin_columns].to_json(show_bbox=False))
     (output_folder / "basins.js").write_text(f"const basins = {json.dumps(basin_geojson)};", encoding="utf-8")
 
+    # ============================================================
+    # STEP 5: Extract RWZI and foreign inflow nodes for map display
+    # ============================================================
     model_nodes = gpd.read_file(model_gpkg_path, layer="Node").to_crs(epsg=4326)
     required_node_columns = {"meta_categorie", "name"}
     missing_node_columns = required_node_columns.difference(model_nodes.columns)
@@ -110,6 +139,9 @@ def create_waterquality_html_viewer(
         filename = "rwzi_nodes.js" if category == "RWZI" else "foreign_inflow_nodes.js"
         (output_folder / filename).write_text(f"const {variable_name} = {json.dumps(node_geojson)};", encoding="utf-8")
 
+    # ============================================================
+    # STEP 6: Download Leaflet JavaScript and CSS resources
+    # ============================================================
     leaflet_version = "1.9.4"
     leaflet_js_url = f"https://unpkg.com/leaflet@{leaflet_version}/dist/leaflet.js"
     leaflet_css_url = f"https://unpkg.com/leaflet@{leaflet_version}/dist/leaflet.css"
@@ -120,12 +152,19 @@ def create_waterquality_html_viewer(
             with contextlib.suppress(Exception):
                 urllib.request.urlretrieve(url, path)  # noqa: S310
 
+    # ============================================================
+    # STEP 7: Load DELWAQ results, Ribasim model and monitoring data
+    # ============================================================
     dataset = xr.open_dataset(delwaq_map_path)
     model = Model.read(toml_path)
     mapping = gpd.read_file(mapping_path).dropna(subset=["loc_Code", "node_id"])
     if mapping.crs is None:
         mapping = mapping.set_crs(epsg=28992)
     observations = pd.read_parquet(observations_path)
+
+    # ============================================================
+    # STEP 8: Filter monitoring observations by quality class
+    # ============================================================
     observations = filter_observations_by_quality(
         observations,
         quality_labels_path,
@@ -159,6 +198,9 @@ def create_waterquality_html_viewer(
         }
     )
 
+    # ============================================================
+    # STEP 9: Check availability of Ntot and Ptot model components
+    # ============================================================
     available_substances = {
         name.removeprefix("ribasim_")
         for name, data_array in dataset.data_vars.items()
@@ -169,6 +211,28 @@ def create_waterquality_html_viewer(
         if missing:
             raise ValueError(f"DELWAQ output is missing components for {parameter}: {sorted(missing)}")
 
+    # ============================================================
+    # STEP 10: Calculate concentrations for all parent KRW waterbodies
+    # ============================================================
+    # ribasim_nNodes identifies DELWAQ segments (starting at index 0);
+    # ribasim_node_id contains the actual Ribasim node IDs matching basin_id in the parent mapping.
+    ribasim_nc = xr.open_dataset(delwaq_geom_path)
+    ribasim_node_ids = ribasim_nc["ribasim_node_id"]
+    volume_modelled = dataset["ribasim_volume"]
+    for parameter, components in PARAMETER_COMPONENTS.items():
+        modelled_all_nodes = sum(dataset[f"ribasim_{component}"] for component in components)
+        parent_concentrations = _calculate_concentration_parent_location(
+            modelled=modelled_all_nodes,
+            parent_mapping_path=parent_mapping_path,
+            volume=volume_modelled,
+            ribasim_node_ids=ribasim_node_ids,
+        )
+        parent_concentrations.to_csv(output_folder / f"{parameter.lower()}_modelled_parent.csv", index=False)
+        print(f"{parameter}: {parent_concentrations['parent'].nunique()} parent waterbodies")
+
+    # ============================================================
+    # STEP 11: Prepare mapped monitoring locations and metadata
+    # ============================================================
     locations = (
         mapping[["loc_Code", "node_id", "geometry"]]
         .drop_duplicates(subset=["loc_Code", "node_id"])
@@ -179,12 +243,19 @@ def create_waterquality_html_viewer(
     if location_limit is not None:
         locations = locations.head(location_limit)
     print(f"Processing {len(locations)} mapped monitoring locations.")
+
+    # ============================================================
+    # STEP 12: Restrict monitoring observations to simulation period
+    # ============================================================
     observations = observations.copy()
     observations["datum"] = pd.to_datetime(observations["datum"], format="%d-%m-%Y", errors="coerce")
     model_start = pd.Timestamp(dataset["nTimesDlwq"].min().item())
     model_end = pd.Timestamp(dataset["nTimesDlwq"].max().item())
     observations = observations.loc[observations["datum"].between(model_start, model_end)].copy()
 
+    # ============================================================
+    # STEP 13: Match monitoring locations to Ribasim and DELWAQ nodes
+    # ============================================================
     features: list[dict] = []
     segment_cache: dict[int, int] = {}
     for location in locations.itertuples(index=False):
@@ -197,12 +268,12 @@ def create_waterquality_html_viewer(
             distance_squared = (dataset["ribasim_node_x"] - node.geometry.x) ** 2 + (
                 dataset["ribasim_node_y"] - node.geometry.y
             ) ** 2
-            segment_index = int(distance_squared.argmin().item())
+            segment_index = int(np.argmin(distance_squared.data).item())
             distance = float(distance_squared.isel(ribasim_nNodes=segment_index).item() ** 0.5)
             if distance > 1e-3:
                 continue
             segment_cache[node_id] = segment_index
-
+        # distance_squared.argmin() changed to np.argmin(distance_squared.data)
         location_observations = observations.loc[
             observations["KRW_monitoringslocatie"] == location.loc_Code
         ].sort_values("datum")
@@ -210,19 +281,25 @@ def create_waterquality_html_viewer(
             continue
 
         segment_index = segment_cache[node_id]
+
+        # ============================================================
+        # STEP 14: Calculate Ntot and Ptot concentrations for this location
+        # ============================================================
         modelled_concentrations = {
             parameter: sum(
                 dataset[f"ribasim_{component}"].isel(ribasim_nNodes=segment_index) for component in components
             ).load()
             for parameter, components in PARAMETER_COMPONENTS.items()
         }
+
+        # ============================================================
+        # STEP 15: Calculate seasonal bias and validation statistics
+        # ============================================================
         ntot_modelled = modelled_concentrations["Ntot"]
         ntot_observed = location_observations.loc[location_observations["parameter"] == "Ntot"].set_index("datum")[
             "meetwaarde"
         ]
         ntot_seasonal_bias_percent = _mean_seasonal_relative_bias(ntot_modelled.to_series(), ntot_observed)
-        # TODO: test below function (error: AttributeError: 'DataArray' object has no attribute 'columns')
-        # ntot_modelled_parent = _calculate_concentration_parent_location(ntot_modelled, parent_mapping_path)
 
         validation_factors = {
             parameter: calculate_validation_factor(
@@ -252,6 +329,10 @@ def create_waterquality_html_viewer(
             else None
             for parameter in PARAMETER_COMPONENTS
         }
+
+        # ============================================================
+        # STEP 16: Generate or reuse model-observation comparison plots
+        # ============================================================
         figure_paths = {}
         for parameter, components in PARAMETER_COMPONENTS.items():
             if not (location_observations["parameter"] == parameter).any():
@@ -275,6 +356,9 @@ def create_waterquality_html_viewer(
                 )
             figure_paths[parameter] = f"figures/{parameter}/{figure_path.name}"
 
+        # ============================================================
+        # STEP 17: Store monitoring-location information for Leaflet map
+        # ============================================================
         features.append(
             {
                 "type": "Feature",
@@ -301,6 +385,9 @@ def create_waterquality_html_viewer(
             "No locations have a valid node mapping, DELWAQ segment, and Ntot/Ptot monitoring data in the run period."
         )
 
+    # ============================================================
+    # STEP 18: Generate validation-factor histograms and scatterplots
+    # ============================================================
     histogram_module = importlib.reload(plot_correction_factor_histograms)
     validation_factor_paths = histogram_module.create_correction_factor_histograms(
         model_path=model_path,
@@ -344,13 +431,25 @@ def create_waterquality_html_viewer(
         path.stem.removeprefix("validation_scatterplots_"): path.relative_to(output_folder).as_posix()
         for path in validation_scatterplot_paths
     }
+
+    # ============================================================
+    # STEP 19: Summarize validation performance and acceptance criteria
+    # ============================================================
     validation_summary = _validation_summary(features, quality_class_counts)
 
+    # ============================================================
+    # STEP 20: Export monitoring-location features to JavaScript
+    # ============================================================
     features_path = output_folder / "locations.js"
     feature_collection = {"type": "FeatureCollection", "features": features}
     features_path.write_text(
         f"const locations = {json.dumps(feature_collection, ensure_ascii=False)};", encoding="utf-8"
     )
+
+    # ============================================================
+    # STEP 21: Generate interactive HTML water-quality validation viewer
+    # ============================================================
+
     _write_html(
         output_folder,
         leaflet_js_path.exists(),
@@ -368,6 +467,9 @@ def create_waterquality_html_viewer(
     return output_folder / "index.html"
 
 
+# ============================================================
+# HELPER FUNCTION A: Calculate mean seasonal relative bias
+# ============================================================
 def _mean_seasonal_relative_bias(modelled: pd.Series, observed: pd.Series) -> float | None:
     """Return average absolute seasonal error as a percentage of monitored Ntot."""
     paired_seasonal_means = pd.concat(
@@ -376,6 +478,7 @@ def _mean_seasonal_relative_bias(modelled: pd.Series, observed: pd.Series) -> fl
             "observed": seasonal_means(observed),
         },
         axis="columns",
+        sort=True,
     ).dropna()
     paired_seasonal_means = paired_seasonal_means.loc[paired_seasonal_means["observed"] != 0]
     if paired_seasonal_means.empty:
@@ -388,6 +491,9 @@ def _mean_seasonal_relative_bias(modelled: pd.Series, observed: pd.Series) -> fl
     return float(relative_error.mean())
 
 
+# ============================================================
+# HELPER FUNCTION B: Summarize validation acceptance criteria
+# ============================================================
 def _validation_summary(
     features: list[dict], quality_class_counts: dict[str, dict[str, int | str]]
 ) -> dict[str, dict[str, dict[str, int | str]]]:
@@ -410,37 +516,132 @@ def _validation_summary(
     return summary
 
 
-def _calculate_concentration_parent_location(modelled: pd.DataFrame, parent_mapping_path: Path) -> None:
-    """Return volume and area weigthed average concentrations for parent locations KRW-waterbodies from children (RIBASIM basins)."""
-    children = modelled.copy()
-    print(children.columns)
-    children = children.rename(
-        columns={"node_id": "child", "time": "time", "concentration": "concentration", "storage": "volume"}
+# ============================================================
+# HELPER FUNCTION C: Aggregate basin concentrations (children) to WFD-waterbodies (parents)
+# ============================================================
+def _calculate_concentration_parent_location(
+    modelled: pd.DataFrame | xr.DataArray,
+    parent_mapping_path: Path,
+    volume: xr.DataArray | None = None,
+    ribasim_node_ids: xr.DataArray | None = None,
+) -> pd.DataFrame:
+    """
+    Calculate volume- and fraction-weighted average concentrations.
+
+    For parent KRW waterbodies from child RIBASIM basins.
+
+    The one-dimensional ribasim_nNodes variable contains identifiers (i.e. child basins).
+    The one-dimensional node_id variable contains the actual DELWAQ segment id nrs (i.e. ribasim_nNode + 1), but is not used here.
+    The one-dimensional ribasim_node_id variable maps segments to Ribasim node ID (i.e. basin IDs).
+    """
+    # 1. Convert concentrations to a DataFrame indexed by segment and time.
+    if isinstance(modelled, xr.DataArray):
+        children = (
+            modelled.rename({"ribasim_nNodes": "segment", "nTimesDlwq": "time"})
+            .to_dataframe(name="concentration")
+            .reset_index()
+        )
+
+    else:
+        children = modelled.copy()
+        if "ribasim_nNodes" in children.columns:
+            children = children.rename(columns={"ribasim_nNodes": "segment"})
+        if "nTimesDlwq" in children.columns:
+            children = children.rename(columns={"nTimesDlwq": "time"})
+
+    # 2. Join volumes on segment and timestep, before mapping to node IDs.
+    if volume is not None:
+        volume_df = (
+            volume.reset_coords(drop=True)
+            .rename({"ribasim_nNodes": "segment", "nTimesDlwq": "time"})
+            .to_dataframe(name="volume")
+            .reset_index()
+        )
+
+        children = children.merge(
+            volume_df[["segment", "time", "volume"]],
+            on=["segment", "time"],
+            how="left",
+            validate="many_to_one",
+        )
+
+    # 3. Map DELWAQ segments to actual Ribasim node IDs (basin_id).
+    if ribasim_node_ids is None:
+        raise ValueError("Pass dataset['ribasim_node_id'] as ribasim_node_ids")
+    if ribasim_node_ids.dims != ("ribasim_nNodes",):
+        raise ValueError(
+            f"ribasim_node_id must be one-dimensional over ribasim_nNodes; received dimensions {ribasim_node_ids.dims}"
+        )
+    node_mapping = ribasim_node_ids.to_dataframe(name="child").reset_index()
+    node_mapping = node_mapping.rename(columns={"ribasim_nNodes": "segment"})
+    if node_mapping["segment"].duplicated().any():
+        raise ValueError("Duplicate DELWAQ segment identifiers in ribasim_node_id")
+    if node_mapping["child"].isna().any():
+        raise ValueError("Missing Ribasim node IDs in ribasim_node_id")
+    children = children.merge(
+        node_mapping[["segment", "child"]],
+        on="segment",
+        how="left",
+        validate="many_to_one",
     )
+    if children["child"].isna().any():
+        raise ValueError("Some DELWAQ segments have no corresponding ribasim_node_id")
+    children = children.rename(columns={"storage": "volume"})
+    required = ["child", "time", "concentration", "volume"]
+    missing = [col for col in required if col not in children.columns]
+    if missing:
+        raise ValueError(f"Missing columns: {missing}")
+
+    print(children.head())
+
+    # 4. Read parent-child mapping
     mapped_parent_children = pd.read_csv(parent_mapping_path)
+
     mapped_parent_children = mapped_parent_children.rename(
         columns={"WL_Id": "parent", "basin_id": "child", "fractie_normalized": "fraction_child_within_parent"}
     )
-    print(mapped_parent_children.columns)
 
-    # join the children with the parent mapping
-    children = children.merge(mapped_parent_children, on="child", how="left")
+    # 5. Join children with parent mapping
+    children = children.merge(
+        mapped_parent_children[["parent", "child", "fraction_child_within_parent"]],
+        on="child",
+        how="inner",
+        validate="many_to_many",
+    )
 
-    # Calculate the parent concentration per timestep:
+    # 6. Calculate weighted mass and volume for each child within its parent
+    children["weighted_volume"] = children["volume"] * children["fraction_child_within_parent"]
 
+    children["weighted_mass"] = children["concentration"] * children["weighted_volume"]
+
+    # Exclude invalid concentrations and weights
+    valid = (
+        np.isfinite(children["concentration"])
+        & np.isfinite(children["weighted_volume"])
+        & (children["weighted_volume"] > 0)
+    )
+
+    children = children.loc[valid].copy()
+
+    # 7. Aggregate per parent and timestep
     parent_conc = (
         children.groupby(["parent", "time"])
-        .apply(
-            lambda g: (
-                (g["concentration"] * g["volume"] * g["fraction_child_within_parent"]).sum()
-                / (g["volume"] * g["fraction_child_within_parent"]).sum()
-            )
-        )
-        .reset_index(name="parent_concentration")
+        .agg(total_mass=("weighted_mass", "sum"), total_volume=("weighted_volume", "sum"))
+        .reset_index()
     )
+
+    parent_conc["parent_concentration"] = parent_conc["total_mass"] / parent_conc["total_volume"]
+
+    parent_conc = parent_conc[["parent", "time", "parent_concentration"]]
+
     print(parent_conc.head())
 
+    return parent_conc
 
+
+# ============================================================
+# HELPER FUNCTION D: Write interactive Leaflet HTML viewer
+# ============================================================
 def _write_html(
     output_folder: Path,
     has_local_js: bool,
