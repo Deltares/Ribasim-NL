@@ -67,7 +67,8 @@ def create_waterquality_html_viewer(
     parent_mapping_path = (
         validation_path / "krw_wl_basin_fractions_normalized.csv"
     )  # written by KRW_WL_fractions_func.py
-    observations_path = validation_path / "KRWMeetwaarden_1990_2025_20260615_1432.parquet"
+    observations_path1 = validation_path / "KRWMeetwaarden_1990_2025_20260615_1432.parquet"
+    observations_path2 = validation_path / "KRW_seizoensgemiddelde_owl_1990_2025_20261110_V5.csv"
     quality_labels_path = validation_path / "KRWMeetwaarden_met_kwaliteitslabel_per_locatie.csv"
     locations_path = validation_path / "WKP_KRW-monitoringlocaties-oppervlaktewater_Nederland_2025_20250915090837.csv"
 
@@ -81,7 +82,8 @@ def create_waterquality_html_viewer(
         (model_gpkg_path, "Ribasim model GeoPackage"),
         (mapping_path, "Monitoring-to-node mapping"),
         (parent_mapping_path, "Parent-to-child mapping"),
-        (observations_path, "Monitoring data"),
+        (observations_path1, "Monitoring data"),
+        (observations_path2, "Aggregated (KRW) monitoring data"),
         (quality_labels_path, "Monitoring quality labels"),
         (locations_path, "Monitoring location metadata"),
     ]:
@@ -160,7 +162,8 @@ def create_waterquality_html_viewer(
     mapping = gpd.read_file(mapping_path).dropna(subset=["loc_Code", "node_id"])
     if mapping.crs is None:
         mapping = mapping.set_crs(epsg=28992)
-    observations = pd.read_parquet(observations_path)
+    observations = pd.read_parquet(observations_path1)
+    KRW_seasonal_observations = pd.read_csv(observations_path2, sep=";")
 
     # ============================================================
     # STEP 8: Filter monitoring observations by quality class
@@ -229,6 +232,49 @@ def create_waterquality_html_viewer(
         )
         parent_concentrations.to_csv(output_folder / f"{parameter.lower()}_modelled_parent.csv", index=False)
         print(f"{parameter}: {parent_concentrations['parent'].nunique()} parent waterbodies")
+
+        # Collect seasonal means for all parent waterbodies
+        all_seasonal_means = []
+
+        # Ensure time is datetime
+        parent_concentrations["time"] = pd.to_datetime(parent_concentrations["time"])
+
+        # Loop over parent waterbodies
+        for location_code, parent_concentrations_location in parent_concentrations.groupby("parent"):
+            print(f"Calculating seasonal means for {parameter} at parent waterbody {location_code}")
+
+            # Create Series with datetime index
+            concentrations = parent_concentrations_location.set_index("time")["parent_concentration"]
+
+            # Calculate seasonal means
+            seasonal = seasonal_means(concentrations)
+
+            # Convert Series to DataFrame
+            seasonal = seasonal.reset_index(name="meetwaarde").rename(columns={"index": "datum"})
+
+            # Add parent waterbody identifier
+            seasonal["KRW_waterlichaam"] = location_code
+
+            # Store results
+            all_seasonal_means.append(seasonal)
+
+        # Combine all parent waterbodies into one DataFrame
+        KRW_modelled_seasonal_means = pd.concat(all_seasonal_means, ignore_index=True)
+        print(f"{parameter} seasonal model means:\n{KRW_modelled_seasonal_means.head()}")
+        KRW_modelled_seasonal_means.to_csv(
+            output_folder / f"{parameter.lower()}_KRW_modelled_seasonal_means.csv", index=False
+        )
+
+        KRW_seasonal_observations = KRW_seasonal_observations.rename(
+            columns={"seizoensgemiddelde_waarde": "meetwaarde"}
+        )
+        KRW_observed_seasonal_means = KRW_seasonal_observations.loc[
+            KRW_seasonal_observations["parameter_code"] == parameter
+        ][["datum", "meetwaarde", "KRW_waterlichaam"]]
+        print(f"{parameter} seasonal observation means:\n{KRW_observed_seasonal_means.head()}")
+        KRW_observed_seasonal_means.to_csv(
+            output_folder / f"{parameter.lower()}_KRW_observed_seasonal_means.csv", index=False
+        )
 
     # ============================================================
     # STEP 11: Prepare mapped monitoring locations and metadata
@@ -591,8 +637,6 @@ def _calculate_concentration_parent_location(
     missing = [col for col in required if col not in children.columns]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
-
-    print(children.head())
 
     # 4. Read parent-child mapping
     mapped_parent_children = pd.read_csv(parent_mapping_path)

@@ -108,11 +108,15 @@ def seasonal_means(values: pd.Series) -> pd.Series:
     """Return means for April--September and October--March periods."""
     values = pd.to_numeric(values, errors="coerce").dropna()
     timestamps = pd.DatetimeIndex(values.index)
+    # For January, February and March, subtracts one year.
+    # This ensures January till March are grouped with October till December of the preceding year.
     season_start_year = timestamps.year - (timestamps.month <= 3)
+    # Assign Month 4 for April till September and Month 10 for October till March.
     season_start_month = pd.Series(10, index=values.index).where(
         ~timestamps.month.isin(range(4, 10)),
         4,
     )
+    # Assign each observation to either April 1 or October 1 of the appropriate year.
     season_start = pd.DatetimeIndex(
         pd.to_datetime(
             {
@@ -122,4 +126,5 @@ def seasonal_means(values: pd.Series) -> pd.Series:
             }
         )
     )
+    # Group observations by season and calculate their arithmetic mean.
     return values.groupby(season_start).mean()
